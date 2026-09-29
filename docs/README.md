@@ -8,6 +8,7 @@
 | Что уже сделано и что делать дальше | [roadmap.md](roadmap.md) |
 | Где какой скрипт, как они связаны, как устроены сохранения | [architecture.md](architecture.md) |
 | Как запустить проект у себя | [../README.md](../README.md) |
+| Полезные библиотеки, аналитика, маркетинг | [resources.md](resources.md) |
 | Самый первый документ (с копиями старого кода) | [archive/game-context-original.md](archive/game-context-original.md), только для истории, код в нём устарел |
 
 ## Как работаем
