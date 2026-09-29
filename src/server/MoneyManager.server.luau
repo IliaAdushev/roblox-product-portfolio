@@ -33,7 +33,8 @@ local function newData()
 	-- Placed = true у мутанта значит, что он стоит на базе и приносит доход.
 	-- Equipment это купленная экипировка: {"Boots", "Gloves"}.
 	-- LastOnline это время последнего сохранения, по нему считается доход вне игры.
-	return {Money = CONFIG.StartMoney, Beakers = {}, Weapons = {}, Mutants = {}, Equipment = {}}
+	-- Equipped это надетое снаряжение (часть купленного). BaseLevel это уровень прокачки базы.
+	return {Money = CONFIG.StartMoney, Beakers = {}, Weapons = {}, Mutants = {}, Equipment = {}, Equipped = {}, BaseLevel = 1}
 end
 
 -- Чинит и обновляет старые сохранения до текущего формата.
@@ -59,6 +60,13 @@ local function migrate(data)
 	end
 	if type(data.Equipment) ~= "table" then
 		data.Equipment = {}
+	end
+	-- Раньше купленное снаряжение было надето всегда: при переходе надеваем всё купленное.
+	if type(data.Equipped) ~= "table" then
+		data.Equipped = table.clone(data.Equipment)
+	end
+	if type(data.BaseLevel) ~= "number" then
+		data.BaseLevel = 1
 	end
 	return data
 end
@@ -335,6 +343,41 @@ local function addOwnedEquipment(player, itemId)
 	return true
 end
 
+-- Надетое снаряжение: список id.
+local function getEquipped(player)
+	local s = sessions[player]
+	if not s or not s.Data then return {} end
+	return table.clone(s.Data.Equipped)
+end
+
+-- Надеть (on = true) или снять купленную вещь. Возвращает true, если получилось.
+local function setEquipped(player, itemId, on)
+	local s = sessions[player]
+	if not s or not s.Data then return false end
+	if not table.find(s.Data.Equipment, itemId) then return false end
+	local idx = table.find(s.Data.Equipped, itemId)
+	if on and not idx then
+		table.insert(s.Data.Equipped, itemId)
+	elseif not on and idx then
+		table.remove(s.Data.Equipped, idx)
+	end
+	s.Dirty = true
+	return true
+end
+
+local function getBaseLevel(player)
+	local s = sessions[player]
+	return s and s.Data and s.Data.BaseLevel or 1
+end
+
+local function setBaseLevel(player, level)
+	local s = sessions[player]
+	if not s or not s.Data then return false end
+	s.Data.BaseLevel = level
+	s.Dirty = true
+	return true
+end
+
 -- Убирает мутанта по его Id (например, при продаже). Возвращает true, если нашёлся.
 local function removeMutant(player, mutantId)
 	local s = sessions[player]
@@ -371,6 +414,10 @@ _G.Money = {
 	SetMutantPlaced = setMutantPlaced,
 	TakeOfflineSeconds = takeOfflineSeconds,
 	GetOwnedEquipment = getOwnedEquipment,
+	GetEquipped = getEquipped,
+	SetEquipped = setEquipped,
+	GetBaseLevel = getBaseLevel,
+	SetBaseLevel = setBaseLevel,
 	AddOwnedEquipment = addOwnedEquipment,
 	GetOwnedWeapons = getOwnedWeapons,
 	AddOwnedWeapon = addOwnedWeapon,

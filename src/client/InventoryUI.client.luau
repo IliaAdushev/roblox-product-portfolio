@@ -1,0 +1,539 @@
+-- Инвентарь игрока. Кнопка "Инвентарь" слева, над мензурками и деньгами.
+-- Четыре вкладки:
+--   Оружие      нажал "В руки", и оружие в руках; "Убрать" прячет его
+--   Снаряжение  надеть или снять купленные ботинки и перчатки (бонус только пока надето)
+--   Мутанты     поставить на базу или снять (места зависят от уровня базы)
+--   База        уровень базы и кнопка "Улучшить"
+-- Все решения (деньги, места, надетое) принимает сервер, окно только показывает и просит.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local MutantTypes = require(ReplicatedStorage:WaitForChild("MutantTypes"))
+local WeaponTypes = require(ReplicatedStorage:WaitForChild("WeaponTypes"))
+local BaseLevels = require(ReplicatedStorage:WaitForChild("BaseLevels"))
+local WindowManager = require(ReplicatedStorage:WaitForChild("WindowManager"))
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local baseRemote = ReplicatedStorage:WaitForChild("BaseRemote")
+local equipRemote = ReplicatedStorage:WaitForChild("EquipmentRemote")
+local upgradeRemote = ReplicatedStorage:WaitForChild("BaseUpgradeRemote")
+
+local TEXT = Color3.fromRGB(235, 240, 250)
+local DIM = Color3.fromRGB(160, 170, 190)
+local GREEN = Color3.fromRGB(120, 230, 130)
+local RED = Color3.fromRGB(255, 120, 100)
+local ACCENT = Color3.fromRGB(150, 100, 230)
+local BTN_GO = Color3.fromRGB(60, 150, 90)
+local BTN_BACK = Color3.fromRGB(150, 80, 60)
+local BTN_OFF = Color3.fromRGB(80, 80, 90)
+
+local onPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "InventoryGui"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 10 -- окно поверх табличек денег и мензурок
+gui.Parent = playerGui
+
+-- Кнопка открытия слева внизу: справа от таблички мензурок, вровень с её низом.
+-- Выше её ставить нельзя: на маленьких экранах там окно чата Roblox и клик уходит в чат.
+local moneyBottom = onPhone and 190 or 24
+local openBtn = Instance.new("TextButton")
+openBtn.Name = "OpenInventory"
+openBtn.AnchorPoint = Vector2.new(0, 1)
+openBtn.Position = UDim2.new(0, 24 + 210 + 10, 1, -(moneyBottom + 56 + 8))
+openBtn.Size = UDim2.fromOffset(150, 48)
+openBtn.Text = "Инвентарь"
+openBtn.Font = Enum.Font.GothamBold
+openBtn.TextSize = 18
+openBtn.TextColor3 = Color3.new(1, 1, 1)
+openBtn.BackgroundColor3 = ACCENT
+openBtn.Parent = gui
+Instance.new("UICorner", openBtn).CornerRadius = UDim.new(0, 12)
+
+local badge = Instance.new("TextLabel")
+badge.AnchorPoint = Vector2.new(0.5, 0.5)
+badge.Position = UDim2.new(1, -4, 0, 4)
+badge.Size = UDim2.fromOffset(26, 26)
+badge.BackgroundColor3 = Color3.fromRGB(230, 60, 80)
+badge.Font = Enum.Font.GothamBold
+badge.TextSize = 14
+badge.TextColor3 = Color3.new(1, 1, 1)
+badge.Visible = false
+badge.Parent = openBtn
+Instance.new("UICorner", badge).CornerRadius = UDim.new(0.5, 0)
+
+local backdrop = Instance.new("Frame")
+backdrop.Size = UDim2.fromScale(1, 1)
+backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
+backdrop.BackgroundTransparency = 0.5
+backdrop.Visible = false
+backdrop.Parent = gui
+
+local panel = Instance.new("Frame")
+panel.AnchorPoint = Vector2.new(0.5, 0.5)
+panel.Position = UDim2.fromScale(0.5, 0.5)
+panel.Size = UDim2.fromOffset(500, 500)
+panel.BackgroundColor3 = Color3.fromRGB(30, 26, 44)
+panel.Parent = backdrop
+Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 14)
+local stroke = Instance.new("UIStroke")
+stroke.Thickness = 3
+stroke.Color = ACCENT
+stroke.Parent = panel
+
+local uiScale = Instance.new("UIScale")
+uiScale.Parent = panel
+local function fit()
+	local cam = workspace.CurrentCamera
+	if cam then
+		local vp = cam.ViewportSize
+		uiScale.Scale = math.min(1, (vp.X - 32) / 500, (vp.Y - 90) / 500)
+	end
+end
+fit()
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+end
+
+local title = Instance.new("TextLabel")
+title.Position = UDim2.new(0, 16, 0, 12)
+title.Size = UDim2.new(1, -70, 0, 34)
+title.BackgroundTransparency = 1
+title.Text = "Инвентарь"
+title.Font = Enum.Font.GothamBold
+title.TextSize = 26
+title.TextColor3 = TEXT
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = panel
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.AnchorPoint = Vector2.new(1, 0)
+closeBtn.Position = UDim2.new(1, -12, 0, 12)
+closeBtn.Size = UDim2.fromOffset(36, 36)
+closeBtn.Text = "X"
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 18
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.BackgroundColor3 = Color3.fromRGB(120, 40, 40)
+closeBtn.Parent = panel
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
+
+local tabsFrame = Instance.new("Frame")
+tabsFrame.Position = UDim2.new(0, 16, 0, 56)
+tabsFrame.Size = UDim2.new(1, -32, 0, 38)
+tabsFrame.BackgroundTransparency = 1
+tabsFrame.Parent = panel
+local tabsLayout = Instance.new("UIListLayout")
+tabsLayout.FillDirection = Enum.FillDirection.Horizontal
+tabsLayout.Padding = UDim.new(0, 6)
+tabsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tabsLayout.Parent = tabsFrame
+
+local summary = Instance.new("TextLabel")
+summary.Position = UDim2.new(0, 16, 0, 100)
+summary.Size = UDim2.new(1, -32, 0, 22)
+summary.BackgroundTransparency = 1
+summary.Font = Enum.Font.GothamBold
+summary.TextSize = 15
+summary.TextColor3 = GREEN
+summary.TextXAlignment = Enum.TextXAlignment.Left
+summary.Text = ""
+summary.Parent = panel
+
+local content = Instance.new("ScrollingFrame")
+content.Position = UDim2.new(0, 16, 0, 128)
+content.Size = UDim2.new(1, -32, 1, -170)
+content.BackgroundTransparency = 1
+content.ScrollBarThickness = 6
+content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+content.CanvasSize = UDim2.new()
+content.Parent = panel
+local contentLayout = Instance.new("UIListLayout")
+contentLayout.Padding = UDim.new(0, 8)
+contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
+contentLayout.Parent = content
+
+local status = Instance.new("TextLabel")
+status.Position = UDim2.new(0, 16, 1, -38)
+status.Size = UDim2.new(1, -32, 0, 28)
+status.BackgroundTransparency = 1
+status.Font = Enum.Font.GothamBold
+status.TextSize = 15
+status.TextWrapped = true
+status.TextColor3 = DIM
+status.Text = ""
+status.Parent = panel
+
+-- Данные с сервера
+local mutantList, mutantSlots, mutantIncome = {}, 3, 0
+local equipmentList = {}
+local baseLevel = 1
+
+local currentTab = "Weapons"
+local tabButtons = {}
+local nextOrder = 0
+
+local function setStatus(text, color)
+	status.Text = text or ""
+	status.TextColor3 = color or DIM
+end
+
+local function clearContent()
+	nextOrder = 0
+	for _, c in ipairs(content:GetChildren()) do
+		if c:IsA("GuiObject") then
+			c:Destroy()
+		end
+	end
+end
+
+-- Строка списка: цветная точка, название, пояснение и кнопка справа.
+local function makeRow(color, titleText, subText, buttonText, buttonColor, onClick, highlight)
+	nextOrder += 1
+	local row = Instance.new("Frame")
+	row.LayoutOrder = nextOrder
+	row.Size = UDim2.new(1, -8, 0, 64)
+	row.BackgroundColor3 = highlight and Color3.fromRGB(46, 70, 52) or Color3.fromRGB(48, 42, 66)
+	row.Parent = content
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 10)
+
+	local dot = Instance.new("Frame")
+	dot.AnchorPoint = Vector2.new(0, 0.5)
+	dot.Position = UDim2.new(0, 12, 0.5, 0)
+	dot.Size = UDim2.fromOffset(26, 26)
+	dot.BackgroundColor3 = color
+	dot.Parent = row
+	Instance.new("UICorner", dot).CornerRadius = UDim.new(0.5, 0)
+
+	local name = Instance.new("TextLabel")
+	name.Position = UDim2.new(0, 48, 0, 8)
+	name.Size = UDim2.new(1, -180, 0, 24)
+	name.BackgroundTransparency = 1
+	name.Font = Enum.Font.GothamBold
+	name.TextSize = 16
+	name.TextColor3 = TEXT
+	name.TextXAlignment = Enum.TextXAlignment.Left
+	name.TextTruncate = Enum.TextTruncate.AtEnd
+	name.Text = titleText
+	name.Parent = row
+
+	local sub = Instance.new("TextLabel")
+	sub.Position = UDim2.new(0, 48, 0, 32)
+	sub.Size = UDim2.new(1, -180, 0, 22)
+	sub.BackgroundTransparency = 1
+	sub.Font = Enum.Font.Gotham
+	sub.TextSize = 13
+	sub.TextColor3 = DIM
+	sub.TextXAlignment = Enum.TextXAlignment.Left
+	sub.TextTruncate = Enum.TextTruncate.AtEnd
+	sub.Text = subText
+	sub.Parent = row
+
+	if buttonText then
+		local btn = Instance.new("TextButton")
+		btn.AnchorPoint = Vector2.new(1, 0.5)
+		btn.Position = UDim2.new(1, -10, 0.5, 0)
+		btn.Size = UDim2.fromOffset(116, 42)
+		btn.Font = Enum.Font.GothamBold
+		btn.TextSize = 15
+		btn.TextColor3 = Color3.new(1, 1, 1)
+		btn.Text = buttonText
+		btn.BackgroundColor3 = buttonColor
+		btn.AutoButtonColor = onClick ~= nil
+		btn.Parent = row
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+		if onClick then
+			btn.MouseButton1Click:Connect(onClick)
+		end
+	end
+	return row
+end
+
+local function note(text)
+	nextOrder += 1
+	local label = Instance.new("TextLabel")
+	label.LayoutOrder = nextOrder
+	label.Size = UDim2.new(1, -8, 0, 54)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Gotham
+	label.TextSize = 15
+	label.TextWrapped = true
+	label.TextColor3 = DIM
+	label.Text = text
+	label.Parent = content
+end
+
+---------------------------------------------------------------- Оружие
+
+local function heldTool()
+	local char = player.Character
+	return char and char:FindFirstChildWhichIsA("Tool")
+end
+
+local function ownedWeapons()
+	local list = {}
+	local function scan(container)
+		if not container then return end
+		for _, t in ipairs(container:GetChildren()) do
+			if t:IsA("Tool") and WeaponTypes.IsWeapon(t:GetAttribute("Kind")) then
+				table.insert(list, t)
+			end
+		end
+	end
+	scan(player:FindFirstChild("Backpack"))
+	scan(player.Character)
+	table.sort(list, function(a, b)
+		return (table.find(WeaponTypes.Order, a:GetAttribute("Kind")) or 99) < (table.find(WeaponTypes.Order, b:GetAttribute("Kind")) or 99)
+	end)
+	return list
+end
+
+local function renderWeapons()
+	local tools = ownedWeapons()
+	local held = heldTool()
+	summary.Text = "В руках: " .. (held and WeaponTypes.Types[held:GetAttribute("Kind")] and WeaponTypes.Types[held:GetAttribute("Kind")].Name or "ничего")
+	if #tools == 0 then
+		note("Оружия пока нет. Купи сетку у торговца оружия на площади.")
+		return
+	end
+	for _, tool in ipairs(tools) do
+		local info = WeaponTypes.Types[tool:GetAttribute("Kind")]
+		local inHand = tool == held
+		local sub = "Дальность " .. info.Range .. " · стан " .. info.StunDuration .. " с · перезарядка " .. info.Cooldown .. " с"
+		makeRow(Color3.fromRGB(200, 170, 110), info.Name, sub, inHand and "Убрать" or "В руки", inHand and BTN_BACK or BTN_GO, function()
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if not hum then return end
+			if inHand then
+				hum:UnequipTools()
+			else
+				hum:EquipTool(tool)
+			end
+		end, inHand)
+	end
+end
+
+---------------------------------------------------------------- Снаряжение
+
+local function renderEquipment()
+	local worn = {}
+	for _, item in ipairs(equipmentList) do
+		if item.Equipped then
+			table.insert(worn, item.Name)
+		end
+	end
+	summary.Text = "Надето: " .. (#worn > 0 and table.concat(worn, ", ") or "ничего")
+	for _, item in ipairs(equipmentList) do
+		if item.Owned then
+			makeRow(Color3.fromRGB(140, 110, 70), item.Name, item.Description .. (item.Equipped and " · надето" or ""),
+				item.Equipped and "Снять" or "Надеть", item.Equipped and BTN_BACK or BTN_GO, function()
+					equipRemote:FireServer(item.Equipped and "Unequip" or "Equip", item.Id)
+				end, item.Equipped)
+		else
+			makeRow(Color3.fromRGB(90, 90, 100), item.Name, item.Description .. " · $" .. item.Price, "Не куплено", BTN_OFF, nil)
+		end
+	end
+	note("Новое снаряжение продаёт продавец экипировки на площади.")
+end
+
+---------------------------------------------------------------- Мутанты
+
+local function renderMutants()
+	local placed = 0
+	for _, m in ipairs(mutantList) do
+		if m.Placed then
+			placed += 1
+		end
+	end
+	summary.Text = "На базе: " .. placed .. " / " .. mutantSlots .. "   Доход: $" .. mutantIncome .. "/сек"
+	if #mutantList == 0 then
+		note("Пока пусто. Принеси мензурки и смешай их в ДНК-машине в центре.")
+		return
+	end
+	-- Порядок не зависит от того, стоит ли мутант на базе: иначе после нажатия строки
+	-- переезжают и под курсором оказывается кнопка другого мутанта.
+	local sorted = table.clone(mutantList)
+	table.sort(sorted, function(a, b)
+		local ia, ib = MutantTypes.Income(a.Type, a.Golden), MutantTypes.Income(b.Type, b.Golden)
+		if ia ~= ib then
+			return ia > ib
+		end
+		return a.Id < b.Id
+	end)
+	for _, m in ipairs(sorted) do
+		local info = MutantTypes.Types[m.Type]
+		if info then
+			local sub = info.Rarity .. " · $" .. MutantTypes.Income(m.Type, m.Golden) .. "/сек" .. (m.Placed and " · на базе" or "")
+			makeRow(m.Golden and MutantTypes.GoldenColor or info.Color, MutantTypes.DisplayName(m.Type, m.Golden), sub,
+				m.Placed and "Снять" or "На базу", m.Placed and BTN_BACK or BTN_GO, function()
+					baseRemote:FireServer(m.Placed and "Unplace" or "Place", m.Id)
+				end, m.Placed)
+		end
+	end
+end
+
+---------------------------------------------------------------- База
+
+local function renderBase()
+	local cur = BaseLevels.Get(baseLevel)
+	summary.Text = "Уровень " .. baseLevel .. " из " .. BaseLevels.Max .. ": " .. cur.Name .. " · мест для мутантов: " .. cur.Slots
+	for lvl = 1, BaseLevels.Max do
+		local info = BaseLevels.Get(lvl)
+		local sub = "Мест: " .. info.Slots .. " · " .. info.Perk
+		if lvl <= baseLevel then
+			makeRow(Color3.fromRGB(120, 200, 120), "Ур. " .. lvl .. ": " .. info.Name, sub, lvl == baseLevel and "Сейчас" or "Есть",
+				BTN_OFF, nil, lvl == baseLevel)
+		elseif lvl == baseLevel + 1 then
+			makeRow(Color3.fromRGB(255, 200, 60), "Ур. " .. lvl .. ": " .. info.Name, sub, "Улучшить $" .. info.Price, BTN_GO, function()
+				setStatus("Строим...", DIM)
+				upgradeRemote:FireServer("Upgrade")
+			end)
+		else
+			makeRow(Color3.fromRGB(90, 90, 100), "Ур. " .. lvl .. ": " .. info.Name, sub .. " · $" .. info.Price, "Позже", BTN_OFF, nil)
+		end
+	end
+end
+
+---------------------------------------------------------------- Общее
+
+local function render()
+	clearContent()
+	for id, btn in pairs(tabButtons) do
+		btn.BackgroundColor3 = (id == currentTab) and ACCENT or Color3.fromRGB(64, 56, 88)
+	end
+	if currentTab == "Weapons" then
+		renderWeapons()
+	elseif currentTab == "Equipment" then
+		renderEquipment()
+	elseif currentTab == "Mutants" then
+		renderMutants()
+	else
+		renderBase()
+	end
+end
+
+local function refreshIfOpen(tab)
+	if backdrop.Visible and (tab == nil or tab == currentTab) then
+		render()
+	end
+end
+
+local TABS = { { "Weapons", "Оружие" }, { "Equipment", "Снаряжение" }, { "Mutants", "Мутанты" }, { "Base", "База" } }
+for i, tab in ipairs(TABS) do
+	local btn = Instance.new("TextButton")
+	btn.LayoutOrder = i
+	btn.Size = UDim2.new(1 / #TABS, -5, 1, 0)
+	btn.Text = tab[2]
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 15
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.Parent = tabsFrame
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+	tabButtons[tab[1]] = btn
+	btn.MouseButton1Click:Connect(function()
+		currentTab = tab[1]
+		setStatus("")
+		render()
+	end)
+end
+
+local function closeWindow()
+	backdrop.Visible = false
+	WindowManager.Closed("Inventory")
+end
+
+openBtn.MouseButton1Click:Connect(function()
+	if backdrop.Visible then
+		closeWindow()
+		return
+	end
+	backdrop.Visible = true
+	WindowManager.Opened("Inventory", function()
+		backdrop.Visible = false
+	end)
+	setStatus("")
+	render()
+	baseRemote:FireServer("RequestList")
+	task.delay(0.3, function()
+		equipRemote:FireServer("RequestCatalog")
+	end)
+	task.delay(0.6, function()
+		upgradeRemote:FireServer("RequestInfo")
+	end)
+end)
+closeBtn.MouseButton1Click:Connect(closeWindow)
+
+-- Оружие в руках поменялось: обновить вкладку.
+local function watchTools(container)
+	container.ChildAdded:Connect(function()
+		refreshIfOpen("Weapons")
+	end)
+	container.ChildRemoved:Connect(function()
+		refreshIfOpen("Weapons")
+	end)
+end
+watchTools(player:WaitForChild("Backpack"))
+player.CharacterAdded:Connect(function(char)
+	watchTools(char)
+	watchTools(player:WaitForChild("Backpack"))
+end)
+if player.Character then
+	watchTools(player.Character)
+end
+
+-- Всплывающее сообщение сверху экрана (например, про доход вне игры).
+local function toast(text, color)
+	local label = Instance.new("TextLabel")
+	label.AnchorPoint = Vector2.new(0.5, 0)
+	label.Position = UDim2.new(0.5, 0, 0, 80)
+	label.Size = UDim2.fromOffset(520, 50)
+	label.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
+	label.BackgroundTransparency = 0.1
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 18
+	label.TextWrapped = true
+	label.TextColor3 = color or GREEN
+	label.Text = text
+	label.Parent = gui
+	Instance.new("UICorner", label).CornerRadius = UDim.new(0, 12)
+	task.delay(4, function()
+		local t = TweenService:Create(label, TweenInfo.new(0.6), { TextTransparency = 1, BackgroundTransparency = 1 })
+		t.Completed:Connect(function()
+			label:Destroy()
+		end)
+		t:Play()
+	end)
+end
+
+baseRemote.OnClientEvent:Connect(function(action, a, b, c)
+	if action == "List" then
+		mutantList, mutantSlots, mutantIncome = a, b, c
+		badge.Text = tostring(#a)
+		badge.Visible = #a > 0
+		refreshIfOpen("Mutants")
+	elseif action == "Notice" then
+		setStatus(a, RED)
+	elseif action == "Offline" then
+		toast("Пока тебя не было " .. b .. " мин, мутанты заработали $" .. a, GREEN)
+	end
+end)
+
+equipRemote.OnClientEvent:Connect(function(action, a)
+	if action == "Catalog" then
+		equipmentList = a
+		refreshIfOpen("Equipment")
+	end
+end)
+
+upgradeRemote.OnClientEvent:Connect(function(action, a, b)
+	if action == "Info" then
+		baseLevel = a
+		refreshIfOpen("Base")
+	elseif action == "Result" then
+		setStatus(b, a and GREEN or RED)
+	end
+end)

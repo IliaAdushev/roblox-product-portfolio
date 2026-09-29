@@ -31,6 +31,7 @@
 | `Equipment` | Продавец экипировки: ботинки и перчатки. Выставляет итоговую скорость бега и множитель перезарядки. |
 | `MutantBase` | Мутанты на базе: ставит и снимает, водит по загону, начисляет доход раз в секунду и доход вне игры. |
 | `MutantTrader` | Торговец мутантов: продажа мензурок и мутантов, вкладка доната-заглушки. |
+| `BaseUpgrade` | Прокачка базы: покупка уровня, атрибуты `BaseLevel`/`BaseSlots`, украшения загона, уровень на табличке. |
 | `DevHook` | Только в Studio: хук для тестов из командной строки (выдать мензурки, деньги, мутанта, состояние игрока). |
 | `MixerBuilder` | Визуал ДНК-машины в центре. |
 | `MixerStation` | Логика ДНК-машины: подсказка у машины, смешивание мензурок в мутанта. |
@@ -44,7 +45,7 @@
 | `BeakerUI` | Счётчик мензурок всех видов над деньгами. |
 | `WeaponShopUI` | Окно торговца оружия (купленное помечено). |
 | `EquipmentShopUI` | Окно продавца экипировки. |
-| `MutantInventoryUI` | Кнопка "Мутанты" справа и окно: список мутантов, "На базу"/"Снять", доход, сообщение о доходе вне игры. |
+| `InventoryUI` | Кнопка "Инвентарь" слева внизу и окно с вкладками "Оружие", "Снаряжение", "Мутанты", "База"; сообщение о доходе вне игры. |
 | `MutantTraderUI` | Окно торговца мутантов с вкладками "Мензурки", "Мутанты", "Донат". |
 | `WeaponFX` | Выстрелы ружья-сетки и транквилизатора: отдача, вдох-выдох, полёт сетки и дротика. |
 | `MixerUI` | Окно ДНК-машины: выбор мензурок кнопками +/-, предпросмотр мутанта, кнопка "Смешать". |
@@ -60,6 +61,8 @@
 | `MutantTypes` | Виды мутантов: линия, сколько мензурок, доход, цена продажи, правило смеси (`ResultOf`), лимит базы. |
 | `MutantModels` | 3D-модели дружелюбных мутантов и золотой вариант. |
 | `WeaponTypes` | Оружие: цена, дальность, перезарядка, длительность стана, скорость снаряда. |
+| `BaseLevels` | Уровни базы: название, места для мутантов, цена, что появляется. |
+| `EquipmentTypes` | Снаряжение: название, цена, бонус к скорости или перезарядке. |
 | `WindowManager` | Одно окно за раз и прячет панель инструментов Roblox, пока открыто окно. |
 | `NetModel` | 3D-модель сетки. |
 
@@ -71,7 +74,7 @@
 |---|---|---|
 | `_G.GetZoneAt(pos)` | MapBuilder | Имя зоны по координатам: `"Center"`, `"Zone1"`, `"Zone2"` |
 | `_G.Combat` | CombatManager | `Stun(model, секунды)`, `Caught(model, player)`, `GetChaseTarget(model)` |
-| `_G.Money` | MoneyManager | `Get/Set/Add/Spend` деньги; `GetBeakers(player, вид?)`, `AddBeakers(player, n, вид)`, `GetBeakerInventory`; `GetMutants`, `AddMutant(player, вид, золотой)`, `RemoveMutant(player, id)`; `SetMutantPlaced(player, id, да/нет)`, `TakeOfflineSeconds`; `GetOwnedWeapons`, `AddOwnedWeapon`; `GetOwnedEquipment`, `AddOwnedEquipment` |
+| `_G.Money` | MoneyManager | `Get/Set/Add/Spend` деньги; `GetBeakers(player, вид?)`, `AddBeakers(player, n, вид)`, `GetBeakerInventory`; `GetMutants`, `AddMutant(player, вид, золотой)`, `RemoveMutant(player, id)`; `SetMutantPlaced(player, id, да/нет)`, `TakeOfflineSeconds`; `GetBaseLevel`, `SetBaseLevel`; `GetEquipped`, `SetEquipped(player, id, да/нет)`; `GetOwnedWeapons`, `AddOwnedWeapon`; `GetOwnedEquipment`, `AddOwnedEquipment` |
 
 ### RemoteEvent (связь клиент ↔ сервер)
 
@@ -86,7 +89,8 @@
 | `WeaponFX` | CombatManager | сервер → все: выстрел ружья-сетки или транквилизатора |
 | `BaseRemote` | MutantBase | `RequestList`/`List`, `Place(id)`, `Unplace(id)`, `Notice`, `Offline(сумма, минуты)` |
 | `MutantTraderRemote` | MutantTrader | `Open`, `RequestData`/`Data`, `SellBeaker(вид, n)`, `SellMutant(id)`, `Result` |
-| `EquipmentRemote` | Equipment | `Open`, `RequestCatalog`/`Catalog`, `Buy`/`BuyResult` |
+| `EquipmentRemote` | Equipment | `Open`, `RequestCatalog`/`Catalog`, `Buy`/`BuyResult`, `Equip(id)`, `Unequip(id)` |
+| `BaseUpgradeRemote` | BaseUpgrade | `RequestInfo`/`Info(уровень)`, `Upgrade` → `Result(ок, текст)` |
 
 ### Атрибуты игрока (их читает интерфейс)
 
@@ -102,6 +106,8 @@
 	Beakers = { Garden = 3, GardenRare = 1, Forest = 2 },  -- мензурки по видам
 	Weapons = { "Net", "NetGun" },                         -- купленное оружие
 	Equipment = { "Boots" },                               -- купленная экипировка
+	Equipped = { "Boots" },                                -- надетая (бонус только от неё)
+	BaseLevel = 1,                                         -- уровень прокачки базы
 	Mutants = { { Id = "...", Type = "Tomato", Golden = false, Placed = true } },  -- Placed: стоит на базе
 	LastOnline = 1790000000,                               -- время сохранения, для дохода вне игры
 	Lock = { JobId = "...", Time = 1790000000 },           -- блокировка сессии

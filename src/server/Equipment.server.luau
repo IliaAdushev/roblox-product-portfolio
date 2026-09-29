@@ -1,5 +1,6 @@
--- Продавец экипировки (задача 7.9). Прилавок "EquipmentTrader" на площади.
--- Экипировка покупается один раз навсегда, сохраняется и действует сразу и при каждом заходе:
+-- Снаряжение (задача 7.9 + инвентарь).
+-- Покупка у прилавка "EquipmentTrader" (там же окно магазина), надеть и снять в инвентаре.
+-- Купленная вещь надевается сразу. Бонус действует только пока вещь надета:
 --   Ботинки   +5% к скорости бега
 --   Перчатки  перезарядка любого оружия на 5% быстрее
 -- Здесь же выставляется итоговая скорость бега: базовая (16 или из TestSpeed) x бонус ботинок.
@@ -8,14 +9,12 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local EquipmentTypes = require(ReplicatedStorage:WaitForChild("EquipmentTypes"))
+
 local CONFIG = {
 	DefaultWalkSpeed = 16,
-	Reach = 25,
-	RequestCooldown = 0.3,
-	Items = {
-		{ Id = "Boots", Name = "Ботинки скорохода", Price = 300, Description = "+5% к скорости бега", SpeedMultiplier = 1.05 },
-		{ Id = "Gloves", Name = "Перчатки ловца", Price = 300, Description = "Перезарядка оружия на 5% быстрее", CooldownMultiplier = 0.95 },
-	},
+	Reach = 25, -- покупать можно только у прилавка
+	RequestCooldown = 0.25,
 }
 
 local mapFolder = Workspace:WaitForChild("Map")
@@ -28,17 +27,12 @@ if not remote then
 	remote.Parent = ReplicatedStorage
 end
 
-local itemsById = {}
-for _, item in ipairs(CONFIG.Items) do
-	itemsById[item.Id] = item
-end
-
--- Пересчитывает бонусы игрока по купленной экипировке и ставит скорость персонажу.
+-- Пересчитывает бонусы игрока по НАДЕТОМУ снаряжению и ставит скорость персонажу.
 local function applyEffects(player)
 	local speedMult, cooldownMult = 1, 1
 	if _G.Money then
-		for _, id in ipairs(_G.Money.GetOwnedEquipment(player)) do
-			local item = itemsById[id]
+		for _, id in ipairs(_G.Money.GetEquipped(player)) do
+			local item = EquipmentTypes.Types[id]
 			if item then
 				speedMult *= item.SpeedMultiplier or 1
 				cooldownMult *= item.CooldownMultiplier or 1
@@ -54,6 +48,25 @@ local function applyEffects(player)
 		local base = player:GetAttribute("BaseWalkSpeed") or CONFIG.DefaultWalkSpeed
 		hum.WalkSpeed = base * speedMult
 	end
+end
+
+-- Список для окон: что есть, что куплено, что надето.
+local function sendCatalog(player)
+	local owned = _G.Money and _G.Money.GetOwnedEquipment(player) or {}
+	local equipped = _G.Money and _G.Money.GetEquipped(player) or {}
+	local list = {}
+	for _, id in ipairs(EquipmentTypes.Order) do
+		local item = EquipmentTypes.Types[id]
+		table.insert(list, {
+			Id = id,
+			Name = item.Name,
+			Price = item.Price,
+			Description = item.Description,
+			Owned = table.find(owned, id) ~= nil,
+			Equipped = table.find(equipped, id) ~= nil,
+		})
+	end
+	remote:FireClient(player, "Catalog", list)
 end
 
 local function onCharacter(player, char)
@@ -86,16 +99,6 @@ Players.PlayerRemoving:Connect(function(player)
 	lastRequest[player] = nil
 end)
 
-local function sendCatalog(player)
-	local owned = _G.Money and _G.Money.GetOwnedEquipment(player) or {}
-	local list = {}
-	for _, item in ipairs(CONFIG.Items) do
-		table.insert(list, { Id = item.Id, Name = item.Name, Price = item.Price, Description = item.Description,
-			Owned = table.find(owned, item.Id) ~= nil })
-	end
-	remote:FireClient(player, "Catalog", list)
-end
-
 remote.OnServerEvent:Connect(function(player, action, itemId)
 	if not _G.Money then return end
 	local now = os.clock()
@@ -104,17 +107,19 @@ remote.OnServerEvent:Connect(function(player, action, itemId)
 
 	if action == "RequestCatalog" then
 		sendCatalog(player)
-	elseif action == "Buy" then
-		if type(itemId) ~= "string" then return end
-		local item = itemsById[itemId]
-		if not item then return end
+		return
+	end
+	if not EquipmentTypes.IsValid(itemId) then return end
+	local item = EquipmentTypes.Types[itemId]
+
+	if action == "Buy" then
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		if not root or (root.Position - counter.Position).Magnitude > CONFIG.Reach then
 			remote:FireClient(player, "BuyResult", false, "Подойди к прилавку")
 			return
 		end
-		if table.find(_G.Money.GetOwnedEquipment(player), item.Id) then
+		if table.find(_G.Money.GetOwnedEquipment(player), itemId) then
 			remote:FireClient(player, "BuyResult", false, "Уже куплено")
 			return
 		end
@@ -122,9 +127,16 @@ remote.OnServerEvent:Connect(function(player, action, itemId)
 			remote:FireClient(player, "BuyResult", false, "Недостаточно денег")
 			return
 		end
-		_G.Money.AddOwnedEquipment(player, item.Id)
+		_G.Money.AddOwnedEquipment(player, itemId)
+		_G.Money.SetEquipped(player, itemId, true) -- купил и сразу надел
 		applyEffects(player)
-		remote:FireClient(player, "BuyResult", true, "Куплено: " .. item.Name)
+		remote:FireClient(player, "BuyResult", true, "Куплено и надето: " .. item.Name)
+		sendCatalog(player)
+	elseif action == "Equip" or action == "Unequip" then
+		-- Надеть и снять можно где угодно (из инвентаря), но только купленное.
+		if _G.Money.SetEquipped(player, itemId, action == "Equip") then
+			applyEffects(player)
+		end
 		sendCatalog(player)
 	end
 end)

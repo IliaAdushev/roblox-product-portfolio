@@ -1,5 +1,5 @@
 -- Мутанты на базе игрока (задача 7.6).
--- Игрок из инвентаря (окно "Мутанты") ставит мутантов на СВОЮ базу, максимум MutantTypes.BaseSlots.
+-- Игрок из инвентаря (вкладка "Мутанты") ставит мутантов на СВОЮ базу. Мест столько, сколько даёт уровень базы.
 -- Выставленные мутанты бродят по загону и каждую секунду приносят деньги.
 -- Пока игрок не в игре, копится OfflineShare дохода, но не больше OfflineCapHours часов.
 -- Список выставленных хранится в сохранении игрока (флаг Placed у мутанта), а не в базе:
@@ -55,6 +55,11 @@ local function placedMutants(player)
 		end
 	end
 	return list
+end
+
+-- Сколько мутантов можно поставить: зависит от уровня базы (атрибут выставляет BaseUpgrade).
+local function slotsFor(player)
+	return player:GetAttribute("BaseSlots") or MutantTypes.BaseSlots
 end
 
 local function incomeOf(list)
@@ -147,7 +152,7 @@ end
 local function sendList(player)
 	if not _G.Money then return end
 	local list = _G.Money.GetMutants(player)
-	remote:FireClient(player, "List", list, MutantTypes.BaseSlots, incomeOf(placedMutants(player)))
+	remote:FireClient(player, "List", list, slotsFor(player), incomeOf(placedMutants(player)))
 end
 
 local function onDataLoaded(player)
@@ -177,6 +182,12 @@ local function watchPlayer(player)
 			end
 		end)
 	end
+	-- Базу улучшили: мест стало больше, обновить окно.
+	player:GetAttributeChangedSignal("BaseSlots"):Connect(function()
+		if states[player] then
+			sendList(player)
+		end
+	end)
 	-- Смеситель или торговец изменили число мутантов: обновить окно у игрока.
 	player:GetAttributeChangedSignal("Mutants"):Connect(function()
 		if states[player] then
@@ -225,8 +236,9 @@ remote.OnServerEvent:Connect(function(player, action, mutantId)
 
 	if action == "Place" then
 		if mutant.Placed then return end
-		if #placedMutants(player) >= MutantTypes.BaseSlots then
-			remote:FireClient(player, "Notice", "На базе максимум " .. MutantTypes.BaseSlots .. " мутанта. Сними кого-нибудь или продай.")
+		local slots = slotsFor(player)
+		if #placedMutants(player) >= slots then
+			remote:FireClient(player, "Notice", "На базе все места заняты (" .. slots .. "). Улучши базу, сними кого-нибудь или продай.")
 			return
 		end
 		_G.Money.SetMutantPlaced(player, mutantId, true)
