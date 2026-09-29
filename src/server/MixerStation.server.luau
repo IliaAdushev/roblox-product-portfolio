@@ -109,21 +109,17 @@ remote.OnServerEvent:Connect(function(player, action, selection)
 		return
 	end
 
-	local clean, total, err = validateSelection(player, selection)
+	local clean, _, err = validateSelection(player, selection)
 	if not clean then
 		remote:FireClient(player, "MixResult", false, err)
 		return
 	end
 
-	local mutantType = MutantTypes.ForBeakerCount(total)
+	local mutantType, golden = MutantTypes.ResultOf(clean)
 	if not mutantType then
 		remote:FireClient(player, "MixResult", false, "Такой смеси пока нет")
 		return
 	end
-
-	-- Золотой мутант, если все мензурки в смеси редкие.
-	local rareCount = clean.GardenRare or 0
-	local golden = rareCount == total
 
 	for typeId, count in pairs(clean) do
 		_G.Money.AddBeakers(player, -count, typeId)

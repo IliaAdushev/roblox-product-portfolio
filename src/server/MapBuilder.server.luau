@@ -78,6 +78,8 @@ local CONFIG = {
 	Zones = {
 		{Name = "Center", Inner = 0,   Outer = 300, Color = Color3.fromRGB(120, 104, 86), Material = Enum.Material.Cobblestone},
 		{Name = "Zone1",  Inner = 300, Outer = 552, Color = Color3.fromRGB(92, 64, 42),  Material = Enum.Material.Ground},
+		-- Густой лес (задача 7.10): третье кольцо сразу за огородом. Рельеф и деревья строит ForestBuilder.
+		{Name = "Zone2",  Inner = 552, Outer = 820, Color = Color3.fromRGB(52, 78, 44),  Material = Enum.Material.Grass},
 	},
 
 	Stations = {

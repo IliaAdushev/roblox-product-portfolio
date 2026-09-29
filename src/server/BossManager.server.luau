@@ -26,7 +26,28 @@ local CONFIG = {
 			MoveMin = 25,
 			MoveMax = 70,
 		},
+		-- Босс леса. Появляется, когда ForestBuilder достроит лес.
+		{
+			Name = "Leshy",
+			Label = "Леший",
+			Builder = "Leshy",
+			Zone = "Zone2",
+			InnerZone = "Zone1",
+			Count = 1,
+			Scale = 1.7,
+			Radius = 2.8,
+			Height = 3.4,
+			WalkSpeed = 10,
+			TurnSpeed = 2.6,
+			IdleMin = 6,
+			IdleMax = 14,
+			MoveMin = 20,
+			MoveMax = 55,
+		},
 	},
+
+	-- Через сколько секунд после доставки появляется новый босс.
+	RespawnDelay = 60,
 }
 
 local mapFolder = Workspace:WaitForChild("Map")
@@ -314,7 +335,133 @@ local function poseScarecrow(rig, walk, phase, t, look)
 	return math.abs(math.sin(phase)) * walk
 end
 
-local POSERS = {Scarecrow = poseScarecrow}
+-- Леший, босс леса: высокий, из коры и мха, с рогами-ветками и зелёными светящимися глазами.
+-- Скелет такой же, как у пугала (бёдра, торс, голова, руки), поэтому ходит той же позой.
+BUILDERS.Leshy = function(K)
+	local srng = Random.new(47)
+	local model = Instance.new("Model")
+	model.Name = "Leshy"
+
+	local Block, Ball, Cyl = Enum.PartType.Block, Enum.PartType.Ball, Enum.PartType.Cylinder
+	local Wood, Grass = Enum.Material.Wood, Enum.Material.Grass
+
+	local COL = {
+		Bark = Color3.fromRGB(78, 56, 40),
+		BarkLight = Color3.fromRGB(110, 80, 56),
+		Moss = Color3.fromRGB(62, 110, 50),
+		MossDark = Color3.fromRGB(44, 84, 40),
+		Eye = Color3.fromRGB(120, 255, 120),
+		Dark = Color3.fromRGB(24, 20, 16),
+		Leaf = Color3.fromRGB(150, 110, 40),
+	}
+
+	local function S(cf)
+		return CFrame.new(cf.Position * K) * (cf - cf.Position)
+	end
+
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(2, 0.4, 2) * K
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local function part(name, shape, size, color, material, collide)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Shape = shape
+		p.Size = size * K
+		p.Color = color
+		p.Material = material
+		p.CanCollide = collide
+		p.Massless = true
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Parent = model
+		return p
+	end
+
+	local function joint(p0, p1, c0, c1)
+		c1 = c1 or CFrame.new()
+		p1.CFrame = p0.CFrame * c0 * c1:Inverse()
+		local m = Instance.new("Motor6D")
+		m.Part0 = p0
+		m.Part1 = p1
+		m.C0 = c0
+		m.C1 = c1
+		m.Parent = p0
+		return m
+	end
+
+	local function attach(parent, child, cf)
+		return joint(parent, child, S(cf))
+	end
+
+	local hips = {}
+	for i, sx in ipairs({-1, 1}) do
+		local leg = part("Leg", Block, Vector3.new(1.1, 3.0, 1.1), COL.Bark, Wood, true)
+		local c0 = S(CFrame.new(sx * 0.8, 3.0, 0))
+		hips[i] = {joint = joint(root, leg, c0, S(CFrame.new(0, 1.5, 0))), base = c0, sx = sx}
+		local root2 = part("Roots", Ball, Vector3.new(1.6, 0.7, 1.9), COL.BarkLight, Wood, false)
+		attach(leg, root2, CFrame.new(0, -1.4, -0.2))
+	end
+
+	local torso = part("Torso", Block, Vector3.new(2.8, 3.2, 1.6), COL.Bark, Wood, true)
+	local torsoBase = S(CFrame.new(0, 4.6, 0))
+	local torsoJ = joint(root, torso, torsoBase)
+	for _ = 1, 6 do
+		local m = part("Moss", Ball, Vector3.new(srng:NextNumber(0.8, 1.4), srng:NextNumber(0.5, 0.9), 0.5), COL.Moss, Grass, false)
+		attach(torso, m, CFrame.new(srng:NextNumber(-1.1, 1.1), srng:NextNumber(-1.3, 1.3), -0.8))
+	end
+	local beard = part("Beard", Ball, Vector3.new(2.2, 2.4, 0.9), COL.MossDark, Grass, false)
+	attach(torso, beard, CFrame.new(0, 1.0, -0.9))
+
+	local head = part("Head", Ball, Vector3.new(2.5, 2.7, 2.4), COL.BarkLight, Wood, true)
+	local headBase = S(CFrame.new(0, 2.8, 0))
+	local headJ = joint(torso, head, headBase)
+	for _, sx in ipairs({-1, 1}) do
+		local socket = part("EyeSocket", Ball, Vector3.new(0.8, 0.6, 0.6), COL.Dark, Enum.Material.SmoothPlastic, false)
+		attach(head, socket, CFrame.new(sx * 0.5, 0.2, -1.05))
+		local eye = part("Eye", Ball, Vector3.new(0.4, 0.3, 0.3), COL.Eye, Enum.Material.Neon, false)
+		attach(head, eye, CFrame.new(sx * 0.5, 0.2, -1.2))
+		local brow = part("Brow", Block, Vector3.new(0.9, 0.25, 0.3), COL.Dark, Wood, false)
+		attach(head, brow, CFrame.new(sx * 0.5, 0.6, -1.1) * CFrame.Angles(0, 0, sx * math.rad(25)))
+		-- Рога-ветки
+		local antler = part("Antler", Cyl, Vector3.new(2.6, 0.35, 0.35), COL.Bark, Wood, false)
+		attach(head, antler, CFrame.new(sx * 1.2, 1.9, 0) * CFrame.Angles(0, 0, math.pi / 2 - sx * 0.5))
+		local tine = part("Antler", Cyl, Vector3.new(1.3, 0.25, 0.25), COL.Bark, Wood, false)
+		attach(head, tine, CFrame.new(sx * 1.9, 2.6, 0) * CFrame.Angles(0, 0, sx * 0.4))
+		local leaf = part("Leaf", Ball, Vector3.new(0.8, 0.2, 0.5), COL.Leaf, Grass, false)
+		attach(head, leaf, CFrame.new(sx * 2.2, 3.1, 0))
+	end
+	local nose = part("Nose", Cyl, Vector3.new(0.9, 0.35, 0.35), COL.Bark, Wood, false)
+	attach(head, nose, CFrame.new(0, -0.1, -1.3) * CFrame.Angles(0, math.rad(90), 0))
+
+	local arms = {}
+	for _, sx in ipairs({-1, 1}) do
+		local arm = part("Arm", Block, Vector3.new(0.9, 3.4, 0.9), COL.Bark, Wood, false)
+		local c0 = S(CFrame.new(sx * 1.7, 1.3, 0) * CFrame.Angles(0, 0, sx * math.rad(25)))
+		arms[#arms + 1] = {joint = joint(torso, arm, c0, S(CFrame.new(0, 1.6, 0))), base = c0, sx = sx}
+		for f = -1, 1 do
+			local finger = part("Twig", Cyl, Vector3.new(1.0, 0.2, 0.2), COL.BarkLight, Wood, false)
+			attach(arm, finger, CFrame.new(f * 0.25, -1.9, 0) * CFrame.Angles(0, 0, math.pi / 2 + f * 0.3))
+		end
+		local moss = part("Moss", Ball, Vector3.new(1.0, 0.6, 1.0), COL.Moss, Grass, false)
+		attach(arm, moss, CFrame.new(0, 1.2, 0))
+	end
+
+	local rig = {
+		hips = hips,
+		torso = {joint = torsoJ, base = torsoBase},
+		head = {joint = headJ, base = headBase},
+		arms = arms,
+	}
+	return model, rig
+end
+
+local POSERS = {Scarecrow = poseScarecrow, Leshy = poseScarecrow}
 
 local function spawnBoss(def)
 	local build = BUILDERS[def.Builder]
@@ -405,7 +552,14 @@ local function spawnBoss(def)
 	model:PivotTo(CFrame.new(pos.X, y, pos.Z) * CFrame.Angles(0, yaw, 0))
 	model.Parent = bossesFolder
 
-	RunService.Heartbeat:Connect(function(dt)
+	local conn
+	conn = RunService.Heartbeat:Connect(function(dt)
+		-- Босса увели в безопасную зону: через время появится новый.
+		if not model.Parent then
+			conn:Disconnect()
+			task.delay(CONFIG.RespawnDelay, spawnBoss, def)
+			return
+		end
 		dt = math.min(dt, 0.1)
 		t += dt
 		local moving, turning = false, false
@@ -530,7 +684,14 @@ local function spawnBoss(def)
 	end)
 end
 
+-- Лесной босс ждёт, пока лес достроится, и учитывает деревья как препятствия.
 for _, def in ipairs(CONFIG.Bosses) do
+	if def.Zone ~= "Zone1" then
+		local forest = mapFolder:WaitForChild("Forest")
+		forest:WaitForChild("Ready")
+		obstacleParams.FilterDescendantsInstances = {garden, forest}
+		overlapParams.FilterDescendantsInstances = {garden, forest}
+	end
 	for _ = 1, def.Count do
 		spawnBoss(def)
 		task.wait()

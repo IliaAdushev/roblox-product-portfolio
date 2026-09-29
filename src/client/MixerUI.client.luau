@@ -4,6 +4,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local WindowManager = require(ReplicatedStorage:WaitForChild("WindowManager"))
 local TweenService = game:GetService("TweenService")
 
 local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
@@ -25,6 +26,7 @@ end
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "MixerGui"
+gui.DisplayOrder = 10 -- окна поверх табличек денег и мензурок
 gui.ResetOnSpawn = false
 gui.Enabled = false
 gui.Parent = playerGui
@@ -38,7 +40,7 @@ backdrop.Parent = gui
 local panel = Instance.new("Frame")
 panel.AnchorPoint = Vector2.new(0.5, 0.5)
 panel.Position = UDim2.fromScale(0.5, 0.5)
-panel.Size = UDim2.fromOffset(440, 420)
+panel.Size = UDim2.fromOffset(440, 540)
 panel.BackgroundColor3 = Color3.fromRGB(22, 40, 44)
 panel.Parent = backdrop
 Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 14)
@@ -55,7 +57,7 @@ local function fitToScreen()
 	local camera = workspace.CurrentCamera
 	if not camera then return end
 	local vp = camera.ViewportSize
-	uiScale.Scale = math.min(1, (vp.X - 32) / 440, (vp.Y - 32) / 420)
+	uiScale.Scale = math.min(1, (vp.X - 32) / 440, (vp.Y - 90) / 540)
 end
 fitToScreen()
 if workspace.CurrentCamera then
@@ -87,17 +89,18 @@ Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
 
 local hint = Instance.new("TextLabel")
 hint.Position = UDim2.new(0, 16, 0, 50)
-hint.Size = UDim2.new(1, -32, 0, 20)
+hint.Size = UDim2.new(1, -32, 0, 34)
+hint.TextWrapped = true
 hint.BackgroundTransparency = 1
-hint.Text = "Положи от 1 до 3 мензурок. Мензурки исчезнут навсегда."
+hint.Text = "1-3 мензурки. Больше лесной ДНК = лесной мутант. Все редкие = золотой."
 hint.Font = Enum.Font.Gotham
-hint.TextSize = 14
+hint.TextSize = 13
 hint.TextColor3 = DIM
 hint.TextXAlignment = Enum.TextXAlignment.Left
 hint.Parent = panel
 
 local rowsFrame = Instance.new("Frame")
-rowsFrame.Position = UDim2.new(0, 16, 0, 80)
+rowsFrame.Position = UDim2.new(0, 16, 0, 88)
 rowsFrame.Size = UDim2.new(1, -32, 0, #BeakerTypes.Order * 58)
 rowsFrame.BackgroundTransparency = 1
 rowsFrame.Parent = panel
@@ -151,7 +154,7 @@ end
 -- Обновляет подсказку "что получится" и доступность кнопки.
 local function refreshResult()
 	local total = totalSelected()
-	local mutantType = MutantTypes.ForBeakerCount(total)
+	local mutantType, golden = MutantTypes.ResultOf(selection)
 	if total == 0 or not mutantType then
 		resultLabel.Text = "Выбери мензурки"
 		resultLabel.TextColor3 = DIM
@@ -159,9 +162,9 @@ local function refreshResult()
 		mixBtn.AutoButtonColor = false
 		return
 	end
-	local golden = (selection.GardenRare or 0) == total
 	local info = MutantTypes.Types[mutantType]
-	resultLabel.Text = "Получится: " .. MutantTypes.DisplayName(mutantType, golden) .. " (" .. info.Rarity .. ")"
+	resultLabel.Text = "Получится: " .. MutantTypes.DisplayName(mutantType, golden)
+		.. " (" .. info.Rarity .. ", $" .. MutantTypes.Income(mutantType, golden) .. "/сек)"
 	resultLabel.TextColor3 = golden and MutantTypes.GoldenColor or info.Color
 	mixBtn.BackgroundColor3 = Color3.fromRGB(40, 150, 110)
 	mixBtn.AutoButtonColor = true
@@ -261,6 +264,7 @@ end
 
 closeBtn.MouseButton1Click:Connect(function()
 	gui.Enabled = false
+	WindowManager.Closed("Mixer")
 end)
 
 mixBtn.MouseButton1Click:Connect(function()
@@ -280,6 +284,9 @@ remote.OnClientEvent:Connect(function(action, ok, message, _mutantType, golden)
 		statusLabel.Text = ""
 		refreshAll()
 		gui.Enabled = true
+		WindowManager.Opened("Mixer", function()
+			gui.Enabled = false
+		end)
 	elseif action == "MixResult" then
 		if ok then
 			statusLabel.Text = "Готово! " .. message .. " теперь в твоём инвентаре"

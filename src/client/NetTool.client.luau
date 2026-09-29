@@ -5,6 +5,7 @@ local UserInputService = game:GetService("UserInputService")
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
 local remote = ReplicatedStorage:WaitForChild("FireNet")
+local WeaponTypes = require(ReplicatedStorage:WaitForChild("WeaponTypes"))
 
 local equipped = false
 
@@ -14,7 +15,8 @@ local function fire()
 end
 
 local function hook(tool)
-	if tool:GetAttribute("Kind") ~= "Net" then return end
+	-- Любое оружие сдерживания (сетка, ружьё-сетка, транквилизатор) стреляет через FireNet.
+	if not WeaponTypes.IsWeapon(tool:GetAttribute("Kind")) then return end
 	tool.Equipped:Connect(function() equipped = true end)
 	tool.Unequipped:Connect(function() equipped = false end)
 end

@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
+local WeaponTypes = require(ReplicatedStorage:WaitForChild("WeaponTypes"))
 
 local CONFIG = {
 	NetStunDuration = 2,
@@ -24,11 +25,6 @@ local CONFIG = {
 	BeakerScale = 2,
 	CarryHeight = 6,
 	CarrySpacing = 2.2,
-	NetRange = 45,
-	NetRadius = 3.5,
-	NetCooldown = 1.2,
-	NetReleaseDelay = 0.22,
-	NetFlightSpeed = 80,
 	SafeZoneName = "Center",
 }
 
@@ -50,6 +46,14 @@ if not fx then
 	fx = Instance.new("RemoteEvent")
 	fx.Name = "NetFX"
 	fx.Parent = ReplicatedStorage
+end
+
+-- Визуал выстрела для ружья-сетки и транквилизатора (сетку-бросок рисует NetFX, как раньше).
+local weaponFx = ReplicatedStorage:FindFirstChild("WeaponFX")
+if not weaponFx then
+	weaponFx = Instance.new("RemoteEvent")
+	weaponFx.Name = "WeaponFX"
+	weaponFx.Parent = ReplicatedStorage
 end
 
 local groundParams = RaycastParams.new()
@@ -216,7 +220,9 @@ function Combat.GetChaseTarget(model)
 	return id and Players:GetPlayerByUserId(id)
 end
 
-function Combat.Stun(model)
+-- duration: сколько секунд цель оглушена (у каждого оружия своё). По умолчанию как у сетки.
+function Combat.Stun(model, duration)
+	duration = duration or CONFIG.NetStunDuration
 	if not model.Parent then return end
 	if model:GetAttribute("Angry") then return end
 	if model:GetAttribute("Stunned") then return end
@@ -245,7 +251,8 @@ function Combat.Stun(model)
 	local rareChance = isBossModel(model) and CONFIG.BossRareChance or CONFIG.MobRareChance
 
 	for i = 1, count do
-		local typeId = math.random() < rareChance and "GardenRare" or "Garden"
+		-- Вид ДНК зависит от зоны, где живёт моб: огород даёт ДНК огорода, лес лесную.
+		local typeId = BeakerTypes.RollForZone(model:GetAttribute("Zone"), rareChance)
 		local glass, liquid = makeBeaker(typeId)
 		local ang = (i - 1) * (math.pi * 2 / count) + math.random()
 		placeBeakerOnGround(glass, liquid, Vector3.new(mp.X + math.cos(ang) * 3, mp.Y, mp.Z + math.sin(ang) * 3))
@@ -267,7 +274,7 @@ function Combat.Stun(model)
 		end
 	end)
 
-	task.delay(CONFIG.NetStunDuration, function()
+	task.delay(duration, function()
 		if model.Parent and model:GetAttribute("StunId") == stunId then
 			model:SetAttribute("Stunned", false)
 		end
@@ -428,18 +435,22 @@ remote.OnServerEvent:Connect(function(player, aimPoint)
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if not hrp then return end
 	local tool = char:FindFirstChildWhichIsA("Tool")
-	if not tool or tool:GetAttribute("Kind") ~= "Net" then return end
+	local kind = tool and tool:GetAttribute("Kind")
+	if not WeaponTypes.IsWeapon(kind) then return end
+	local weapon = WeaponTypes.Types[kind]
 
+	-- Перезарядка считается на сервере. Перчатки дают множитель меньше 1.
 	local now = os.clock()
 	if (player:GetAttribute("NetReady") or 0) > now then return end
-	player:SetAttribute("NetReady", now + CONFIG.NetCooldown)
+	local cdMult = player:GetAttribute("CooldownMultiplier") or 1
+	player:SetAttribute("NetReady", now + weapon.Cooldown * math.clamp(cdMult, 0.5, 1))
 
 	local origin = hrp.Position
 	local dir = aimPoint - origin
 	if dir.Magnitude < 0.1 then return end
-	dir = dir.Unit * CONFIG.NetRange
+	dir = dir.Unit * weapon.Range
 
-	local result = Workspace:Spherecast(origin, CONFIG.NetRadius, dir, castParams)
+	local result = Workspace:Spherecast(origin, weapon.Radius, dir, castParams)
 	local endPos = origin + dir
 	local hitModel
 
@@ -455,13 +466,17 @@ remote.OnServerEvent:Connect(function(player, aimPoint)
 		end
 	end
 
-	local flightTime = math.max(0.15, (endPos - origin).Magnitude / CONFIG.NetFlightSpeed)
-	fx:FireAllClients(player.UserId, endPos, CONFIG.NetReleaseDelay, flightTime, hitModel)
+	local flightTime = math.max(0.12, (endPos - origin).Magnitude / weapon.FlightSpeed)
+	if kind == "Net" then
+		fx:FireAllClients(player.UserId, endPos, weapon.ReleaseDelay, flightTime, hitModel)
+	else
+		weaponFx:FireAllClients(player.UserId, kind, endPos, weapon.ReleaseDelay, flightTime, hitModel)
+	end
 
 	if hitModel then
-		task.delay(CONFIG.NetReleaseDelay + flightTime, function()
+		task.delay(weapon.ReleaseDelay + flightTime, function()
 			if hitModel.Parent then
-				Combat.Stun(hitModel)
+				Combat.Stun(hitModel, weapon.StunDuration)
 			end
 		end)
 	end

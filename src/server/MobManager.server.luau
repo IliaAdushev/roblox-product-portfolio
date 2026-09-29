@@ -63,7 +63,47 @@ local CONFIG = {
 			MoveMax = 28,
 			Loot = "Low",
 		},
+		-- Мобы леса (Zone2). Появляются, когда ForestBuilder достроит лес.
+		{
+			Name = "AngryMushroom",
+			Label = "Гриб",
+			Builder = "Mushroom",
+			Zone = "Zone2",
+			InnerZone = "Zone1",
+			Count = 10,
+			Scale = 1.5,
+			Radius = 2.2,
+			Height = 2.8,
+			WalkSpeed = 10,
+			TurnSpeed = 3.6,
+			IdleMin = 3,
+			IdleMax = 8,
+			MoveMin = 10,
+			MoveMax = 28,
+			Loot = "Low",
+		},
+		{
+			Name = "AngryStump",
+			Label = "Пень",
+			Builder = "Stump",
+			Zone = "Zone2",
+			InnerZone = "Zone1",
+			Count = 10,
+			Scale = 1.5,
+			Radius = 2.4,
+			Height = 2.8,
+			WalkSpeed = 8,
+			TurnSpeed = 3,
+			IdleMin = 4,
+			IdleMax = 10,
+			MoveMin = 8,
+			MoveMax = 24,
+			Loot = "Low",
+		},
 	},
+
+	-- Через сколько секунд на место моба, которого увели в безопасную зону, приходит новый.
+	RespawnDelay = 20,
 }
 
 local mapFolder = Workspace:WaitForChild("Map")
@@ -583,7 +623,109 @@ BUILDERS.Pumpkin = function(K)
 	return model, jointList
 end
 
-local POSERS = {Carrot = poseSimple, Tomato = poseSimple, Pumpkin = poseSimple}
+-- Общие детали для лесных мобов: закреплённая часть без столкновений.
+local function mobPart(model, name, shape, size, cf, color, material, collide)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Shape = shape
+	p.Size = size
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = collide or false
+	p.CFrame = cf
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = model
+	return p
+end
+
+local function mobRoot(model)
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(0.5, 0.2, 0.5)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.Parent = model
+	model.PrimaryPart = root
+	return root
+end
+
+-- Злое лицо: тёмные глаза-угольки, сдвинутые брови, рот скобкой вниз.
+local function angryFace(model, center, K, glow)
+	local DARK = Color3.fromRGB(30, 20, 15)
+	for _, sx in ipairs({-1, 1}) do
+		local eyePos = center + Vector3.new(sx * 0.38 * K, 0.12 * K, 0)
+		mobPart(model, "Eye", Enum.PartType.Ball, Vector3.new(0.34, 0.3, 0.18) * K, CFrame.new(eyePos),
+			glow or DARK, glow and Enum.Material.Neon or Enum.Material.SmoothPlastic)
+		mobPart(model, "Brow", Enum.PartType.Block, Vector3.new(0.5, 0.12, 0.12) * K,
+			CFrame.new(eyePos + Vector3.new(0, 0.28 * K, -0.02 * K)) * CFrame.Angles(0, 0, sx * math.rad(28)), DARK)
+	end
+	for i = -2, 2 do
+		local y = -0.3 * K - (i * i) * 0.03 * K
+		mobPart(model, "Mouth", Enum.PartType.Ball, Vector3.new(0.12, 0.12, 0.08) * K,
+			CFrame.new(center + Vector3.new(i * 0.11 * K, y + 0.12 * K, 0)), DARK)
+	end
+end
+
+-- Злой гриб леса: тёмно-фиолетовая шляпка с ядовитыми пятнами.
+BUILDERS.Mushroom = function(K)
+	local model = Instance.new("Model")
+	model.Name = "AngryMushroom"
+	local STEM = Color3.fromRGB(196, 180, 160)
+	local CAP = Color3.fromRGB(96, 40, 110)
+	local SPOT = Color3.fromRGB(150, 230, 90)
+	local BOOT = Color3.fromRGB(50, 36, 30)
+
+	local root = mobRoot(model)
+	local legLen = 1.2 * K
+	local stemH = 1.6 * K
+	local stemY = legLen + stemH / 2
+	mobPart(model, "Body", Enum.PartType.Cylinder, Vector3.new(stemH, 1.5 * K, 1.5 * K),
+		CFrame.new(0, stemY, 0) * CFrame.Angles(0, 0, math.pi / 2), STEM, Enum.Material.SmoothPlastic, true)
+	local capY = legLen + stemH + 0.35 * K
+	mobPart(model, "Cap", Enum.PartType.Ball, Vector3.new(3.2, 1.6, 3.2) * K, CFrame.new(0, capY, 0), CAP)
+	for i = 1, 6 do
+		local a = i * math.pi * 2 / 6
+		mobPart(model, "Spot", Enum.PartType.Ball, Vector3.new(0.45, 0.2, 0.45) * K,
+			CFrame.new(math.cos(a) * 1.0 * K, capY + 0.5 * K, math.sin(a) * 1.0 * K), SPOT, Enum.Material.Neon)
+	end
+	angryFace(model, Vector3.new(0, stemY, -0.76 * K), K)
+
+	local jointList = {}
+	legsAndArms(model, root, legLen, 0.8 * K, stemY + 0.2 * K, 1.1 * K, STEM, BOOT, K, jointList)
+	return model, jointList
+end
+
+-- Злой пень леса: кора, торчащие сучья, светящиеся жёлтые глаза.
+BUILDERS.Stump = function(K)
+	local model = Instance.new("Model")
+	model.Name = "AngryStump"
+	local BARK = Color3.fromRGB(84, 58, 40)
+	local TOP = Color3.fromRGB(150, 116, 80)
+	local BOOT = Color3.fromRGB(40, 30, 24)
+
+	local root = mobRoot(model)
+	local legLen = 1.1 * K
+	local h = 2.2 * K
+	local bodyY = legLen + h / 2
+	mobPart(model, "Body", Enum.PartType.Cylinder, Vector3.new(h, 2.3 * K, 2.3 * K),
+		CFrame.new(0, bodyY, 0) * CFrame.Angles(0, 0, math.pi / 2), BARK, Enum.Material.Wood, true)
+	mobPart(model, "Top", Enum.PartType.Cylinder, Vector3.new(0.1, 2.1 * K, 2.1 * K),
+		CFrame.new(0, legLen + h + 0.02, 0) * CFrame.Angles(0, 0, math.pi / 2), TOP, Enum.Material.Wood)
+	for _, sx in ipairs({-1, 1}) do
+		mobPart(model, "Branch", Enum.PartType.Cylinder, Vector3.new(1.2 * K, 0.3 * K, 0.3 * K),
+			CFrame.new(sx * 0.9 * K, legLen + h + 0.4 * K, 0.3 * K) * CFrame.Angles(0, 0, math.pi / 2 - sx * 0.6), BARK, Enum.Material.Wood)
+	end
+	angryFace(model, Vector3.new(0, bodyY + 0.1 * K, -1.16 * K), K, Color3.fromRGB(255, 210, 60))
+
+	local jointList = {}
+	legsAndArms(model, root, legLen, 1.0 * K, bodyY, 1.2 * K, BARK, BOOT, K, jointList)
+	return model, jointList
+end
+
+local POSERS = {Carrot = poseSimple, Tomato = poseSimple, Pumpkin = poseSimple, Mushroom = poseSimple, Stump = poseSimple}
 
 local function spawnMob(def)
 	local build = BUILDERS[def.Builder]
@@ -673,7 +815,14 @@ local function spawnMob(def)
 	model:PivotTo(CFrame.new(pos.X, y, pos.Z) * CFrame.Angles(0, yaw, 0))
 	model.Parent = mobsFolder
 
-	RunService.Heartbeat:Connect(function(dt)
+	local conn
+	conn = RunService.Heartbeat:Connect(function(dt)
+		-- Моба доставили в безопасную зону (он удалён): перестаём его двигать и через время выпускаем нового.
+		if not model.Parent then
+			conn:Disconnect()
+			task.delay(CONFIG.RespawnDelay, spawnMob, def)
+			return
+		end
 		dt = math.min(dt, 0.1)
 		t += dt
 		local moving, turning = false, false
@@ -791,7 +940,21 @@ local function spawnMob(def)
 	end)
 end
 
+-- Сначала мобы огорода, потом, когда лес достроен, мобы леса.
+local forestReady = false
+local function waitForest()
+	if forestReady then return end
+	local forest = mapFolder:WaitForChild("Forest")
+	forest:WaitForChild("Ready")
+	obstacleParams.FilterDescendantsInstances = {garden, forest}
+	overlapParams.FilterDescendantsInstances = {garden, forest, mobsFolder}
+	forestReady = true
+end
+
 for _, def in ipairs(CONFIG.Mobs) do
+	if def.Zone ~= "Zone1" then
+		waitForest()
+	end
 	for _ = 1, def.Count do
 		spawnMob(def)
 		task.wait()

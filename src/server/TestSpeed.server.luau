@@ -1,19 +1,15 @@
+-- Для тестов: ускоряет игрока. Выключить: ENABLED = false.
+-- Сам скорость не ставит, а задаёт базовую скорость игрока (атрибут BaseWalkSpeed).
+-- Итоговую скорость (с учётом ботинок) выставляет Equipment.
+
 local Players = game:GetService("Players")
 
 local ENABLED = true
 local TEST_SPEED = 32
 
-local function onCharacter(char)
-	local humanoid = char:WaitForChild("Humanoid")
-	if ENABLED then
-		humanoid.WalkSpeed = TEST_SPEED
-	end
-end
-
 local function onPlayer(player)
-	player.CharacterAdded:Connect(onCharacter)
-	if player.Character then
-		onCharacter(player.Character)
+	if ENABLED then
+		player:SetAttribute("BaseWalkSpeed", TEST_SPEED)
 	end
 end
 

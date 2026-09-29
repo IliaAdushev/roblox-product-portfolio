@@ -30,7 +30,10 @@ end
 local function newData()
 	-- Beakers это инвентарь мензурок: {[вид_ДНК] = количество}, например {Garden = 3, GardenRare = 1}.
 	-- Mutants это список мутантов игрока: {{Id = "...", Type = "Tomato", Golden = false}, ...}.
-	return {Money = CONFIG.StartMoney, Beakers = {}, Weapons = {}, Mutants = {}}
+	-- Placed = true у мутанта значит, что он стоит на базе и приносит доход.
+	-- Equipment это купленная экипировка: {"Boots", "Gloves"}.
+	-- LastOnline это время последнего сохранения, по нему считается доход вне игры.
+	return {Money = CONFIG.StartMoney, Beakers = {}, Weapons = {}, Mutants = {}, Equipment = {}}
 end
 
 -- Чинит и обновляет старые сохранения до текущего формата.
@@ -53,6 +56,9 @@ local function migrate(data)
 	end
 	if type(data.Mutants) ~= "table" then
 		data.Mutants = {}
+	end
+	if type(data.Equipment) ~= "table" then
+		data.Equipment = {}
 	end
 	return data
 end
@@ -79,6 +85,7 @@ local function saveData(player, release)
 				-- Если игрок уже уходит, любое сохранение (даже запоздавшее автосохранение) снимает блокировку.
 				local unlock = release or s.Leaving
 				s.Data.Lock = (not unlock) and {JobId = jobId, Time = os.time()} or nil
+				s.Data.LastOnline = os.time()
 				return s.Data
 			end)
 		end)
@@ -156,6 +163,10 @@ local function onPlayerAdded(player)
 	if status == "ok" then
 		session.Data = data
 		session.Loaded = true
+		-- Сколько секунд игрок был вне игры (для дохода мутантов офлайн).
+		if type(data.LastOnline) == "number" then
+			session.OfflineSeconds = math.max(0, os.time() - data.LastOnline)
+		end
 	elseif RunService:IsStudio() then
 		-- В Studio без доступа к API просто играем без сохранения, чтобы тестировать было удобно.
 		session.Data = newData()
@@ -172,6 +183,8 @@ local function onPlayerAdded(player)
 	player:SetAttribute("Money", session.Data.Money)
 	updateBeakerAttributes(player, session.Data.Beakers)
 	player:SetAttribute("Mutants", #session.Data.Mutants)
+	-- Сигнал остальным системам (база, магазины): данные игрока готовы.
+	player:SetAttribute("DataLoaded", true)
 end
 
 local function onPlayerRemoving(player)
@@ -284,6 +297,44 @@ local function addMutant(player, typeId, golden)
 	return table.clone(mutant)
 end
 
+-- Ставит мутанта на базу (placed = true) или снимает с неё. Лимит проверяет вызывающий.
+local function setMutantPlaced(player, mutantId, placed)
+	local s = sessions[player]
+	if not s or not s.Data then return false end
+	for _, m in ipairs(s.Data.Mutants) do
+		if m.Id == mutantId then
+			m.Placed = placed and true or nil
+			s.Dirty = true
+			return true
+		end
+	end
+	return false
+end
+
+-- Секунды вне игры с прошлого захода. Отдаёт один раз, потом 0 (чтобы не выплатить дважды).
+local function takeOfflineSeconds(player)
+	local s = sessions[player]
+	if not s then return 0 end
+	local secs = s.OfflineSeconds or 0
+	s.OfflineSeconds = 0
+	return secs
+end
+
+local function getOwnedEquipment(player)
+	local s = sessions[player]
+	if not s or not s.Data then return {} end
+	return table.clone(s.Data.Equipment)
+end
+
+local function addOwnedEquipment(player, itemId)
+	local s = sessions[player]
+	if not s or not s.Data then return false end
+	if table.find(s.Data.Equipment, itemId) then return true end
+	table.insert(s.Data.Equipment, itemId)
+	s.Dirty = true
+	return true
+end
+
 -- Убирает мутанта по его Id (например, при продаже). Возвращает true, если нашёлся.
 local function removeMutant(player, mutantId)
 	local s = sessions[player]
@@ -317,6 +368,10 @@ _G.Money = {
 	GetMutants = getMutants,
 	AddMutant = addMutant,
 	RemoveMutant = removeMutant,
+	SetMutantPlaced = setMutantPlaced,
+	TakeOfflineSeconds = takeOfflineSeconds,
+	GetOwnedEquipment = getOwnedEquipment,
+	AddOwnedEquipment = addOwnedEquipment,
 	GetOwnedWeapons = getOwnedWeapons,
 	AddOwnedWeapon = addOwnedWeapon,
 }

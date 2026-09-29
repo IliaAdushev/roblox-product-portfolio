@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local WindowManager = require(ReplicatedStorage:WaitForChild("WindowManager"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -7,6 +8,7 @@ local remote = ReplicatedStorage:WaitForChild("WeaponShopRemote")
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "WeaponShopGui"
+gui.DisplayOrder = 10 -- окно поверх табличек денег и мензурок
 gui.ResetOnSpawn = false
 gui.Enabled = false
 gui.Parent = playerGui
@@ -23,6 +25,21 @@ panel.Position = UDim2.fromScale(0.5, 0.5)
 panel.Size = UDim2.fromOffset(420, 420)
 panel.BackgroundColor3 = Color3.fromRGB(40, 32, 24)
 panel.Parent = backdrop
+
+-- На маленьких экранах окно уменьшается, чтобы не залезать под панель инструментов.
+local uiScale = Instance.new("UIScale")
+uiScale.Parent = panel
+local function fitToScreen()
+	local cam = workspace.CurrentCamera
+	if cam then
+		local vp = cam.ViewportSize
+		uiScale.Scale = math.min(1, (vp.X - 32) / 420, (vp.Y - 90) / 420)
+	end
+end
+fitToScreen()
+if workspace.CurrentCamera then
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitToScreen)
+end
 
 local corner = Instance.new("UICorner")
 corner.CornerRadius = UDim.new(0, 14)
@@ -80,10 +97,11 @@ statusLabel.Parent = panel
 
 local function closeShop()
 	gui.Enabled = false
+	WindowManager.Closed("Weapons")
 end
 closeBtn.MouseButton1Click:Connect(closeShop)
 
-local function buildCard(info)
+local function buildCard(info, owned)
 	local card = Instance.new("Frame")
 	card.Size = UDim2.new(1, 0, 0, 90)
 	card.BackgroundColor3 = Color3.fromRGB(58, 46, 34)
@@ -118,15 +136,17 @@ local function buildCard(info)
 	buyBtn.AnchorPoint = Vector2.new(1, 0.5)
 	buyBtn.Position = UDim2.new(1, -14, 0.5, 0)
 	buyBtn.Size = UDim2.fromOffset(100, 44)
-	buyBtn.Text = "$" .. info.Price
+	buyBtn.Text = owned and "Куплено" or ("$" .. info.Price)
+	buyBtn.AutoButtonColor = not owned
 	buyBtn.Font = Enum.Font.GothamBold
 	buyBtn.TextSize = 18
 	buyBtn.TextColor3 = Color3.new(1, 1, 1)
-	buyBtn.BackgroundColor3 = Color3.fromRGB(70, 140, 70)
+	buyBtn.BackgroundColor3 = owned and Color3.fromRGB(90, 90, 90) or Color3.fromRGB(70, 140, 70)
 	buyBtn.Parent = card
 	Instance.new("UICorner", buyBtn).CornerRadius = UDim.new(0, 8)
 
 	buyBtn.MouseButton1Click:Connect(function()
+		if owned then return end
 		remote:FireServer("Buy", info.Id)
 	end)
 end
@@ -134,14 +154,18 @@ end
 remote.OnClientEvent:Connect(function(action, a, b)
 	if action == "Open" then
 		gui.Enabled = true
+		WindowManager.Opened("Weapons", function()
+			gui.Enabled = false
+		end)
 		statusLabel.Text = ""
 		remote:FireServer("RequestCatalog")
 	elseif action == "Catalog" then
 		for _, child in ipairs(list:GetChildren()) do
 			if child:IsA("Frame") then child:Destroy() end
 		end
+		local owned = b or {}
 		for _, info in ipairs(a) do
-			buildCard(info)
+			buildCard(info, table.find(owned, info.Id) ~= nil)
 		end
 	elseif action == "BuyResult" then
 		local ok, msg = a, b
