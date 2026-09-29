@@ -100,12 +100,15 @@ remote.OnServerEvent:Connect(function(player, action, selection)
 	end
 
 	local now = os.clock()
+	-- Всегда отвечаем игроку, иначе в окне навсегда зависнет "Машина гудит...".
 	if lastMix[player] and now - lastMix[player] < CONFIG.MixCooldown then
+		remote:FireClient(player, "MixResult", false, "Машина ещё работает, подожди секунду")
 		return
 	end
 	lastMix[player] = now
 
 	if not isNearMixer(player) then
+		remote:FireClient(player, "MixResult", false, "Подойди к ДНК-машине в центре площади")
 		return
 	end
 
