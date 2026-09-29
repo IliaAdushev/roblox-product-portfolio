@@ -1,5 +1,8 @@
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
 
 local CONFIG = {
 	StartMoney = 100,
@@ -17,7 +20,8 @@ local function keyFor(player)
 end
 
 local function newData()
-	return {Money = CONFIG.StartMoney, Beakers = 0, Weapons = {}}
+	-- Beakers это инвентарь мензурок: {[вид_ДНК] = количество}, например {Garden = 3, GardenRare = 1}.
+	return {Money = CONFIG.StartMoney, Beakers = {}, Weapons = {}}
 end
 
 local function saveData(player)
@@ -36,6 +40,18 @@ local function saveData(player)
 		warn("Не удалось сохранить данные игрока " .. player.Name .. ": " .. tostring(err))
 	end
 	return ok
+end
+
+-- Выставляет игроку атрибуты: "Beakers" (всего) и "Beakers_<вид>" по каждому виду.
+-- Их читает интерфейс на клиенте.
+local function updateBeakerAttributes(player, inventory)
+	local total = 0
+	for _, typeId in ipairs(BeakerTypes.Order) do
+		local n = inventory[typeId] or 0
+		total += n
+		player:SetAttribute(BeakerTypes.AttributeName(typeId), n)
+	end
+	player:SetAttribute("Beakers", total)
 end
 
 local function onPlayerAdded(player)
@@ -68,8 +84,16 @@ local function onPlayerAdded(player)
 			if type(session.Data.Money) ~= "number" then
 				session.Data.Money = CONFIG.StartMoney
 			end
-			if type(session.Data.Beakers) ~= "number" then
-				session.Data.Beakers = 0
+			-- Старые сохранения хранили мензурки просто числом. Переносим их в обычную ДНК огорода.
+			if type(session.Data.Beakers) == "number" then
+				local old = session.Data.Beakers
+				session.Data.Beakers = {}
+				if old > 0 then
+					session.Data.Beakers[BeakerTypes.Default] = old
+				end
+				session.Dirty = true
+			elseif type(session.Data.Beakers) ~= "table" then
+				session.Data.Beakers = {}
 			end
 			if type(session.Data.Weapons) ~= "table" then
 				session.Data.Weapons = {}
@@ -82,7 +106,7 @@ local function onPlayerAdded(player)
 	end
 
 	player:SetAttribute("Money", session.Data.Money)
-	player:SetAttribute("Beakers", session.Data.Beakers)
+	updateBeakerAttributes(player, session.Data.Beakers)
 end
 
 local function onPlayerRemoving(player)
@@ -109,18 +133,42 @@ local function validAmount(amount)
 	return type(amount) == "number" and amount == amount and amount >= 0
 end
 
-local function getBeakers(player)
+-- Сколько мензурок вида typeId у игрока. Без typeId возвращает общее количество.
+local function getBeakers(player, typeId)
 	local s = sessions[player]
-	return s and s.Data and s.Data.Beakers or 0
+	if not s or not s.Data then return 0 end
+	local inventory = s.Data.Beakers
+	if typeId then
+		return inventory[typeId] or 0
+	end
+	local total = 0
+	for _, n in pairs(inventory) do
+		total += n
+	end
+	return total
 end
 
-local function addBeakers(player, amount)
+-- Добавляет (или при отрицательном amount забирает) мензурки вида typeId.
+-- Если typeId не указан, считается обычной ДНК огорода.
+local function addBeakers(player, amount, typeId)
+	typeId = typeId or BeakerTypes.Default
+	if not BeakerTypes.IsValid(typeId) then return false end
+	if type(amount) ~= "number" or amount ~= amount then return false end
 	local s = sessions[player]
 	if not s or not s.Data then return false end
-	s.Data.Beakers = math.max(0, (s.Data.Beakers or 0) + amount)
+	local inventory = s.Data.Beakers
+	local newCount = math.max(0, (inventory[typeId] or 0) + math.floor(amount))
+	inventory[typeId] = newCount > 0 and newCount or nil
 	s.Dirty = true
-	player:SetAttribute("Beakers", s.Data.Beakers)
+	updateBeakerAttributes(player, inventory)
 	return true
+end
+
+-- Копия всего инвентаря мензурок {[вид] = количество}.
+local function getBeakerInventory(player)
+	local s = sessions[player]
+	if not s or not s.Data then return {} end
+	return table.clone(s.Data.Beakers)
 end
 
 local function getOwnedWeapons(player)
@@ -155,6 +203,7 @@ _G.Money = {
 	end,
 	GetBeakers = getBeakers,
 	AddBeakers = addBeakers,
+	GetBeakerInventory = getBeakerInventory,
 	GetOwnedWeapons = getOwnedWeapons,
 	AddOwnedWeapon = addOwnedWeapon,
 }

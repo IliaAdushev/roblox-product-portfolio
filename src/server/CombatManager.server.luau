@@ -3,12 +3,17 @@ local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
+
 local CONFIG = {
 	NetStunDuration = 2,
 	PickupStunBonus = 2,
 	GrabWindow = 5,
 	MobBeakerCount = 1,
 	BossBeakerCount = 1,
+	-- Шанс, что выпавшая мензурка окажется редкой (0.25 = 25%).
+	MobRareChance = 0.25,
+	BossRareChance = 0.25,
 	PlayerBaseSpeed = 16,
 	MobChaseMultiplier = 1.1,
 	BossChaseMultiplier = 1.4,
@@ -16,7 +21,6 @@ local CONFIG = {
 	EnrageSnapRadius = 12,
 	CatchRadius = 6,
 	PickupRadius = 5,
-	DeliverReward = 15,
 	BeakerScale = 2,
 	CarryHeight = 6,
 	CarrySpacing = 2.2,
@@ -64,8 +68,9 @@ local function isBossModel(model)
 	return model:GetAttribute("BossType") ~= nil
 end
 
-local function makeBeaker()
+local function makeBeaker(typeId)
 	local S = CONFIG.BeakerScale
+	local info = BeakerTypes.Types[typeId]
 
 	local glass = Instance.new("Part")
 	glass.Name = "Mensurka"
@@ -77,18 +82,26 @@ local function makeBeaker()
 	glass.CanCollide = false
 	glass.CanTouch = false
 	glass.Anchored = true
+	glass:SetAttribute("BeakerType", typeId)
 	glass.Parent = mapFolder
 
 	local liquid = Instance.new("Part")
 	liquid.Name = "Liquid"
 	liquid.Shape = Enum.PartType.Cylinder
 	liquid.Size = Vector3.new(0.9, 0.6, 0.6) * S
-	liquid.Color = Color3.fromRGB(90, 230, 120)
+	liquid.Color = info.LiquidColor
 	liquid.Material = Enum.Material.Neon
 	liquid.CanCollide = false
 	liquid.CanTouch = false
 	liquid.Anchored = true
 	liquid.Parent = mapFolder
+
+	-- Редкая мензурка искрится, чтобы её было видно издалека.
+	if info.Sparkles then
+		local sparkles = Instance.new("Sparkles")
+		sparkles.SparkleColor = info.LiquidColor
+		sparkles.Parent = liquid
+	end
 
 	return glass, liquid
 end
@@ -229,8 +242,11 @@ function Combat.Stun(model)
 	local count = isBossModel(model) and CONFIG.BossBeakerCount or CONFIG.MobBeakerCount
 	local spawned = {}
 
+	local rareChance = isBossModel(model) and CONFIG.BossRareChance or CONFIG.MobRareChance
+
 	for i = 1, count do
-		local glass, liquid = makeBeaker()
+		local typeId = math.random() < rareChance and "GardenRare" or "Garden"
+		local glass, liquid = makeBeaker(typeId)
 		local ang = (i - 1) * (math.pi * 2 / count) + math.random()
 		placeBeakerOnGround(glass, liquid, Vector3.new(mp.X + math.cos(ang) * 3, mp.Y, mp.Z + math.sin(ang) * 3))
 
@@ -380,6 +396,9 @@ task.spawn(function()
 			if hrp and Vector3.new(hrp.Position.X, 0, hrp.Position.Z).Magnitude < safeRadius then
 				for i = #list, 1, -1 do
 					local item = list[i]
+					-- Мензурка уходит в постоянный инвентарь игрока. Денег за доставку больше нет:
+					-- ценность мензурки раскрывается через смеситель и торговца.
+					local typeId = item.beaker:GetAttribute("BeakerType") or BeakerTypes.Default
 					item.beaker:Destroy()
 					item.liquid:Destroy()
 					if item.model.Parent then
@@ -387,8 +406,7 @@ task.spawn(function()
 						activeBeakers[item.model] = nil
 					end
 					if _G.Money then
-						_G.Money.AddBeakers(player, 1)
-						_G.Money.Add(player, CONFIG.DeliverReward)
+						_G.Money.AddBeakers(player, 1, typeId)
 					end
 					table.remove(list, i)
 				end
