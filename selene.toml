@@ -1,0 +1,8 @@
+std = "roblox"
+
+[lints]
+# Старые скрипты общаются через _G (_G.Money, _G.Combat, _G.GetZoneAt).
+# Пока не переведём их на ModuleScript, это предупреждение, а не ошибка.
+global_usage = "allow"
+unused_variable = "warn"
+shadowing = "warn"

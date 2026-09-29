@@ -1,0 +1,799 @@
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+
+local CONFIG = {
+	ZoneMargin = 14,
+
+	BaseCount = 6,
+	RoadClearWidth = 14,
+	RoadReach = 95,
+
+	Mobs = {
+		{
+			Name = "AngryCarrot",
+			Label = "Морковь",
+			Builder = "Carrot",
+			Zone = "Zone1",
+			InnerZone = "Center",
+			Count = 10,
+			Scale = 1.5,
+			Radius = 2.0,
+			Height = 2.6,
+			WalkSpeed = 11,
+			TurnSpeed = 4,
+			IdleMin = 3,
+			IdleMax = 8,
+			MoveMin = 12,
+			MoveMax = 35,
+			Loot = "Low",
+		},
+		{
+			Name = "AngryTomato",
+			Label = "Помидор",
+			Builder = "Tomato",
+			Zone = "Zone1",
+			InnerZone = "Center",
+			Count = 10,
+			Scale = 1.5,
+			Radius = 2.1,
+			Height = 2.6,
+			WalkSpeed = 9,
+			TurnSpeed = 3.6,
+			IdleMin = 3,
+			IdleMax = 8,
+			MoveMin = 12,
+			MoveMax = 35,
+			Loot = "Low",
+		},
+		{
+			Name = "Pumpkin",
+			Label = "Тыква",
+			Builder = "Pumpkin",
+			Zone = "Zone1",
+			InnerZone = "Center",
+			Count = 10,
+			Scale = 1.6,
+			Radius = 2.6,
+			Height = 2.8,
+			WalkSpeed = 7,
+			TurnSpeed = 3,
+			IdleMin = 4,
+			IdleMax = 10,
+			MoveMin = 10,
+			MoveMax = 28,
+			Loot = "Low",
+		},
+	},
+}
+
+local mapFolder = Workspace:WaitForChild("Map")
+local terrain = Workspace.Terrain
+
+local garden = mapFolder:WaitForChild("Garden")
+garden:WaitForChild("Grass")
+task.wait(0.5)
+
+local mobsFolder = Instance.new("Folder")
+mobsFolder.Name = "Mobs"
+mobsFolder.Parent = mapFolder
+
+local rng = Random.new()
+
+local function tint(color, amount)
+	return Color3.new(
+		math.clamp(color.R * (1 + amount), 0, 1),
+		math.clamp(color.G * (1 + amount), 0, 1),
+		math.clamp(color.B * (1 + amount), 0, 1)
+	)
+end
+
+local function angleDiff(a, b)
+	return (b - a + math.pi) % (math.pi * 2) - math.pi
+end
+
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Include
+groundParams.FilterDescendantsInstances = {terrain}
+
+local function groundAt(x, z)
+	local res = Workspace:Raycast(Vector3.new(x, 250, z), Vector3.new(0, -500, 0), groundParams)
+	if res then
+		return res.Position.Y, res.Normal
+	end
+	return nil, Vector3.yAxis
+end
+
+local obstacleParams = RaycastParams.new()
+obstacleParams.FilterType = Enum.RaycastFilterType.Include
+obstacleParams.FilterDescendantsInstances = {garden}
+obstacleParams.RespectCanCollide = true
+
+local overlapParams = OverlapParams.new()
+overlapParams.FilterType = Enum.RaycastFilterType.Include
+overlapParams.FilterDescendantsInstances = {garden, mobsFolder}
+overlapParams.RespectCanCollide = true
+
+local roadDirs = {}
+for i = 1, CONFIG.BaseCount do
+	local a = math.rad(360 / CONFIG.BaseCount * (i - 1) + 180 / CONFIG.BaseCount)
+	roadDirs[i] = {math.cos(a), math.sin(a)}
+end
+
+local function nearRoad(x, z, extra, inner)
+	local half = CONFIG.RoadClearWidth + extra
+	for _, d in ipairs(roadDirs) do
+		local along = x * d[1] + z * d[2]
+		local lateral = -x * d[2] + z * d[1]
+		if along > inner - 20 and along < inner + CONFIG.RoadReach and math.abs(lateral) < half then
+			return true
+		end
+	end
+	return false
+end
+
+local function segmentMinRadius(a, b)
+	local dx, dz = b.X - a.X, b.Z - a.Z
+	local len2 = dx * dx + dz * dz
+	local t = 0
+	if len2 > 0 then
+		t = math.clamp(-(a.X * dx + a.Z * dz) / len2, 0, 1)
+	end
+	local px, pz = a.X + dx * t, a.Z + dz * t
+	return math.sqrt(px * px + pz * pz)
+end
+
+local function onBall(R, x, y)
+	return -math.sqrt(math.max(0.05 * R, R * R - x * x - y * y))
+end
+
+local function legsAndArms(model, root, legLen, hipGap, shoulderY, armLen, bodyColor, bootColor, K, jointList)
+	local Ball = Enum.PartType.Ball
+
+	local function part(name, size, color, material, collide)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Shape = Ball
+		p.Size = size
+		p.Color = color
+		p.Material = material
+		p.CanCollide = collide or false
+		p.Massless = true
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Parent = model
+		return p
+	end
+
+	local function joint(p0, p1, c0, c1)
+		c1 = c1 or CFrame.new()
+		p1.CFrame = p0.CFrame * c0 * c1:Inverse()
+		local m = Instance.new("Motor6D")
+		m.Part0 = p0
+		m.Part1 = p1
+		m.C0 = c0
+		m.C1 = c1
+		m.Parent = p0
+		return m
+	end
+
+	local legDia = 0.62 * K
+	local footR = 0.55 * K
+
+	local legs = {}
+	for i, sx in ipairs({-1, 1}) do
+		local leg = part("Leg", Vector3.new(legDia, legLen, legDia), tint(bodyColor, -0.04), Enum.Material.SmoothPlastic)
+		local c0 = CFrame.new(sx * hipGap / 2, legLen, 0)
+		local c1 = CFrame.new(0, legLen / 2, 0)
+		legs[i] = {joint = joint(root, leg, c0, c1), base = c0, sx = sx}
+
+		local foot = part("Foot", Vector3.new(footR * 1.7, footR, footR * 1.9), bootColor, Enum.Material.Leather)
+		joint(leg, foot, CFrame.new(0, -legLen / 2, 0.12 * K), CFrame.new(0, 0, -0.1 * K))
+	end
+
+	local armDia = 0.5 * K
+	local handR = 0.42 * K
+
+	local arms = {}
+	for _, sx in ipairs({-1, 1}) do
+		local arm = part("Arm", Vector3.new(armDia, armLen, armDia), bodyColor, Enum.Material.SmoothPlastic)
+		local c0 = CFrame.new(sx * (hipGap / 2 + 0.15 * K), shoulderY, 0) * CFrame.Angles(0, 0, sx * math.rad(18))
+		local c1 = CFrame.new(0, armLen / 2, 0)
+		arms[#arms + 1] = {joint = joint(root, arm, c0, c1), base = c0, sx = sx}
+
+		local hand = part("Hand", Vector3.new(handR, handR, handR), bodyColor, Enum.Material.SmoothPlastic)
+		joint(arm, hand, CFrame.new(0, -armLen / 2, 0), CFrame.new())
+
+		local shoulder = part("Shoulder", Vector3.new(armDia * 1.2, armDia * 1.2, armDia * 1.2), bodyColor, Enum.Material.SmoothPlastic)
+		joint(root, shoulder, c0, CFrame.new())
+	end
+
+	jointList.legs = legs
+	jointList.arms = arms
+end
+
+local function poseSimple(rig, walk, phase, t)
+	local sw = math.sin(phase) * walk
+	for _, l in ipairs(rig.legs) do
+		l.joint.C0 = l.base * CFrame.Angles(sw * l.sx * 0.7, 0, 0)
+	end
+	for _, a in ipairs(rig.arms) do
+		local idle = math.sin(t * 1.3 + a.sx) * 0.1
+		a.joint.C0 = a.base * CFrame.Angles(-sw * a.sx * 0.5 + idle, 0, 0)
+	end
+	return math.abs(math.sin(phase)) * walk
+end
+
+local BUILDERS = {}
+
+BUILDERS.Carrot = function(K)
+	local model = Instance.new("Model")
+	model.Name = "AngryCarrot"
+
+	local ORANGE = Color3.fromRGB(232, 118, 40)
+	local LEAF = Color3.fromRGB(70, 142, 56)
+	local BOOT = Color3.fromRGB(70, 48, 30)
+	local DARK = Color3.fromRGB(35, 25, 15)
+
+	local legLen = 1.5 * K
+	local bodyLen = 2.6 * K
+	local topR = 0.95 * K
+	local tipR = 0.18 * K
+
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(0.5, 0.2, 0.5)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local base = legLen
+
+	local function rod(a, b, dTop, dBot, color)
+		local d = b - a
+		local len = d.Magnitude
+		local mid = (a + b) / 2
+		local up = (math.abs(d.Unit.Y) > 0.98) and Vector3.xAxis or Vector3.yAxis
+		local p = Instance.new("Part")
+		p.Name = "Body"
+		p.Shape = Enum.PartType.Cylinder
+		p.Size = Vector3.new(len, (dTop + dBot), (dTop + dBot))
+		p.CFrame = CFrame.lookAt(mid, mid + d, up) * CFrame.Angles(0, math.rad(90), 0)
+		p.Color = color
+		p.Material = Enum.Material.SmoothPlastic
+		p.Anchored = true
+		p.CanCollide = true
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.Parent = model
+		return p
+	end
+
+	local N = 6
+	for i = 0, N - 1 do
+		local t0, t1 = i / N, (i + 1) / N
+		local r0 = tipR + (topR - tipR) * (t0 ^ 0.7)
+		local r1 = tipR + (topR - tipR) * (t1 ^ 0.7)
+		local a = Vector3.new(0, base + bodyLen * t0, 0)
+		local b = Vector3.new(0, base + bodyLen * t1 + 0.05 * K, 0)
+		rod(a, b, r1, r0, tint(ORANGE, (i % 2 == 0) and 0.04 or -0.04))
+	end
+
+	local topY = base + bodyLen
+	local crown = Instance.new("Part")
+	crown.Name = "Crown"
+	crown.Shape = Enum.PartType.Ball
+	crown.Size = Vector3.new(topR * 2.1, topR * 2.1, topR * 2.1)
+	crown.CFrame = CFrame.new(0, topY, 0)
+	crown.Color = tint(ORANGE, 0.06)
+	crown.Material = Enum.Material.SmoothPlastic
+	crown.Anchored = true
+	crown.CanCollide = true
+	crown.Parent = model
+
+	for i = 1, 5 do
+		local ang = i * (math.pi * 2 / 5) + rng:NextNumber(-0.15, 0.15)
+		local leaf = Instance.new("Part")
+		leaf.Name = "Leaf"
+		leaf.Shape = Enum.PartType.Ball
+		leaf.Size = Vector3.new(0.32, 0.32, 2.1) * K
+		leaf.Color = LEAF
+		leaf.Material = Enum.Material.Grass
+		leaf.Anchored = true
+		leaf.CanCollide = false
+		leaf.CFrame = CFrame.new(math.cos(ang) * 0.25 * K, topY + 0.35 * K, math.sin(ang) * 0.25 * K)
+			* CFrame.Angles(math.rad(rng:NextNumber(50, 65)), ang, 0)
+		leaf.Parent = model
+	end
+
+	local faceY = topY - 0.1 * K
+	local R = topR * 1.05
+	for _, sx in ipairs({-1, 1}) do
+		local ex, ey = sx * 0.4 * K, -0.05 * K
+		local eye = Instance.new("Part")
+		eye.Name = "Eye"
+		eye.Shape = Enum.PartType.Ball
+		eye.Size = Vector3.new(0.34, 0.34, 0.2) * K
+		eye.Color = DARK
+		eye.Material = Enum.Material.SmoothPlastic
+		eye.Anchored = true
+		eye.CanCollide = false
+		eye.CFrame = CFrame.new(ex, faceY + ey, onBall(R, ex, ey) - 0.03 * K)
+			* CFrame.Angles(0, 0, sx * math.rad(10))
+		eye.Parent = model
+
+		local brow = Instance.new("Part")
+		brow.Name = "Brow"
+		brow.Shape = Enum.PartType.Ball
+		brow.Size = Vector3.new(0.5, 0.14, 0.16) * K
+		brow.Color = DARK
+		brow.Material = Enum.Material.SmoothPlastic
+		brow.Anchored = true
+		brow.CanCollide = false
+		brow.CFrame = CFrame.new(ex, faceY + ey + 0.28 * K, onBall(R, ex, ey + 0.2 * K) - 0.02 * K)
+			* CFrame.Angles(0, 0, sx * math.rad(28))
+		brow.Parent = model
+	end
+
+	local mouth = Instance.new("Part")
+	mouth.Name = "Mouth"
+	mouth.Shape = Enum.PartType.Ball
+	mouth.Size = Vector3.new(0.55, 0.16, 0.16) * K
+	mouth.Color = DARK
+	mouth.Material = Enum.Material.SmoothPlastic
+	mouth.Anchored = true
+	mouth.CanCollide = false
+	mouth.CFrame = CFrame.new(0, faceY - 0.4 * K, onBall(R, 0, -0.4 * K) - 0.02 * K)
+		* CFrame.Angles(0, 0, math.rad(180))
+	mouth.Parent = model
+
+	local jointList = {}
+	legsAndArms(model, root, legLen, 0.8 * K, base + bodyLen * 0.28, 1.3 * K, ORANGE, BOOT, K, jointList)
+
+	return model, jointList
+end
+
+BUILDERS.Tomato = function(K)
+	local model = Instance.new("Model")
+	model.Name = "AngryTomato"
+
+	local RED = Color3.fromRGB(214, 48, 42)
+	local LEAF = Color3.fromRGB(70, 142, 56)
+	local BOOT = Color3.fromRGB(60, 40, 30)
+	local DARK = Color3.fromRGB(35, 25, 15)
+
+	local legLen = 1.4 * K
+	local R = 1.15 * K
+
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(0.5, 0.2, 0.5)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local bodyY = legLen + R * 0.9
+	local body = Instance.new("Part")
+	body.Name = "Body"
+	body.Shape = Enum.PartType.Ball
+	body.Size = Vector3.new(R * 2, R * 1.9, R * 2)
+	body.Color = RED
+	body.Material = Enum.Material.SmoothPlastic
+	body.Anchored = true
+	body.CanCollide = true
+	body.CFrame = CFrame.new(0, bodyY, 0)
+	body.Parent = model
+
+	local shine = Instance.new("Part")
+	shine.Name = "Shine"
+	shine.Shape = Enum.PartType.Ball
+	shine.Size = Vector3.new(0.45, 0.3, 0.1) * K
+	shine.Color = tint(RED, 0.35)
+	shine.Material = Enum.Material.SmoothPlastic
+	shine.Anchored = true
+	shine.CanCollide = false
+	shine.CFrame = CFrame.new(-0.5 * K, bodyY + 0.5 * K, onBall(R, -0.5 * K, 0.5 * K) - 0.04 * K)
+	shine.Parent = model
+
+	for i = 1, 5 do
+		local ang = i * (math.pi * 2 / 5)
+		local leaf = Instance.new("Part")
+		leaf.Name = "Leaf"
+		leaf.Shape = Enum.PartType.Ball
+		leaf.Size = Vector3.new(0.3, 0.24, 1.0) * K
+		leaf.Color = LEAF
+		leaf.Material = Enum.Material.Grass
+		leaf.Anchored = true
+		leaf.CanCollide = false
+		leaf.CFrame = CFrame.new(math.cos(ang) * 0.3 * K, bodyY + R * 0.98, math.sin(ang) * 0.3 * K)
+			* CFrame.Angles(math.rad(60), ang, 0)
+		leaf.Parent = model
+	end
+	local stem = Instance.new("Part")
+	stem.Name = "Stem"
+	stem.Shape = Enum.PartType.Ball
+	stem.Size = Vector3.new(0.22, 0.45, 0.22) * K
+	stem.Color = LEAF
+	stem.Material = Enum.Material.Grass
+	stem.Anchored = true
+	stem.CanCollide = false
+	stem.CFrame = CFrame.new(0, bodyY + R * 1.05, 0)
+	stem.Parent = model
+
+	local faceY = bodyY - 0.15 * K
+	for _, sx in ipairs({-1, 1}) do
+		local ex, ey = sx * 0.42 * K, 0.1 * K
+		local eye = Instance.new("Part")
+		eye.Name = "Eye"
+		eye.Shape = Enum.PartType.Ball
+		eye.Size = Vector3.new(0.36, 0.36, 0.2) * K
+		eye.Color = DARK
+		eye.Material = Enum.Material.SmoothPlastic
+		eye.Anchored = true
+		eye.CanCollide = false
+		eye.CFrame = CFrame.new(ex, faceY + ey, onBall(R, ex, ey - (faceY - bodyY)) - 0.03 * K)
+		eye.Parent = model
+
+		local brow = Instance.new("Part")
+		brow.Name = "Brow"
+		brow.Shape = Enum.PartType.Ball
+		brow.Size = Vector3.new(0.5, 0.14, 0.16) * K
+		brow.Color = DARK
+		brow.Material = Enum.Material.SmoothPlastic
+		brow.Anchored = true
+		brow.CanCollide = false
+		brow.CFrame = CFrame.new(ex, faceY + ey + 0.32 * K, onBall(R, ex, ey + 0.32 * K - (faceY - bodyY)) - 0.02 * K)
+			* CFrame.Angles(0, 0, sx * math.rad(30))
+		brow.Parent = model
+	end
+
+	local mouth = Instance.new("Part")
+	mouth.Name = "Mouth"
+	mouth.Shape = Enum.PartType.Ball
+	mouth.Size = Vector3.new(0.6, 0.18, 0.16) * K
+	mouth.Color = DARK
+	mouth.Material = Enum.Material.SmoothPlastic
+	mouth.Anchored = true
+	mouth.CanCollide = false
+	local my = -0.35 * K
+	mouth.CFrame = CFrame.new(0, faceY + my, onBall(R, 0, my - (faceY - bodyY)) - 0.02 * K)
+		* CFrame.Angles(0, 0, math.rad(180))
+	mouth.Parent = model
+
+	local jointList = {}
+	legsAndArms(model, root, legLen, 0.85 * K, bodyY - R * 0.2, 1.25 * K, RED, BOOT, K, jointList)
+
+	return model, jointList
+end
+
+BUILDERS.Pumpkin = function(K)
+	local model = Instance.new("Model")
+	model.Name = "Pumpkin"
+
+	local ORANGE = Color3.fromRGB(222, 120, 34)
+	local STEM = Color3.fromRGB(96, 126, 60)
+	local BOOT = Color3.fromRGB(60, 44, 30)
+	local GLOW = Color3.fromRGB(255, 200, 60)
+
+	local legLen = 1.4 * K
+	local Rx, Ry = 1.35 * K, 1.15 * K
+
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(0.5, 0.2, 0.5)
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local bodyY = legLen + Ry * 0.95
+	local body = Instance.new("Part")
+	body.Name = "Body"
+	body.Shape = Enum.PartType.Ball
+	body.Size = Vector3.new(Rx * 2, Ry * 2, Rx * 2)
+	body.Color = ORANGE
+	body.Material = Enum.Material.SmoothPlastic
+	body.Anchored = true
+	body.CanCollide = true
+	body.CFrame = CFrame.new(0, bodyY, 0)
+	body.Parent = model
+
+	for i = 1, 8 do
+		local ang = i * (math.pi / 4)
+		local rib = Instance.new("Part")
+		rib.Name = "Rib"
+		rib.Shape = Enum.PartType.Ball
+		rib.Size = Vector3.new(0.14, Ry * 1.9, 0.55) * K
+		rib.Color = tint(ORANGE, -0.1)
+		rib.Material = Enum.Material.SmoothPlastic
+		rib.Anchored = true
+		rib.CanCollide = false
+		rib.CFrame = CFrame.new(0, bodyY, 0) * CFrame.Angles(0, ang, 0) * CFrame.new(Rx * 0.94, 0, 0)
+		rib.Parent = model
+	end
+
+	local stemA = Instance.new("Part")
+	stemA.Name = "Stem"
+	stemA.Shape = Enum.PartType.Ball
+	stemA.Size = Vector3.new(0.4, 0.7, 0.4) * K
+	stemA.Color = STEM
+	stemA.Material = Enum.Material.Grass
+	stemA.Anchored = true
+	stemA.CanCollide = false
+	stemA.CFrame = CFrame.new(0, bodyY + Ry * 0.95, 0)
+	stemA.Parent = model
+	local stemB = Instance.new("Part")
+	stemB.Name = "Stem"
+	stemB.Shape = Enum.PartType.Ball
+	stemB.Size = Vector3.new(0.32, 0.5, 0.32) * K
+	stemB.Color = STEM
+	stemB.Material = Enum.Material.Grass
+	stemB.Anchored = true
+	stemB.CanCollide = false
+	stemB.CFrame = CFrame.new(0.2 * K, bodyY + Ry * 1.3, 0) * CFrame.Angles(0, 0, math.rad(35))
+	stemB.Parent = model
+
+	local R = Rx
+	for _, sx in ipairs({-1, 1}) do
+		local ex, ey = sx * 0.46 * K, 0.15 * K
+		local eye = Instance.new("Part")
+		eye.Name = "Eye"
+		eye.Shape = Enum.PartType.Ball
+		eye.Size = Vector3.new(0.44, 0.44, 0.2) * K
+		eye.Color = GLOW
+		eye.Material = Enum.Material.Neon
+		eye.Anchored = true
+		eye.CanCollide = false
+		eye.CFrame = CFrame.new(ex, bodyY + ey, onBall(R, ex, ey) - 0.05 * K)
+			* CFrame.Angles(0, 0, sx * math.rad(20))
+		eye.Parent = model
+	end
+	local mouth = Instance.new("Part")
+	mouth.Name = "Mouth"
+	mouth.Shape = Enum.PartType.Ball
+	mouth.Size = Vector3.new(0.9, 0.3, 0.2) * K
+	mouth.Color = GLOW
+	mouth.Material = Enum.Material.Neon
+	mouth.Anchored = true
+	mouth.CanCollide = false
+	local my = -0.4 * K
+	mouth.CFrame = CFrame.new(0, bodyY + my, onBall(R, 0, my) - 0.05 * K)
+	mouth.Parent = model
+	for _, sx in ipairs({-1.6, -0.55, 0.55, 1.6}) do
+		local tx = sx * 0.13 * K
+		local tooth = Instance.new("Part")
+		tooth.Name = "Tooth"
+		tooth.Shape = Enum.PartType.Ball
+		tooth.Size = Vector3.new(0.14, 0.18, 0.12) * K
+		tooth.Color = ORANGE
+		tooth.Material = Enum.Material.SmoothPlastic
+		tooth.Anchored = true
+		tooth.CanCollide = false
+		tooth.CFrame = CFrame.new(tx, bodyY + my - 0.02 * K, onBall(R, tx, my) - 0.07 * K)
+		tooth.Parent = model
+	end
+
+	local jointList = {}
+	legsAndArms(model, root, legLen, 0.9 * K, bodyY - Ry * 0.15, 1.25 * K, ORANGE, BOOT, K, jointList)
+
+	return model, jointList
+end
+
+local POSERS = {Carrot = poseSimple, Tomato = poseSimple, Pumpkin = poseSimple}
+
+local function spawnMob(def)
+	local build = BUILDERS[def.Builder]
+	local pose = POSERS[def.Builder]
+
+	local inner = mapFolder:WaitForChild(def.InnerZone).Size.Y / 2
+	local outer = mapFolder:WaitForChild(def.Zone).Size.Y / 2
+	local minR = inner + CONFIG.ZoneMargin
+	local maxR = outer - CONFIG.ZoneMargin
+
+	local K = def.Scale
+	local bodyR = def.Radius
+	local bodyH = def.Height
+
+	local function freeSpot(x, z)
+		local r = math.sqrt(x * x + z * z)
+		if r < minR or r > maxR then return nil end
+		if nearRoad(x, z, bodyR, inner) then return nil end
+		local gy, n = groundAt(x, z)
+		if not gy or n.Y < 0.75 then return nil end
+		if #Workspace:GetPartBoundsInRadius(Vector3.new(x, gy + bodyH, z), bodyR, overlapParams) > 0 then
+			return nil
+		end
+		return gy
+	end
+
+	local function pathClear(fromX, fromZ, fromY, to)
+		local a = Vector3.new(fromX, fromY + bodyH, fromZ)
+		local b = Vector3.new(to.X, to.Y + bodyH, to.Z)
+		return Workspace:Spherecast(a, bodyR, b - a, obstacleParams) == nil
+	end
+
+	local function pickTarget(pos, y)
+		for _ = 1, 20 do
+			local ang = rng:NextNumber(0, math.pi * 2)
+			local dist = rng:NextNumber(def.MoveMin, def.MoveMax)
+			local x, z = pos.X + math.cos(ang) * dist, pos.Z + math.sin(ang) * dist
+			local gy = freeSpot(x, z)
+			if gy then
+				local to = Vector3.new(x, gy, z)
+				if segmentMinRadius(pos, to) >= minR and pathClear(pos.X, pos.Z, y, to) then
+					return to
+				end
+			end
+		end
+		return nil
+	end
+
+	local start
+	for _ = 1, 200 do
+		local r = rng:NextNumber(minR + 4, maxR - 4)
+		local th = rng:NextNumber(0, math.pi * 2)
+		local x, z = math.cos(th) * r, math.sin(th) * r
+		local gy = freeSpot(x, z)
+		if gy then
+			start = Vector3.new(x, gy, z)
+			break
+		end
+	end
+	if not start then
+		local x = (minR + maxR) / 2
+		start = Vector3.new(x, groundAt(x, 0) or 0.5, 0)
+	end
+
+	local model, rig = build(K)
+	model.Name = def.Name
+	model:SetAttribute("MobType", def.Name)
+	model:SetAttribute("Label", def.Label)
+	model:SetAttribute("Zone", def.Zone)
+	model:SetAttribute("Loot", def.Loot)
+	model:SetAttribute("State", "Idle")
+	model:SetAttribute("Stunned", false)
+	model:SetAttribute("Angry", false)
+	model:SetAttribute("Enraged", false)
+
+	local pos = Vector3.new(start.X, 0, start.Z)
+	local y = start.Y
+	local yaw = rng:NextNumber(0, math.pi * 2)
+
+	local state = "Idle"
+	local idleLeft = rng:NextNumber(def.IdleMin, def.IdleMax) * 0.5
+	local target = nil
+	local walkTime, maxWalk = 0, 0
+	local walk, phase, t = 0, 0, 0
+	local teleportSeen = model:GetAttribute("TeleportRequest") or 0
+
+	model:PivotTo(CFrame.new(pos.X, y, pos.Z) * CFrame.Angles(0, yaw, 0))
+	model.Parent = mobsFolder
+
+	RunService.Heartbeat:Connect(function(dt)
+		dt = math.min(dt, 0.1)
+		t += dt
+		local moving, turning = false, false
+
+		local reqId = model:GetAttribute("TeleportRequest")
+		if reqId and reqId ~= teleportSeen then
+			teleportSeen = reqId
+			local tx, ty, tz = model:GetAttribute("TeleportX"), model:GetAttribute("TeleportY"), model:GetAttribute("TeleportZ")
+			if tx then
+				pos = Vector3.new(tx, 0, tz)
+				y = ty or y
+				state = "Idle"
+				idleLeft = rng:NextNumber(def.IdleMin, def.IdleMax)
+				model:SetAttribute("State", "Idle")
+			end
+		end
+
+		if not model:GetAttribute("Stunned") then
+			if model:GetAttribute("Angry") and _G.Combat then
+				local targetPlayer = _G.Combat.GetChaseTarget(model)
+				local hrp = targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+				if hrp then
+					local dx, dz = hrp.Position.X - pos.X, hrp.Position.Z - pos.Z
+					local dist = math.sqrt(dx * dx + dz * dz)
+
+					if model:GetAttribute("Enraged") then
+						local snap = model:GetAttribute("EnrageSnap") or 12
+						if dist <= snap then
+							model:SetAttribute("Enraged", false)
+						end
+					end
+
+					local desired = math.atan2(-dx, -dz)
+					local diff = angleDiff(yaw, desired)
+					local stepTurn = def.TurnSpeed * 1.6 * dt
+					yaw += math.clamp(diff, -stepTurn, stepTurn)
+					local speed = model:GetAttribute("Enraged") and (model:GetAttribute("EnrageSpeed") or def.WalkSpeed)
+						or (model:GetAttribute("ChaseSpeed") or def.WalkSpeed)
+					if math.abs(diff) < 0.7 then
+						local move = math.min(speed * dt, dist)
+						pos += Vector3.new(dx, 0, dz) / math.max(dist, 0.001) * move
+						phase += move / (2.4 * K) * math.pi * 2
+						moving = true
+					else
+						turning = true
+						phase += dt * 4
+					end
+					if dist < _G.Combat.CatchRadius then
+						_G.Combat.Caught(model, targetPlayer)
+					end
+				end
+			elseif state == "Idle" then
+				idleLeft -= dt
+				if idleLeft <= 0 then
+					local to = pickTarget(pos, y)
+					if to then
+						target = to
+						state = "Walk"
+						walkTime = 0
+						maxWalk = (to - Vector3.new(pos.X, to.Y, pos.Z)).Magnitude / def.WalkSpeed * 3 + 3
+						model:SetAttribute("State", "Walk")
+					else
+						idleLeft = rng:NextNumber(1.5, 3)
+					end
+				end
+			else
+				walkTime += dt
+				local dx, dz = target.X - pos.X, target.Z - pos.Z
+				local dist = math.sqrt(dx * dx + dz * dz)
+				if dist < 1.2 or walkTime > maxWalk then
+					state = "Idle"
+					idleLeft = rng:NextNumber(def.IdleMin, def.IdleMax)
+					model:SetAttribute("State", "Idle")
+				else
+					local desired = math.atan2(-dx, -dz)
+					local diff = angleDiff(yaw, desired)
+					local stepTurn = def.TurnSpeed * dt
+					yaw += math.clamp(diff, -stepTurn, stepTurn)
+					if math.abs(diff) < 0.6 then
+						local move = math.min(def.WalkSpeed * dt, dist)
+						pos += Vector3.new(dx, 0, dz) / dist * move
+						phase += move / (2.2 * K) * math.pi * 2
+						moving = true
+					else
+						turning = true
+						phase += dt * 4
+					end
+				end
+			end
+		end
+
+		local r = math.sqrt(pos.X * pos.X + pos.Z * pos.Z)
+		local isChasing = model:GetAttribute("Angry")
+		if isChasing then
+			if r > 0 and r < minR then
+				pos = Vector3.new(pos.X / r * minR, 0, pos.Z / r * minR)
+			end
+		else
+			if r > 0 and (r < minR or r > maxR) then
+				local c = math.clamp(r, minR, maxR)
+				pos = Vector3.new(pos.X / r * c, 0, pos.Z / r * c)
+			end
+		end
+
+		local gy = groundAt(pos.X, pos.Z)
+		if gy then
+			y += (gy - y) * math.min(1, dt * 12)
+		end
+
+		local walkTarget = moving and 1 or (turning and 0.4 or 0)
+		walk += (walkTarget - walk) * math.min(1, dt * 7)
+
+		local bob = pose(rig, walk, phase, t)
+		model:PivotTo(CFrame.new(pos.X, y + bob * 0.2 * K, pos.Z) * CFrame.Angles(0, yaw, 0))
+	end)
+end
+
+for _, def in ipairs(CONFIG.Mobs) do
+	for _ = 1, def.Count do
+		spawnMob(def)
+		task.wait()
+	end
+end

@@ -1,0 +1,12 @@
+[package]
+name = "ilka/dna-beakers"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+
+[dependencies]
+# Подключим, когда дойдём до соответствующих задач:
+# ZonePlus = "1forevrhd/zoneplus@3"
+
+[server-dependencies]
+# ProfileStore = "madstudioroblox/profilestore@1"

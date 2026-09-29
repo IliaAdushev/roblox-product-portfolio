@@ -1,0 +1,482 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CONFIG = {
+	NetStunDuration = 2,
+	PickupStunBonus = 2,
+	GrabWindow = 5,
+	MobBeakerCount = 1,
+	BossBeakerCount = 1,
+	PlayerBaseSpeed = 16,
+	MobChaseMultiplier = 1.1,
+	BossChaseMultiplier = 1.4,
+	EnrageSpeedMultiplier = 2.0,
+	EnrageSnapRadius = 12,
+	CatchRadius = 6,
+	PickupRadius = 5,
+	DeliverReward = 15,
+	BeakerScale = 2,
+	CarryHeight = 6,
+	CarrySpacing = 2.2,
+	NetRange = 45,
+	NetRadius = 3.5,
+	NetCooldown = 1.2,
+	NetReleaseDelay = 0.22,
+	NetFlightSpeed = 80,
+	SafeZoneName = "Center",
+}
+
+local mapFolder = Workspace:WaitForChild("Map")
+local terrain = Workspace.Terrain
+local mobsFolder = mapFolder:WaitForChild("Mobs")
+local bossesFolder = mapFolder:WaitForChild("Bosses")
+local safeRadius = mapFolder:WaitForChild(CONFIG.SafeZoneName).Size.Y / 2
+
+local remote = ReplicatedStorage:FindFirstChild("FireNet")
+if not remote then
+	remote = Instance.new("RemoteEvent")
+	remote.Name = "FireNet"
+	remote.Parent = ReplicatedStorage
+end
+
+local fx = ReplicatedStorage:FindFirstChild("NetFX")
+if not fx then
+	fx = Instance.new("RemoteEvent")
+	fx.Name = "NetFX"
+	fx.Parent = ReplicatedStorage
+end
+
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Include
+groundParams.FilterDescendantsInstances = {terrain}
+local function groundAt(x, z)
+	local res = Workspace:Raycast(Vector3.new(x, 260, z), Vector3.new(0, -520, 0), groundParams)
+	return res and res.Position.Y or 0.5
+end
+
+local carried = {}
+local groundBeakers = {}
+local activeBeakers = {}
+
+local function isBossModel(model)
+	return model:GetAttribute("BossType") ~= nil
+end
+
+local function makeBeaker()
+	local S = CONFIG.BeakerScale
+
+	local glass = Instance.new("Part")
+	glass.Name = "Mensurka"
+	glass.Shape = Enum.PartType.Cylinder
+	glass.Size = Vector3.new(1.5, 1.0, 1.0) * S
+	glass.Color = Color3.fromRGB(205, 230, 222)
+	glass.Material = Enum.Material.Glass
+	glass.Transparency = 0.35
+	glass.CanCollide = false
+	glass.CanTouch = false
+	glass.Anchored = true
+	glass.Parent = mapFolder
+
+	local liquid = Instance.new("Part")
+	liquid.Name = "Liquid"
+	liquid.Shape = Enum.PartType.Cylinder
+	liquid.Size = Vector3.new(0.9, 0.6, 0.6) * S
+	liquid.Color = Color3.fromRGB(90, 230, 120)
+	liquid.Material = Enum.Material.Neon
+	liquid.CanCollide = false
+	liquid.CanTouch = false
+	liquid.Anchored = true
+	liquid.Parent = mapFolder
+
+	return glass, liquid
+end
+
+local function setBeakerCFrame(glass, liquid, cf)
+	glass.CFrame = cf
+	liquid.CFrame = cf
+end
+
+local function placeBeakerOnGround(glass, liquid, pos)
+	local y = groundAt(pos.X, pos.Z)
+	local cf = CFrame.new(pos.X, y + 1.4 * CONFIG.BeakerScale, pos.Z)
+		* CFrame.Angles(0, math.random() * math.pi * 2, math.rad(90))
+	glass.Anchored = true
+	setBeakerCFrame(glass, liquid, cf)
+end
+
+local function removeGroundEntry(glass)
+	for i = #groundBeakers, 1, -1 do
+		if groundBeakers[i].glass == glass then
+			table.remove(groundBeakers, i)
+			break
+		end
+	end
+end
+
+local function pickup(entry, player)
+	removeGroundEntry(entry.glass)
+
+	entry.glass.Anchored = true
+	entry.glass.CanCollide = false
+
+	local wasBorderCatch = entry.glass:GetAttribute("FromBorderCatch") == true
+	entry.glass:SetAttribute("FromBorderCatch", nil)
+	entry.glass:SetAttribute("JustReturned", nil)
+
+	carried[player] = carried[player] or {}
+	table.insert(carried[player], {beaker = entry.glass, liquid = entry.liquid, model = entry.model})
+
+	local model = entry.model
+	if model and model.Parent and not model:GetAttribute("AnyGrabbed") then
+		model:SetAttribute("AnyGrabbed", true)
+		model:SetAttribute("Angry", true)
+		model:SetAttribute("ChaseUserId", player.UserId)
+		local mult = isBossModel(model) and CONFIG.BossChaseMultiplier or CONFIG.MobChaseMultiplier
+		model:SetAttribute("ChaseSpeed", CONFIG.PlayerBaseSpeed * mult)
+
+		if wasBorderCatch then
+			model:SetAttribute("Enraged", true)
+			model:SetAttribute("EnrageSpeed", CONFIG.PlayerBaseSpeed * CONFIG.EnrageSpeedMultiplier)
+			model:SetAttribute("EnrageSnap", CONFIG.EnrageSnapRadius)
+		else
+			model:SetAttribute("Enraged", false)
+		end
+
+		local startPos = model:GetPivot().Position
+		model:SetAttribute("ChaseHomeX", startPos.X)
+		model:SetAttribute("ChaseHomeY", startPos.Y)
+		model:SetAttribute("ChaseHomeZ", startPos.Z)
+
+		model:SetAttribute("Stunned", true)
+		local stunId = (model:GetAttribute("StunId") or 0) + 1
+		model:SetAttribute("StunId", stunId)
+		task.delay(CONFIG.PickupStunBonus, function()
+			if model.Parent and model:GetAttribute("StunId") == stunId then
+				model:SetAttribute("Stunned", false)
+			end
+		end)
+	end
+end
+
+local function returnBeakersOnLeave(model, player)
+	local list = carried[player]
+	if not list then return end
+	for i = #list, 1, -1 do
+		local item = list[i]
+		if item.model == model then
+			local mp = model.Parent and model:GetPivot().Position or Vector3.new(0, 0, 0)
+			local ang = math.random() * math.pi * 2
+			local pos = Vector3.new(mp.X + math.cos(ang) * 3, mp.Y, mp.Z + math.sin(ang) * 3)
+			placeBeakerOnGround(item.beaker, item.liquid, pos)
+
+			item.beaker:SetAttribute("JustReturned", true)
+			local entry = {glass = item.beaker, liquid = item.liquid, model = model}
+			table.insert(groundBeakers, entry)
+			local list2 = activeBeakers[model]
+			if list2 then table.insert(list2, entry) end
+
+			table.remove(list, i)
+		end
+	end
+end
+
+local function releaseAll(player)
+	local list = carried[player]
+	if not list then return end
+	local models = {}
+	for _, item in ipairs(list) do
+		models[item.model] = true
+	end
+	for model in pairs(models) do
+		returnBeakersOnLeave(model, player)
+	end
+	carried[player] = nil
+end
+
+local Combat = {}
+Combat.CatchRadius = CONFIG.CatchRadius
+
+function Combat.GetChaseTarget(model)
+	local id = model:GetAttribute("ChaseUserId")
+	return id and Players:GetPlayerByUserId(id)
+end
+
+function Combat.Stun(model)
+	if not model.Parent then return end
+	if model:GetAttribute("Angry") then return end
+	if model:GetAttribute("Stunned") then return end
+
+	local stunId = (model:GetAttribute("StunId") or 0) + 1
+	model:SetAttribute("StunId", stunId)
+	model:SetAttribute("AnyGrabbed", false)
+	model:SetAttribute("Stunned", true)
+
+	local mp = model:GetPivot().Position
+
+	local prevSpawned = activeBeakers[model]
+	if prevSpawned then
+		for _, e in ipairs(prevSpawned) do
+			if not e.glass:GetAttribute("JustReturned") and e.glass.Parent then
+				removeGroundEntry(e.glass)
+				e.glass:Destroy()
+				if e.liquid.Parent then e.liquid:Destroy() end
+			end
+		end
+	end
+
+	local count = isBossModel(model) and CONFIG.BossBeakerCount or CONFIG.MobBeakerCount
+	local spawned = {}
+
+	for i = 1, count do
+		local glass, liquid = makeBeaker()
+		local ang = (i - 1) * (math.pi * 2 / count) + math.random()
+		placeBeakerOnGround(glass, liquid, Vector3.new(mp.X + math.cos(ang) * 3, mp.Y, mp.Z + math.sin(ang) * 3))
+
+		local entry = {glass = glass, liquid = liquid, model = model}
+		table.insert(groundBeakers, entry)
+		table.insert(spawned, entry)
+	end
+
+	activeBeakers[model] = spawned
+
+	task.delay(CONFIG.GrabWindow, function()
+		if model:GetAttribute("StunId") ~= stunId then return end
+		if model:GetAttribute("AnyGrabbed") then return end
+		for _, e in ipairs(spawned) do
+			removeGroundEntry(e.glass)
+			if e.glass.Parent then e.glass:Destroy() end
+			if e.liquid.Parent then e.liquid:Destroy() end
+		end
+	end)
+
+	task.delay(CONFIG.NetStunDuration, function()
+		if model.Parent and model:GetAttribute("StunId") == stunId then
+			model:SetAttribute("Stunned", false)
+		end
+	end)
+end
+
+function Combat.Caught(model, player)
+	if not model:GetAttribute("Angry") then return end
+
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local catchPos = hrp and hrp.Position or model:GetPivot().Position
+
+	local zoneAtCatch = _G.GetZoneAt and _G.GetZoneAt(catchPos) or nil
+	if zoneAtCatch == CONFIG.SafeZoneName then
+		return
+	end
+
+	local habitatZone = model:GetAttribute("Zone")
+	local insideHabitat = (zoneAtCatch == habitatZone)
+
+	local list = carried[player]
+	if list then
+		for i = #list, 1, -1 do
+			local item = list[i]
+			if item.model == model then
+				if insideHabitat then
+					item.beaker:Destroy()
+					item.liquid:Destroy()
+				else
+					local bx, bz = item.beaker.Position.X, item.beaker.Position.Z
+					placeBeakerOnGround(item.beaker, item.liquid, Vector3.new(bx, 0, bz))
+					item.beaker:SetAttribute("JustReturned", true)
+					item.beaker:SetAttribute("FromBorderCatch", true)
+
+					local entry = {glass = item.beaker, liquid = item.liquid, model = model}
+					table.insert(groundBeakers, entry)
+					local list2 = activeBeakers[model]
+					if list2 then table.insert(list2, entry) end
+				end
+				table.remove(list, i)
+			end
+		end
+	end
+
+	local homeX = model:GetAttribute("ChaseHomeX")
+	if homeX then
+		model:SetAttribute("TeleportX", homeX)
+		model:SetAttribute("TeleportY", model:GetAttribute("ChaseHomeY"))
+		model:SetAttribute("TeleportZ", model:GetAttribute("ChaseHomeZ"))
+		model:SetAttribute("TeleportRequest", (model:GetAttribute("TeleportRequest") or 0) + 1)
+	end
+
+	model:SetAttribute("Angry", false)
+	model:SetAttribute("Enraged", false)
+	model:SetAttribute("AnyGrabbed", false)
+
+	local stunId = (model:GetAttribute("StunId") or 0) + 1
+	model:SetAttribute("StunId", stunId)
+
+	local spawned = activeBeakers[model]
+	if spawned then
+		task.delay(CONFIG.GrabWindow, function()
+			if model:GetAttribute("StunId") ~= stunId then return end
+			if model:GetAttribute("AnyGrabbed") then return end
+			for _, e in ipairs(spawned) do
+				if not e.glass:GetAttribute("JustReturned") then
+					removeGroundEntry(e.glass)
+					if e.glass.Parent then e.glass:Destroy() end
+					if e.liquid.Parent then e.liquid:Destroy() end
+				end
+			end
+		end)
+	end
+end
+
+_G.Combat = Combat
+
+task.spawn(function()
+	while true do
+		task.wait(0.15)
+		if #groundBeakers > 0 then
+			for _, player in ipairs(Players:GetPlayers()) do
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				if hrp then
+					for i = #groundBeakers, 1, -1 do
+						local entry = groundBeakers[i]
+						if entry.glass.Parent then
+							local dist = (entry.glass.Position - hrp.Position).Magnitude
+							if dist <= CONFIG.PickupRadius then
+								pickup(entry, player)
+							end
+						else
+							table.remove(groundBeakers, i)
+						end
+					end
+				end
+			end
+		end
+	end
+end)
+
+RunService.Heartbeat:Connect(function()
+	for player, list in pairs(carried) do
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			for i, item in ipairs(list) do
+				local offsetY = CONFIG.CarryHeight + (i - 1) * CONFIG.CarrySpacing
+				local bob = math.sin(os.clock() * 3 + i) * 0.2
+				local cf = hrp.CFrame * CFrame.new(0, offsetY + bob, 0)
+					* CFrame.Angles(0, os.clock() * 1.2, math.rad(90))
+				setBeakerCFrame(item.beaker, item.liquid, cf)
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(0.3)
+		for player, list in pairs(carried) do
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp and Vector3.new(hrp.Position.X, 0, hrp.Position.Z).Magnitude < safeRadius then
+				for i = #list, 1, -1 do
+					local item = list[i]
+					item.beaker:Destroy()
+					item.liquid:Destroy()
+					if item.model.Parent then
+						item.model:Destroy()
+						activeBeakers[item.model] = nil
+					end
+					if _G.Money then
+						_G.Money.AddBeakers(player, 1)
+						_G.Money.Add(player, CONFIG.DeliverReward)
+					end
+					table.remove(list, i)
+				end
+			end
+		end
+	end
+end)
+
+local castParams = RaycastParams.new()
+castParams.FilterType = Enum.RaycastFilterType.Include
+castParams.FilterDescendantsInstances = {mobsFolder, bossesFolder}
+
+remote.OnServerEvent:Connect(function(player, aimPoint)
+	if typeof(aimPoint) ~= "Vector3" then return end
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	if not hrp then return end
+	local tool = char:FindFirstChildWhichIsA("Tool")
+	if not tool or tool:GetAttribute("Kind") ~= "Net" then return end
+
+	local now = os.clock()
+	if (player:GetAttribute("NetReady") or 0) > now then return end
+	player:SetAttribute("NetReady", now + CONFIG.NetCooldown)
+
+	local origin = hrp.Position
+	local dir = aimPoint - origin
+	if dir.Magnitude < 0.1 then return end
+	dir = dir.Unit * CONFIG.NetRange
+
+	local result = Workspace:Spherecast(origin, CONFIG.NetRadius, dir, castParams)
+	local endPos = origin + dir
+	local hitModel
+
+	if result then
+		endPos = result.Position
+		local anc = result.Instance
+		while anc and anc ~= Workspace do
+			if anc:GetAttribute("MobType") or anc:GetAttribute("BossType") then
+				hitModel = anc
+				break
+			end
+			anc = anc.Parent
+		end
+	end
+
+	local flightTime = math.max(0.15, (endPos - origin).Magnitude / CONFIG.NetFlightSpeed)
+	fx:FireAllClients(player.UserId, endPos, CONFIG.NetReleaseDelay, flightTime, hitModel)
+
+	if hitModel then
+		task.delay(CONFIG.NetReleaseDelay + flightTime, function()
+			if hitModel.Parent then
+				Combat.Stun(hitModel)
+			end
+		end)
+	end
+end)
+
+local function watchNet(char)
+	local function update()
+		local held = false
+		for _, c in ipairs(char:GetChildren()) do
+			if c:IsA("Tool") and c:GetAttribute("Kind") == "Net" then
+				held = true
+				break
+			end
+		end
+		char:SetAttribute("NetHeld", held)
+	end
+	char.ChildAdded:Connect(update)
+	char.ChildRemoved:Connect(update)
+	update()
+end
+
+local function hookPlayer(player)
+	player.CharacterAdded:Connect(function(char)
+		watchNet(char)
+		local hum = char:WaitForChild("Humanoid")
+		hum.Died:Connect(function()
+			releaseAll(player)
+		end)
+	end)
+	if player.Character then
+		watchNet(player.Character)
+	end
+end
+
+Players.PlayerAdded:Connect(hookPlayer)
+Players.PlayerRemoving:Connect(releaseAll)
+for _, player in ipairs(Players:GetPlayers()) do
+	hookPlayer(player)
+end
