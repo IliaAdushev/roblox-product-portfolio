@@ -1,6 +1,8 @@
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
 
 local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
 
@@ -8,10 +10,16 @@ local CONFIG = {
 	StartMoney = 100,
 	StoreName = "PlayerData_v1",
 	AutoSaveSeconds = 60,
-	LoadAttempts = 3,
+	LoadAttempts = 5,
+	SaveAttempts = 3,
+	-- Блокировка сессии: пока игрок на одном сервере, другой сервер его данные не грузит.
+	-- Если сервер упал и не снял блокировку, через столько секунд она считается протухшей.
+	LockStaleSeconds = 180,
+	ShutdownWaitSeconds = 25,
 }
 
 local store = DataStoreService:GetDataStore(CONFIG.StoreName)
+local jobId = game.JobId
 
 local sessions = {}
 
@@ -21,25 +29,94 @@ end
 
 local function newData()
 	-- Beakers это инвентарь мензурок: {[вид_ДНК] = количество}, например {Garden = 3, GardenRare = 1}.
-	return {Money = CONFIG.StartMoney, Beakers = {}, Weapons = {}}
+	-- Mutants это список мутантов игрока: {{Id = "...", Type = "Tomato", Golden = false}, ...}.
+	return {Money = CONFIG.StartMoney, Beakers = {}, Weapons = {}, Mutants = {}}
 end
 
-local function saveData(player)
+-- Чинит и обновляет старые сохранения до текущего формата.
+local function migrate(data)
+	if type(data.Money) ~= "number" then
+		data.Money = CONFIG.StartMoney
+	end
+	-- Старые сохранения хранили мензурки просто числом. Переносим их в обычную ДНК огорода.
+	if type(data.Beakers) == "number" then
+		local old = data.Beakers
+		data.Beakers = {}
+		if old > 0 then
+			data.Beakers[BeakerTypes.Default] = old
+		end
+	elseif type(data.Beakers) ~= "table" then
+		data.Beakers = {}
+	end
+	if type(data.Weapons) ~= "table" then
+		data.Weapons = {}
+	end
+	if type(data.Mutants) ~= "table" then
+		data.Mutants = {}
+	end
+	return data
+end
+
+local function lockIsFresh(lock)
+	return type(lock) == "table" and lock.JobId ~= jobId and type(lock.Time) == "number"
+		and os.time() - lock.Time < CONFIG.LockStaleSeconds
+end
+
+-- Сохраняет данные игрока. release = true снимает блокировку (игрок ушёл или сервер закрывается).
+local function saveData(player, release)
 	local s = sessions[player]
 	if not s or not s.Loaded then
 		return true
 	end
+	local delaySeconds = 1
+	for attempt = 1, CONFIG.SaveAttempts do
+		local ok, err = pcall(function()
+			store:UpdateAsync(keyFor(player), function(old)
+				-- Данные уже захватил другой сервер: не затираем их своей старой копией.
+				if old and lockIsFresh(old.Lock) then
+					return nil
+				end
+				-- Если игрок уже уходит, любое сохранение (даже запоздавшее автосохранение) снимает блокировку.
+				local unlock = release or s.Leaving
+				s.Data.Lock = (not unlock) and {JobId = jobId, Time = os.time()} or nil
+				return s.Data
+			end)
+		end)
+		if ok then
+			s.Dirty = false
+			return true
+		end
+		warn("Сохранение " .. player.Name .. ", попытка " .. attempt .. " не удалась: " .. tostring(err))
+		if attempt < CONFIG.SaveAttempts then
+			task.wait(delaySeconds)
+			delaySeconds *= 2
+		end
+	end
+	return false
+end
+
+-- Загружает данные и сразу ставит блокировку. Возвращает "ok", "locked" или "failed".
+local function loadData(player)
+	local result = nil
+	local status = "failed"
 	local ok, err = pcall(function()
-		store:UpdateAsync(keyFor(player), function()
-			return s.Data
+		store:UpdateAsync(keyFor(player), function(old)
+			if old and lockIsFresh(old.Lock) then
+				status = "locked"
+				return nil
+			end
+			local data = migrate(old or newData())
+			data.Lock = {JobId = jobId, Time = os.time()}
+			result = data
+			status = "ok"
+			return data
 		end)
 	end)
-	if ok then
-		s.Dirty = false
-	else
-		warn("Не удалось сохранить данные игрока " .. player.Name .. ": " .. tostring(err))
+	if not ok then
+		warn("Загрузка данных " .. player.Name .. " не удалась: " .. tostring(err))
+		return "failed", nil
 	end
-	return ok
+	return status, result
 end
 
 -- Выставляет игроку атрибуты: "Beakers" (всего) и "Beakers_<вид>" по каждому виду.
@@ -58,14 +135,17 @@ local function onPlayerAdded(player)
 	local session = {Data = nil, Loaded = false, Dirty = false}
 	sessions[player] = session
 
-	local ok, result
+	local status, data = "failed", nil
+	local delaySeconds = 1
 	for attempt = 1, CONFIG.LoadAttempts do
-		ok, result = pcall(function()
-			return store:GetAsync(keyFor(player))
-		end)
-		if ok then break end
-		warn("Загрузка данных, попытка " .. attempt .. " не удалась: " .. tostring(result))
-		task.wait(1)
+		status, data = loadData(player)
+		if status == "ok" then break end
+		-- "locked": прошлый сервер ещё сохраняет игрока, ждём и пробуем снова.
+		if attempt < CONFIG.LoadAttempts then
+			task.wait(delaySeconds)
+			delaySeconds = math.min(delaySeconds * 2, 8)
+		end
+		if not player.Parent then break end
 	end
 
 	if not player.Parent then
@@ -73,44 +153,33 @@ local function onPlayerAdded(player)
 		return
 	end
 
-	if ok then
-		if result == nil then
-			session.Data = newData()
-			session.Loaded = true
-			saveData(player)
-		else
-			session.Data = result
-			session.Loaded = true
-			if type(session.Data.Money) ~= "number" then
-				session.Data.Money = CONFIG.StartMoney
-			end
-			-- Старые сохранения хранили мензурки просто числом. Переносим их в обычную ДНК огорода.
-			if type(session.Data.Beakers) == "number" then
-				local old = session.Data.Beakers
-				session.Data.Beakers = {}
-				if old > 0 then
-					session.Data.Beakers[BeakerTypes.Default] = old
-				end
-				session.Dirty = true
-			elseif type(session.Data.Beakers) ~= "table" then
-				session.Data.Beakers = {}
-			end
-			if type(session.Data.Weapons) ~= "table" then
-				session.Data.Weapons = {}
-			end
-		end
-	else
+	if status == "ok" then
+		session.Data = data
+		session.Loaded = true
+	elseif RunService:IsStudio() then
+		-- В Studio без доступа к API просто играем без сохранения, чтобы тестировать было удобно.
 		session.Data = newData()
 		warn("DataStore недоступен. Прогресс этого игрока в этой сессии сохранён не будет. "
 			.. "Проверь: игра сохранена в Roblox и включён Studio Access to API Services (Game Settings, Security).")
+	else
+		-- На живом сервере нельзя пускать игрока с пустым профилем: следующее сохранение
+		-- затёрло бы его настоящий прогресс.
+		sessions[player] = nil
+		player:Kick("Не удалось загрузить твой прогресс. Зайди, пожалуйста, ещё раз через минуту.")
+		return
 	end
 
 	player:SetAttribute("Money", session.Data.Money)
 	updateBeakerAttributes(player, session.Data.Beakers)
+	player:SetAttribute("Mutants", #session.Data.Mutants)
 end
 
 local function onPlayerRemoving(player)
-	saveData(player)
+	local s = sessions[player]
+	if s then
+		s.Leaving = true
+	end
+	saveData(player, true)
 	sessions[player] = nil
 end
 
@@ -189,6 +258,47 @@ local function addOwnedWeapon(player, weaponId)
 	return true
 end
 
+-- Список мутантов игрока (копия, менять его не нужно).
+local function getMutants(player)
+	local s = sessions[player]
+	if not s or not s.Data then return {} end
+	local copy = {}
+	for i, m in ipairs(s.Data.Mutants) do
+		copy[i] = table.clone(m)
+	end
+	return copy
+end
+
+-- Кладёт нового мутанта в инвентарь. Возвращает его запись или nil.
+local function addMutant(player, typeId, golden)
+	local s = sessions[player]
+	if not s or not s.Data then return nil end
+	local mutant = {
+		Id = HttpService:GenerateGUID(false),
+		Type = typeId,
+		Golden = golden == true,
+	}
+	table.insert(s.Data.Mutants, mutant)
+	s.Dirty = true
+	player:SetAttribute("Mutants", #s.Data.Mutants)
+	return table.clone(mutant)
+end
+
+-- Убирает мутанта по его Id (например, при продаже). Возвращает true, если нашёлся.
+local function removeMutant(player, mutantId)
+	local s = sessions[player]
+	if not s or not s.Data then return false end
+	for i, m in ipairs(s.Data.Mutants) do
+		if m.Id == mutantId then
+			table.remove(s.Data.Mutants, i)
+			s.Dirty = true
+			player:SetAttribute("Mutants", #s.Data.Mutants)
+			return true
+		end
+	end
+	return false
+end
+
 _G.Money = {
 	Get = getMoney,
 	Set = setMoney,
@@ -204,6 +314,9 @@ _G.Money = {
 	GetBeakers = getBeakers,
 	AddBeakers = addBeakers,
 	GetBeakerInventory = getBeakerInventory,
+	GetMutants = getMutants,
+	AddMutant = addMutant,
+	RemoveMutant = removeMutant,
 	GetOwnedWeapons = getOwnedWeapons,
 	AddOwnedWeapon = addOwnedWeapon,
 }
@@ -214,21 +327,29 @@ for _, player in ipairs(Players:GetPlayers()) do
 	task.spawn(onPlayerAdded, player)
 end
 
+-- Автосохранение. Сохраняем всех загруженных (а не только изменившихся),
+-- чтобы обновлять время блокировки и она не протухла.
 task.spawn(function()
 	while true do
 		task.wait(CONFIG.AutoSaveSeconds)
-		for player, s in pairs(sessions) do
-			if s.Dirty then
-				saveData(player)
-			end
+		for player in pairs(sessions) do
+			task.spawn(saveData, player)
 		end
 	end
 end)
 
+-- Сервер закрывается: сохраняем всех параллельно и снимаем блокировки.
 game:BindToClose(function()
-	for player, s in pairs(sessions) do
-		if s.Dirty then
-			saveData(player)
-		end
+	local pending = 0
+	for player in pairs(sessions) do
+		pending += 1
+		task.spawn(function()
+			saveData(player, true)
+			pending -= 1
+		end)
+	end
+	local started = os.clock()
+	while pending > 0 and os.clock() - started < CONFIG.ShutdownWaitSeconds do
+		task.wait(0.1)
 	end
 end)

@@ -50,10 +50,34 @@ local function giveTool(player, id)
 	tool.Parent = backpack
 end
 
+-- Покупать можно только стоя у прилавка, и не чаще раза в полсекунды.
+local SHOP_REACH = 25
+local lastRequest = {}
+
+local function isNearCounter(player)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then return false end
+	return (root.Position - counter.Position).Magnitude <= SHOP_REACH
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	lastRequest[player] = nil
+end)
+
 remote.OnServerEvent:Connect(function(player, action, weaponId)
+	local now = os.clock()
+	if lastRequest[player] and now - lastRequest[player] < 0.5 then return end
+	lastRequest[player] = now
+
 	if action == "RequestCatalog" then
 		remote:FireClient(player, "Catalog", CONFIG.Weapons)
 	elseif action == "Buy" then
+		if type(weaponId) ~= "string" then return end
+		if not isNearCounter(player) then
+			remote:FireClient(player, "BuyResult", false, "Подойди к прилавку")
+			return
+		end
 		local info
 		for _, w in ipairs(CONFIG.Weapons) do
 			if w.Id == weaponId then info = w break end

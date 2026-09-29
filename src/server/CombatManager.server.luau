@@ -421,6 +421,9 @@ castParams.FilterDescendantsInstances = {mobsFolder, bossesFolder}
 
 remote.OnServerEvent:Connect(function(player, aimPoint)
 	if typeof(aimPoint) ~= "Vector3" then return end
+	-- Отсекаем "битые" числа (NaN, бесконечность), которыми читер может уронить обработчик.
+	if aimPoint.X ~= aimPoint.X or aimPoint.Y ~= aimPoint.Y or aimPoint.Z ~= aimPoint.Z then return end
+	if aimPoint.Magnitude > 1e5 then return end
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if not hrp then return end
