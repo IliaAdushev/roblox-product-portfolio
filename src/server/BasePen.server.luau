@@ -22,7 +22,7 @@ local CONFIG = {
 	FloorNailChance = 0.2,
 	LooseNails = 4,
 
-	BrightenLighting = true,
+	BrightenLighting = false, -- свет теперь настраивает LightingSetup
 
 	FloorColor = Color3.fromRGB(138, 102, 68),
 	FloorMaterial = Enum.Material.Ground,
