@@ -297,8 +297,9 @@ DECOR.Mailbox = function(P)
 end
 
 DECOR.GardenLights = function(P)
-	for _, x in ipairs({ -3.5, 3.5 }) do
-		for z = -18, 12, 10 do
+	-- Начинаются дальше точки возрождения (она у входа, z около -25), чтобы не сливаться с ней.
+	for _, x in ipairs({ -4.5, 4.5 }) do
+		for z = -10, 14, 8 do
 			P("GardenLightPost", Block, Vector3.new(0.3, 2.2, 0.3), CFrame.new(x, 1.1, z), DARK_WOOD)
 			local bulb = P("GardenBulb", Ball, Vector3.new(0.7, 0.7, 0.7), CFrame.new(x, 2.4, z), Color3.fromRGB(255, 230, 160), Mat.Neon)
 			light(bulb, Color3.fromRGB(255, 220, 150), 8, 0.8)
