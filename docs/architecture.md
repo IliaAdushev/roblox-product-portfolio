@@ -30,6 +30,7 @@
 | `WeaponShop` | Торговец оружия: сетка, ружьё-сетка, транквилизатор (модели в руках), выдача купленного при заходе. |
 | `Equipment` | Продавец экипировки: ботинки и перчатки. Выставляет итоговую скорость бега и множитель перезарядки. |
 | `MutantBase` | Мутанты на базе: ставит и снимает, водит по загону, начисляет доход раз в секунду и доход вне игры. |
+| `Leaderboard` | Таблица лидеров (leaderstats): деньги, доход/сек, лучшая редкость мутанта. |
 | `MutantTrader` | Торговец мутантов: продажа мензурок и мутантов, вкладка доната-заглушки. |
 | `BaseUpgrade` | Прокачка базы: покупка уровня, атрибуты `BaseLevel`/`BaseSlots`, украшения загона, уровень на табличке. |
 | `DevHook` | Только в Studio: хук для тестов из командной строки (выдать мензурки, деньги, мутанта, состояние игрока). |
@@ -50,6 +51,7 @@
 | `MixerUI` | Окно ДНК-машины: ячейки для ДНК, колесо шансов по редкостям, список возможных мутантов с 3D-иконками, вращение колеса и карточка выпавшего мутанта. |
 | `NetTool` | Ловит клик/тап с любым оружием в руках и шлёт серверу точку прицела. |
 | `NetAnimation` | Поза с сеткой, бросок, полёт сетки, сетка на оглушённом мобе. |
+| `GoalUI` | Табличка сверху экрана: шаги обучения и следующая цель, золотой луч и стрелка к месту цели. |
 | `MixerAnimation` | Шестерёнки, спирали, поршни и огоньки ДНК-машины. |
 
 ### Общие справочники (`src/shared`)
@@ -76,7 +78,7 @@
 |---|---|---|
 | `_G.GetZoneAt(pos)` | MapBuilder | Имя зоны по координатам: `"Center"`, `"Zone1"`, `"Zone2"` |
 | `_G.Combat` | CombatManager | `Stun(model, секунды)`, `Caught(model, player)`, `GetChaseTarget(model)` |
-| `_G.Money` | MoneyManager | `Get/Set/Add/Spend` деньги; `GetBeakers(player, вид?)`, `AddBeakers(player, n, вид)`, `GetBeakerInventory`; `GetMutants`, `AddMutant(player, вид, золотой)`, `RemoveMutant(player, id)`; `SetMutantPlaced(player, id, да/нет)`, `TakeOfflineSeconds`; `GetBaseLevel`, `SetBaseLevel`; `GetEquipped`, `SetEquipped(player, id, да/нет)`; `GetOwnedWeapons`, `AddOwnedWeapon`; `GetOwnedEquipment`, `AddOwnedEquipment` |
+| `_G.Money` | MoneyManager | `Get/Set/Add/Spend` деньги; `GetBeakers(player, вид?)`, `AddBeakers(player, n, вид)`, `GetBeakerInventory`; `GetMutants`, `AddMutant(player, вид)`, `RemoveMutant(player, id)`; `SetMutantPlaced(player, id, да/нет)`, `TakeOfflineSeconds`; `GetBaseLevel`, `SetBaseLevel`; `GetEquipped`, `SetEquipped(player, id, да/нет)`; `GetOwnedWeapons`, `AddOwnedWeapon`; `GetOwnedEquipment`, `AddOwnedEquipment` |
 
 ### RemoteEvent (связь клиент ↔ сервер)
 

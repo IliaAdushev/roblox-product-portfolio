@@ -14,8 +14,10 @@ local MutantTypes = require(ReplicatedStorage:WaitForChild("MutantTypes"))
 local MutantModels = require(ReplicatedStorage:WaitForChild("MutantModels"))
 
 local CONFIG = {
-	OfflineShare = 0.5, -- доля дохода, которая копится вне игры
-	OfflineCapHours = 8, -- больше этого вне игры не копится
+	-- Доход вне игры: четверть обычного и не больше чем за 4 часа.
+	-- Раньше было 50% за 8 часов: за ночь набегали сотни тысяч, и прокачка проходилась за один заход.
+	OfflineShare = 0.25,
+	OfflineCapHours = 4,
 	WalkSpeed = 4, -- скорость прогулки мутанта по загону
 	BaseMargin = 11, -- отступ от края базы, чтобы не лезли в забор
 	IdleMin = 1.5,

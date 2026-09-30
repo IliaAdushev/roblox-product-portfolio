@@ -19,9 +19,12 @@ local CONFIG = {
 	EjectTime = 0.55, -- сколько секунд летит
 	EjectHeight = 5, -- высота дуги
 	PlayerBaseSpeed = 16,
-	MobChaseMultiplier = 1.1,
-	BossChaseMultiplier = 1.4,
-	EnrageSpeedMultiplier = 2.0,
+	-- Скорость погони относительно обычной скорости игрока (16).
+	-- Моб чуть медленнее игрока: убежать можно, но впритык. Босс чуть быстрее:
+	-- от него спасают фора после подбора (PickupStunBonus) и ботинки.
+	MobChaseMultiplier = 0.95,
+	BossChaseMultiplier = 1.05,
+	EnrageSpeedMultiplier = 1.4,
 	EnrageSnapRadius = 12,
 	CatchRadius = 6,
 	PickupRadius = 5,
