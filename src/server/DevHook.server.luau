@@ -28,8 +28,8 @@ function actions.AddMoney(player, n)
 	return _G.Money.Add(player, n or 100)
 end
 
-function actions.AddMutant(player, typeId, golden)
-	return _G.Money.AddMutant(player, typeId, golden)
+function actions.AddMutant(player, typeId)
+	return _G.Money.AddMutant(player, typeId)
 end
 
 -- Краткое состояние игрока в виде JSON для Output.

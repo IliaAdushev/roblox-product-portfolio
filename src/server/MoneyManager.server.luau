@@ -5,6 +5,7 @@ local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
 
 local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
+local MutantTypes = require(ReplicatedStorage:WaitForChild("MutantTypes"))
 
 local CONFIG = {
 	StartMoney = 100,
@@ -29,7 +30,7 @@ end
 
 local function newData()
 	-- Beakers это инвентарь мензурок: {[вид_ДНК] = количество}, например {Garden = 3, GardenRare = 1}.
-	-- Mutants это список мутантов игрока: {{Id = "...", Type = "Tomato", Golden = false}, ...}.
+	-- Mutants это список мутантов игрока: {{Id = "...", Type = "Tomato", Placed = true}, ...}.
 	-- Placed = true у мутанта значит, что он стоит на базе и приносит доход.
 	-- Equipment это купленная экипировка: {"Boots", "Gloves"}.
 	-- LastOnline это время последнего сохранения, по нему считается доход вне игры.
@@ -67,6 +68,17 @@ local function migrate(data)
 	end
 	if type(data.Mutants) ~= "table" then
 		data.Mutants = {}
+	end
+	-- Золотых мутантов больше нет: старый золотой становится мутантом на ступень реже.
+	-- Мутант неизвестного вида (например, удалённого) становится Помидорчиком.
+	for _, m in ipairs(data.Mutants) do
+		if m.Golden then
+			m.Type = MutantTypes.GoldenUpgrade[m.Type] or m.Type
+		end
+		m.Golden = nil
+		if not MutantTypes.Types[m.Type] then
+			m.Type = "Tomato"
+		end
 	end
 	if type(data.Equipment) ~= "table" then
 		data.Equipment = {}
@@ -301,13 +313,12 @@ local function getMutants(player)
 end
 
 -- Кладёт нового мутанта в инвентарь. Возвращает его запись или nil.
-local function addMutant(player, typeId, golden)
+local function addMutant(player, typeId)
 	local s = sessions[player]
 	if not s or not s.Data then return nil end
 	local mutant = {
 		Id = HttpService:GenerateGUID(false),
 		Type = typeId,
-		Golden = golden == true,
 	}
 	table.insert(s.Data.Mutants, mutant)
 	s.Dirty = true

@@ -2,13 +2,14 @@
 -- Отличия от злых мобов огорода и леса, чтобы издалека читалось "это мой":
 --   большие добрые глаза с бликом, улыбка, румянец, светлые цвета,
 --   мягкое свечение и у каждого свой аксессуар (цветок, бантик, листик).
--- Золотой вариант весь золотой, искрится и светится ярче.
+-- Чем реже мутант, тем ярче он светится цветом своей редкости (мифические и легендарные ещё искрятся).
 --
--- MutantModels.Build(typeId, golden) возвращает Model:
+-- MutantModels.Build(typeId) возвращает Model:
 --   PrimaryPart "Root" стоит на земле (y = 0 у ног), лицо смотрит вперёд (-Z).
 --   Все детали закреплены (Anchored), не мешают ходить и не ловят сетку.
 
 local MutantTypes = require(script.Parent:WaitForChild("MutantTypes"))
+local Rarity = require(script.Parent:WaitForChild("Rarity"))
 
 local MutantModels = {}
 
@@ -41,8 +42,7 @@ local function part(model, name, shape, size, cf, color, material)
 	return p
 end
 
--- Доброе лицо: глаза с бликами, улыбка дугой, румянец. Детали помечены "Face",
--- чтобы золотая покраска их не трогала.
+-- Доброе лицо: глаза с бликами, улыбка дугой, румянец.
 -- center это центр лица на поверхности, size это масштаб лица.
 local function face(model, center, size)
 	local function facePart(name, shape, sz, cf, color, material)
@@ -145,7 +145,7 @@ end
 
 BUILDERS.Mushroom = function(model)
 	local STEM = Color3.fromRGB(250, 240, 220)
-	local CAP = Color3.fromRGB(240, 90, 90)
+	local CAP = Color3.fromRGB(200, 90, 225) -- фиолетовая, как ДНК гриба
 	part(model, "Stem", Cyl, Vector3.new(1.4, 1.3, 1.3), CFrame.new(0, 1.0, 0) * UPRIGHT, STEM)
 	part(model, "Cap", Ball, Vector3.new(2.8, 1.5, 2.8), CFrame.new(0, 2.05, 0), CAP)
 	for i = 1, 7 do
@@ -193,27 +193,172 @@ BUILDERS.MiniLeshy = function(model)
 	feet(model, TWIG, 0.55, 1)
 end
 
-local GOLD = Color3.fromRGB(255, 205, 50)
-
-local function makeGolden(model)
-	for _, p in ipairs(model:GetDescendants()) do
-		if p:IsA("BasePart") and p.Name ~= "Root" and not p:GetAttribute("Face") then
-			local _, _, v = p.Color:ToHSV()
-			-- Сохраняем светлоту деталей, чтобы форма читалась, но всё в золоте.
-			p.Color = Color3.fromHSV(0.13, 0.75, math.clamp(v * 0.9 + 0.15, 0.55, 1))
-			p.Material = Mat.Metal
-		end
+-- Тыковка: приплюснутая тыква с дольками, хвостик и завиток листа.
+BUILDERS.Pumpkin = function(model)
+	local ORANGE = Color3.fromRGB(255, 165, 45)
+	local c = Vector3.new(0, 1.35, 0)
+	part(model, "Body", Ball, Vector3.new(2.7, 2.0, 2.7), CFrame.new(c), ORANGE)
+	for i = 0, 5 do
+		local a = i * math.pi / 3
+		part(model, "Rib", Ball, Vector3.new(0.35, 1.95, 1.2), CFrame.new(c) * CFrame.Angles(0, a, 0) * CFrame.new(1.05, 0, 0),
+			Color3.fromRGB(235, 140, 35))
 	end
+	part(model, "Stem", Cyl, Vector3.new(0.6, 0.3, 0.3), CFrame.new(c + Vector3.new(0, 1.1, 0)) * UPRIGHT, Color3.fromRGB(100, 140, 60), Mat.Wood)
+	part(model, "Curl", Ball, Vector3.new(0.7, 0.15, 0.35), CFrame.new(c + Vector3.new(0.4, 1.25, 0)) * CFrame.Angles(0, 0, 0.5), LEAF, Mat.Grass)
+	face(model, c + Vector3.new(0, 0, -1.3), 1.1)
+	feet(model, Color3.fromRGB(220, 130, 40), 0.65, 1)
 end
 
-function MutantModels.Build(typeId, golden)
-	local builder = BUILDERS[typeId]
-	if not builder then
-		builder = BUILDERS.Tomato
+-- Помидоро-морковь: помидорное тело с полоской, на голове ботва моркови.
+BUILDERS.TomatoCarrot = function(model)
+	local R = 1.2
+	local c = Vector3.new(0, 0.35 + R, 0)
+	part(model, "Body", Ball, Vector3.new(R * 2, R * 1.9, R * 2), CFrame.new(c), Color3.fromRGB(240, 85, 55))
+	part(model, "Stripe", Cyl, Vector3.new(0.3, R * 2.02, R * 2.02), CFrame.new(c + Vector3.new(0, -0.3, 0)) * UPRIGHT,
+		Color3.fromRGB(255, 150, 40))
+	for i = 1, 4 do
+		local a = i * math.pi * 2 / 4
+		part(model, "Leaf", Ball, Vector3.new(0.3, 1.3, 0.3), CFrame.new(c + Vector3.new(math.cos(a) * 0.15, R + 0.6, math.sin(a) * 0.15))
+			* CFrame.Angles(math.cos(a) * 0.45, 0, math.sin(a) * 0.45), LEAF, Mat.Grass)
 	end
+	face(model, c + Vector3.new(0, 0.1, -R * 0.93), 1.1)
+	feet(model, Color3.fromRGB(220, 80, 50), 0.6, 1)
+end
+
+-- Тыквомидор: красная тыква с дольками и звёздочкой помидора сверху.
+BUILDERS.PumpkinTomato = function(model)
+	local RED = Color3.fromRGB(230, 70, 50)
+	local c = Vector3.new(0, 1.35, 0)
+	part(model, "Body", Ball, Vector3.new(2.6, 2.0, 2.6), CFrame.new(c), RED)
+	for i = 0, 5 do
+		local a = i * math.pi / 3
+		part(model, "Rib", Ball, Vector3.new(0.35, 1.95, 1.15), CFrame.new(c) * CFrame.Angles(0, a, 0) * CFrame.new(1.0, 0, 0),
+			Color3.fromRGB(200, 55, 40))
+	end
+	for i = 1, 5 do
+		local a = i * math.pi * 2 / 5
+		part(model, "Sepal", Ball, Vector3.new(0.3, 0.2, 0.9), CFrame.new(c + Vector3.new(math.cos(a) * 0.3, 0.95, math.sin(a) * 0.3))
+			* CFrame.Angles(math.rad(70), a, 0), LEAF, Mat.Grass)
+	end
+	face(model, c + Vector3.new(0, 0, -1.25), 1.1)
+	feet(model, Color3.fromRGB(200, 60, 45), 0.65, 1)
+end
+
+-- Морко-тыква: тело-морковка тыквенного цвета с дольками, хвостик тыквы и ботва.
+BUILDERS.CarrotPumpkin = function(model)
+	local AMBER = Color3.fromRGB(255, 170, 40)
+	local base = 0.35
+	local rings = { { 1.15, 0.7 }, { 1.1, 0.75 }, { 0.9, 0.7 }, { 0.65, 0.6 } }
+	local y = base
+	for i, r in ipairs(rings) do
+		local rad, h = r[1], r[2]
+		part(model, "Body" .. i, Cyl, Vector3.new(h, rad * 2, rad * 2), CFrame.new(0, y + h / 2, 0) * UPRIGHT, AMBER)
+		y += h
+	end
+	for i = 0, 3 do
+		local a = i * math.pi / 4
+		part(model, "Rib", Block, Vector3.new(0.18, y - base - 0.3, 2.1), CFrame.new(0, (base + y) / 2 - 0.1, 0) * CFrame.Angles(0, a, 0),
+			Color3.fromRGB(230, 130, 30))
+	end
+	part(model, "Stem", Cyl, Vector3.new(0.5, 0.3, 0.3), CFrame.new(0, y + 0.2, 0) * UPRIGHT, Color3.fromRGB(100, 140, 60), Mat.Wood)
+	for i = 1, 3 do
+		local a = i * math.pi * 2 / 3
+		part(model, "Leaf", Ball, Vector3.new(0.3, 1.1, 0.3), CFrame.new(math.cos(a) * 0.25, y + 0.55, math.sin(a) * 0.25)
+			* CFrame.Angles(math.cos(a) * 0.5, 0, math.sin(a) * 0.5), LEAF, Mat.Grass)
+	end
+	face(model, Vector3.new(0, base + 1.3, -1.12), 1.1)
+	feet(model, Color3.fromRGB(220, 130, 40), 0.6, 1)
+end
+
+-- Пугало-страж: мини-пугало с щитом, красным плащом и латунным обручем на шляпе.
+BUILDERS.ScarecrowGuard = function(model)
+	BUILDERS.MiniScarecrow(model)
+	local BRASS = Color3.fromRGB(215, 170, 70)
+	part(model, "Cape", Block, Vector3.new(1.6, 1.8, 0.12), CFrame.new(0, 1.6, 0.48) * CFrame.Angles(math.rad(-8), 0, 0),
+		Color3.fromRGB(190, 40, 40), Mat.Fabric)
+	part(model, "Shield", Cyl, Vector3.new(0.15, 1.3, 1.3), CFrame.new(-1.45, 1.75, -0.25) * CFrame.Angles(0, math.rad(90), 0),
+		Color3.fromRGB(120, 85, 50), Mat.Wood)
+	part(model, "ShieldRim", Cyl, Vector3.new(0.16, 0.5, 0.5), CFrame.new(-1.46, 1.75, -0.32) * CFrame.Angles(0, math.rad(90), 0), BRASS, Mat.Metal)
+	part(model, "HatBand", Cyl, Vector3.new(0.18, 1.14, 1.14), CFrame.new(0, 3.72, 0) * UPRIGHT, BRASS, Mat.Metal)
+	part(model, "Spear", Cyl, Vector3.new(3.2, 0.12, 0.12), CFrame.new(1.45, 2.1, -0.1) * UPRIGHT, Color3.fromRGB(140, 100, 60), Mat.Wood)
+	part(model, "SpearTip", Ball, Vector3.new(0.3, 0.55, 0.3), CFrame.new(1.45, 3.75, -0.1), BRASS, Mat.Metal)
+end
+
+-- Золотой урожай: плетёная корзинка с лицом, из неё торчат морковь, помидор, тыковка и кукуруза.
+BUILDERS.GoldenHarvest = function(model)
+	local WICKER = Color3.fromRGB(190, 140, 70)
+	local GOLDEN = Color3.fromRGB(255, 205, 50)
+	part(model, "Body", Cyl, Vector3.new(1.6, 2.6, 2.6), CFrame.new(0, 1.15, 0) * UPRIGHT, WICKER, Mat.Fabric)
+	part(model, "Rim", Cyl, Vector3.new(0.25, 2.75, 2.75), CFrame.new(0, 1.98, 0) * UPRIGHT, GOLDEN, Mat.Metal)
+	part(model, "Handle", Cyl, Vector3.new(0.18, 2.6, 2.6), CFrame.new(0, 2.9, 0) * CFrame.Angles(0, math.rad(90), 0), GOLDEN, Mat.Metal)
+	part(model, "Carrot", Ball, Vector3.new(0.45, 1.3, 0.45), CFrame.new(-0.6, 2.45, 0.2) * CFrame.Angles(0, 0, 0.3), Color3.fromRGB(255, 140, 40))
+	part(model, "Tomato", Ball, Vector3.new(0.9, 0.85, 0.9), CFrame.new(0.55, 2.25, 0.3), Color3.fromRGB(230, 50, 45))
+	part(model, "Pumpkin", Ball, Vector3.new(1.1, 0.8, 1.1), CFrame.new(0, 2.2, 0.6), Color3.fromRGB(255, 165, 45))
+	part(model, "Corn", Ball, Vector3.new(0.45, 1.4, 0.45), CFrame.new(0.15, 2.6, 0.9) * CFrame.Angles(-0.3, 0, 0), Color3.fromRGB(250, 215, 70))
+	face(model, Vector3.new(0, 1.2, -1.3), 1.15)
+	feet(model, WICKER, 0.7, 1)
+end
+
+-- Грибопень: пенёк с фиолетовой шляпкой гриба вместо макушки.
+BUILDERS.MushroomStump = function(model)
+	local BARK = Color3.fromRGB(165, 115, 75)
+	part(model, "Trunk", Cyl, Vector3.new(1.6, 2.0, 2.0), CFrame.new(0, 1.1, 0) * UPRIGHT, BARK, Mat.Wood)
+	part(model, "Cap", Ball, Vector3.new(2.8, 1.3, 2.8), CFrame.new(0, 2.15, 0), Color3.fromRGB(190, 80, 220))
+	for i = 1, 6 do
+		local a = i * math.pi * 2 / 6
+		part(model, "Dot", Ball, Vector3.new(0.3, 0.18, 0.3), CFrame.new(math.cos(a) * 0.85, 2.55, math.sin(a) * 0.85), WHITE)
+	end
+	part(model, "Moss", Ball, Vector3.new(0.9, 0.35, 0.7), CFrame.new(0.6, 0.6, -0.75), Color3.fromRGB(120, 200, 100), Mat.Grass)
+	face(model, Vector3.new(0, 1.2, -1.0), 1.0)
+	feet(model, BARK, 0.6, 1)
+end
+
+-- Лесной дух: полупрозрачный светящийся огонёк с листовой короной, парит и тает книзу.
+BUILDERS.ForestSpirit = function(model)
+	local GLOW = Color3.fromRGB(130, 255, 200)
+	local c = Vector3.new(0, 2.2, 0)
+	local body = part(model, "Body", Ball, Vector3.new(2.2, 2.2, 2.2), CFrame.new(c), GLOW, Mat.Neon)
+	body.Transparency = 0.35
+	for i, k in ipairs({ 0.75, 0.5, 0.3 }) do
+		local tail = part(model, "Tail", Ball, Vector3.new(k * 1.8, k * 1.8, k * 1.8), CFrame.new(c + Vector3.new(0, -0.9 - i * 0.45, 0.1 * i)),
+			GLOW, Mat.Neon)
+		tail.Transparency = 0.4 + i * 0.1
+	end
+	for i = 1, 6 do
+		local a = i * math.pi * 2 / 6
+		part(model, "Leaf", Ball, Vector3.new(0.55, 0.14, 0.3), CFrame.new(c + Vector3.new(math.cos(a) * 0.55, 1.05, math.sin(a) * 0.55))
+			* CFrame.Angles(0, -a, 0.35), Color3.fromRGB(80, 200, 90), Mat.Grass)
+	end
+	face(model, c + Vector3.new(0, 0, -1.05), 1.0)
+end
+
+-- Древень: доброе дерево-великан, ствол с лицом, пышная крона с золотыми листьями.
+BUILDERS.Ancient = function(model)
+	local BARK = Color3.fromRGB(120, 85, 55)
+	part(model, "Trunk", Cyl, Vector3.new(3.2, 2.2, 2.2), CFrame.new(0, 1.9, 0) * UPRIGHT, BARK, Mat.Wood)
+	for i, off in ipairs({ Vector3.new(0, 4.3, 0), Vector3.new(-1.1, 3.9, 0.3), Vector3.new(1.1, 3.9, 0.3), Vector3.new(0, 4.0, 0.9) }) do
+		part(model, "Crown" .. i, Ball, Vector3.new(2.4, 2.0, 2.4), CFrame.new(off), Color3.fromRGB(90, 160, 70), Mat.Grass)
+	end
+	for i = 1, 6 do
+		local a = i * math.pi * 2 / 6
+		part(model, "GoldLeaf", Ball, Vector3.new(0.45, 0.2, 0.45), CFrame.new(math.cos(a) * 1.2, 4.6 + (i % 2) * 0.3, math.sin(a) * 1.2),
+			Color3.fromRGB(255, 205, 60), Mat.Neon)
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		part(model, "Branch", Cyl, Vector3.new(1.3, 0.3, 0.3), CFrame.new(sx * 1.4, 2.4, 0) * CFrame.Angles(0, 0, sx * 0.5), BARK, Mat.Wood)
+		part(model, "Root", Ball, Vector3.new(0.9, 0.45, 1.2), CFrame.new(sx * 0.8, 0.22, -0.2), BARK, Mat.Wood)
+	end
+	face(model, Vector3.new(0, 2.2, -1.1), 1.15)
+end
+
+function MutantModels.Build(typeId)
+	local builder = BUILDERS[typeId] or BUILDERS.Tomato
+	local info = MutantTypes.Types[typeId]
+	local rarityId = info and info.Rarity or "Common"
+	local rarityColor = Rarity.Color(rarityId)
 
 	local model = Instance.new("Model")
-	model.Name = MutantTypes.DisplayName(typeId, golden)
+	model.Name = MutantTypes.DisplayName(typeId)
 
 	local root = part(model, "Root", Block, Vector3.new(1, 0.2, 1), CFrame.new(0, 0.1, 0), WHITE)
 	root.Transparency = 1
@@ -221,22 +366,22 @@ function MutantModels.Build(typeId, golden)
 
 	builder(model)
 
-	if golden then
-		makeGolden(model)
+	-- Свечение: у обычных мягкий тёплый свет (союзник "светится", злые мобы нет),
+	-- у редких и выше свет цвета редкости, у мифических и легендарных ещё искры.
+	local body
+	for _, name in ipairs({ "Body", "Head", "Trunk", "Cap", "Body1" }) do
+		body = body or model:FindFirstChild(name)
 	end
-
-	-- Мягкое свечение: союзник "светится", злые мобы нет.
-	local body = model:FindFirstChild("Body") or model:FindFirstChild("Head") or model:FindFirstChild("Trunk")
-		or model:FindFirstChild("Cap") or model:FindFirstChild("Body1")
 	if body then
+		local rank = Rarity.Rank(rarityId)
 		local light = Instance.new("PointLight")
-		light.Color = golden and GOLD or Color3.fromRGB(255, 240, 200)
-		light.Range = golden and 14 or 9
-		light.Brightness = golden and 2 or 1
+		light.Color = rank > 1 and rarityColor or Color3.fromRGB(255, 240, 200)
+		light.Range = 8 + rank * 2
+		light.Brightness = 0.8 + rank * 0.4
 		light.Parent = body
-		if golden then
+		if rank >= 4 then
 			local sparkles = Instance.new("Sparkles")
-			sparkles.SparkleColor = GOLD
+			sparkles.SparkleColor = rarityColor
 			sparkles.Parent = body
 		end
 	end

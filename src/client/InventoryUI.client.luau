@@ -8,6 +8,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UiTheme = require(ReplicatedStorage:WaitForChild("UiTheme"))
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -82,6 +83,8 @@ panel.Position = UDim2.fromScale(0.5, 0.5)
 panel.Size = UDim2.fromOffset(500, 500)
 panel.BackgroundColor3 = Color3.fromRGB(30, 26, 44)
 panel.Parent = backdrop
+-- Стиль "дерево и латунь" для всего окна (и того, что в нём появится позже).
+UiTheme.Skin(gui, panel)
 Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 14)
 local stroke = Instance.new("UIStroke")
 stroke.Thickness = 3
@@ -360,7 +363,7 @@ local function renderMutants()
 	-- переезжают и под курсором оказывается кнопка другого мутанта.
 	local sorted = table.clone(mutantList)
 	table.sort(sorted, function(a, b)
-		local ia, ib = MutantTypes.Income(a.Type, a.Golden), MutantTypes.Income(b.Type, b.Golden)
+		local ia, ib = MutantTypes.Income(a.Type), MutantTypes.Income(b.Type)
 		if ia ~= ib then
 			return ia > ib
 		end
@@ -369,11 +372,16 @@ local function renderMutants()
 	for _, m in ipairs(sorted) do
 		local info = MutantTypes.Types[m.Type]
 		if info then
-			local sub = info.Rarity .. " · $" .. MutantTypes.Income(m.Type, m.Golden) .. "/сек" .. (m.Placed and " · на базе" or "")
-			makeRow(m.Golden and MutantTypes.GoldenColor or info.Color, MutantTypes.DisplayName(m.Type, m.Golden), sub,
+			local sub = MutantTypes.RarityName(m.Type) .. " · " .. (MutantTypes.CollectionNames[info.Collection] or "") .. " · $" .. MutantTypes.Income(m.Type) .. "/сек" .. (m.Placed and " · на базе" or "")
+			local row = makeRow(info.Color, MutantTypes.DisplayName(m.Type), sub,
 				m.Placed and "Снять" or "На базу", m.Placed and BTN_BACK or BTN_GO, function()
 					baseRemote:FireServer(m.Placed and "Unplace" or "Place", m.Id)
 				end, m.Placed)
+			-- Имя мутанта цветом его редкости.
+			local name = row:FindFirstChildWhichIsA("TextLabel")
+			if name then
+				name.TextColor3 = MutantTypes.RarityColor(m.Type)
+			end
 		end
 	end
 end

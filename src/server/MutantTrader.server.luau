@@ -47,7 +47,7 @@ local function sendData(player)
 	end
 	local mutants = {}
 	for _, m in ipairs(_G.Money.GetMutants(player)) do
-		m.Price = MutantTypes.SellPrice(m.Type, m.Golden)
+		m.Price = MutantTypes.SellPrice(m.Type)
 		table.insert(mutants, m)
 	end
 	remote:FireClient(player, "Data", beakers, mutants)
@@ -93,10 +93,10 @@ remote.OnServerEvent:Connect(function(player, action, a, b)
 			end
 		end
 		if not found then return end
-		local price = MutantTypes.SellPrice(found.Type, found.Golden)
+		local price = MutantTypes.SellPrice(found.Type)
 		if _G.Money.RemoveMutant(player, mutantId) then
 			_G.Money.Add(player, price)
-			remote:FireClient(player, "Result", true, MutantTypes.DisplayName(found.Type, found.Golden) .. " продан за $" .. price)
+			remote:FireClient(player, "Result", true, MutantTypes.DisplayName(found.Type) .. " продан за $" .. price)
 		end
 		sendData(player)
 	end

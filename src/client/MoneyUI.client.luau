@@ -1,4 +1,6 @@
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UiTheme = require(ReplicatedStorage:WaitForChild("UiTheme"))
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -25,6 +27,8 @@ panel.Size = UDim2.fromOffset(210, 56)
 panel.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
 panel.BackgroundTransparency = 0.12
 panel.Parent = gui
+-- Стиль "дерево и латунь" для всего окна (и того, что в нём появится позже).
+UiTheme.Skin(gui, panel)
 
 local panelCorner = Instance.new("UICorner")
 panelCorner.CornerRadius = UDim.new(0, 14)

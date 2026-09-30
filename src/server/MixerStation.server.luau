@@ -32,7 +32,11 @@ anchor.CanQuery = false
 anchor.CanTouch = false
 anchor.Transparency = 1
 anchor.Size = Vector3.new(1, 1, 1)
-anchor.Position = mixer:GetPivot().Position
+-- Точка подсказки внизу, на уровне игрока: раньше она висела в середине машины и к ней приходилось прыгать.
+do
+	local boxCf, boxSize = mixer:GetBoundingBox()
+	anchor.Position = Vector3.new(boxCf.Position.X, boxCf.Position.Y - boxSize.Y / 2 + 3, boxCf.Position.Z)
+end
 anchor.Parent = mixer
 
 local prompt = Instance.new("ProximityPrompt")
@@ -118,7 +122,9 @@ remote.OnServerEvent:Connect(function(player, action, selection)
 		return
 	end
 
-	local mutantType, golden = MutantTypes.ResultOf(clean)
+	-- Шансы те же, что окно показывает игроку: наборы всех мензурок складываются.
+	local pool = MutantTypes.PoolFor(clean)
+	local mutantType = MutantTypes.Roll(pool)
 	if not mutantType then
 		remote:FireClient(player, "MixResult", false, "Такой смеси пока нет")
 		return
@@ -128,7 +134,7 @@ remote.OnServerEvent:Connect(function(player, action, selection)
 		_G.Money.AddBeakers(player, -count, typeId)
 	end
 
-	local mutant = _G.Money.AddMutant(player, mutantType, golden)
+	local mutant = _G.Money.AddMutant(player, mutantType)
 	if not mutant then
 		-- Не смогли записать мутанта: возвращаем мензурки, чтобы игрок ничего не потерял.
 		for typeId, count in pairs(clean) do
@@ -138,7 +144,7 @@ remote.OnServerEvent:Connect(function(player, action, selection)
 		return
 	end
 
-	remote:FireClient(player, "MixResult", true, MutantTypes.DisplayName(mutantType, golden), mutantType, golden)
+	remote:FireClient(player, "MixResult", true, MutantTypes.DisplayName(mutantType), mutantType)
 end)
 
 game:GetService("Players").PlayerRemoving:Connect(function(player)

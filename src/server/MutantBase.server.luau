@@ -65,7 +65,7 @@ end
 local function incomeOf(list)
 	local sum = 0
 	for _, m in ipairs(list) do
-		sum += MutantTypes.Income(m.Type, m.Golden)
+		sum += MutantTypes.Income(m.Type)
 	end
 	return sum
 end
@@ -88,10 +88,10 @@ local function makeLabel(model, m)
 	local name = Instance.new("TextLabel")
 	name.Size = UDim2.new(1, 0, 0.55, 0)
 	name.BackgroundTransparency = 1
-	name.Text = MutantTypes.DisplayName(m.Type, m.Golden)
+	name.Text = MutantTypes.DisplayName(m.Type)
 	name.Font = Enum.Font.GothamBold
 	name.TextScaled = true
-	name.TextColor3 = m.Golden and MutantTypes.GoldenColor or Color3.new(1, 1, 1)
+	name.TextColor3 = MutantTypes.RarityColor(m.Type)
 	name.TextStrokeTransparency = 0.3
 	name.Parent = gui
 
@@ -99,7 +99,7 @@ local function makeLabel(model, m)
 	income.Position = UDim2.new(0, 0, 0.55, 0)
 	income.Size = UDim2.new(1, 0, 0.45, 0)
 	income.BackgroundTransparency = 1
-	income.Text = "+$" .. MutantTypes.Income(m.Type, m.Golden) .. "/сек"
+	income.Text = "+$" .. MutantTypes.Income(m.Type) .. "/сек"
 	income.Font = Enum.Font.GothamBold
 	income.TextScaled = true
 	income.TextColor3 = Color3.fromRGB(120, 240, 130)
@@ -108,7 +108,7 @@ local function makeLabel(model, m)
 end
 
 local function spawnWalker(player, m, basePart)
-	local model = MutantModels.Build(m.Type, m.Golden)
+	local model = MutantModels.Build(m.Type)
 	model:SetAttribute("OwnerUserId", player.UserId)
 	model:SetAttribute("MutantId", m.Id)
 	makeLabel(model, m)

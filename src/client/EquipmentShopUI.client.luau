@@ -1,6 +1,7 @@
 -- Окно продавца экипировки (ботинки, перчатки). Покупку проверяет сервер (Equipment).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UiTheme = require(ReplicatedStorage:WaitForChild("UiTheme"))
 local WindowManager = require(ReplicatedStorage:WaitForChild("WindowManager"))
 
 local player = Players.LocalPlayer
@@ -26,6 +27,8 @@ panel.Position = UDim2.fromScale(0.5, 0.5)
 panel.Size = UDim2.fromOffset(420, 420)
 panel.BackgroundColor3 = Color3.fromRGB(26, 40, 28)
 panel.Parent = backdrop
+-- Стиль "дерево и латунь" для всего окна (и того, что в нём появится позже).
+UiTheme.Skin(gui, panel)
 
 -- На маленьких экранах окно уменьшается, чтобы не залезать под панель инструментов.
 local uiScale = Instance.new("UIScale")

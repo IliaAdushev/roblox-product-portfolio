@@ -3,6 +3,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UiTheme = require(ReplicatedStorage:WaitForChild("UiTheme"))
 local WindowManager = require(ReplicatedStorage:WaitForChild("WindowManager"))
 
 local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
@@ -37,6 +38,8 @@ panel.Position = UDim2.fromScale(0.5, 0.5)
 panel.Size = UDim2.fromOffset(480, 500)
 panel.BackgroundColor3 = Color3.fromRGB(36, 26, 48)
 panel.Parent = backdrop
+-- Стиль "дерево и латунь" для всего окна (и того, что в нём появится позже).
+UiTheme.Skin(gui, panel)
 Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 14)
 local stroke = Instance.new("UIStroke")
 stroke.Thickness = 3
@@ -237,11 +240,11 @@ local function renderMutants()
 	for _, m in ipairs(lastMutants) do
 		local info = MutantTypes.Types[m.Type]
 		if info then
-			local sub = info.Rarity .. " · $" .. MutantTypes.Income(m.Type, m.Golden) .. "/сек"
+			local sub = MutantTypes.RarityName(m.Type) .. " · " .. (MutantTypes.CollectionNames[info.Collection] or "") .. " · $" .. MutantTypes.Income(m.Type) .. "/сек"
 			if m.Placed then
 				sub ..= " · стоит на базе"
 			end
-			makeRow(m.Golden and MutantTypes.GoldenColor or info.Color, MutantTypes.DisplayName(m.Type, m.Golden), sub,
+			makeRow(info.Color, MutantTypes.DisplayName(m.Type), sub,
 				"Продать $" .. m.Price, Color3.fromRGB(170, 90, 60), function()
 					remote:FireServer("SellMutant", m.Id)
 				end)
