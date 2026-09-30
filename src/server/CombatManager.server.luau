@@ -205,15 +205,14 @@ end
 
 -- "Zzz" над уснувшим от транквилизатора мобом: буквы покачиваются и исчезают, когда он проснётся.
 local function showSleepZ(model, duration)
+	-- Неподвижная точка над мобом: спящий моб падает на бок, а "Zzz" остаётся на месте.
 	local cf, size = model:GetBoundingBox()
 	local anchor = Instance.new("Attachment")
 	anchor.Name = "SleepZ"
-	anchor.WorldPosition = cf.Position
-	anchor.Parent = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
-	if not anchor.Parent then return end
+	anchor.WorldPosition = cf.Position + Vector3.new(0, size.Y / 2 + 2, 0)
+	anchor.Parent = Workspace.Terrain
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(90, 60)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, size.Y * 0.6 + 1.5, 0)
 	gui.AlwaysOnTop = true
 	gui.MaxDistance = 120
 	gui.Parent = anchor

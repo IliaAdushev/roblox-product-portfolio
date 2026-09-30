@@ -1,47 +1,40 @@
 -- Таймер над оглушённым мобом или боссом: сколько секунд он ещё будет в оглушении.
 -- Сервер (CombatManager) ставит мобу атрибуты Stunned и StunEndsAt (время сервера).
--- Над злым мобом показываем, сколько ещё попаданий он стерпит (атрибут Irritation).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local UiTheme = require(ReplicatedStorage:WaitForChild("UiTheme"))
-local C = UiTheme.Colors
 
 local timers = {} -- [моб] = { gui, label }
 
+-- Таймер висит в неподвижной точке над мобом (оглушённый моб стоит на месте),
+-- поэтому не падает вместе с ним, когда тот засыпает от транквилизатора.
+local TIMER_HEIGHT = 6 -- на сколько выше макушки моба
+
 local function makeTimer(mob)
-	local root = mob.PrimaryPart or mob:FindFirstChildWhichIsA("BasePart")
-	if not root then return nil end
-	local _, size = mob:GetBoundingBox()
+	local cf, size = mob:GetBoundingBox()
+	local anchor = Instance.new("Attachment")
+	anchor.Name = "StunTimerAnchor"
+	anchor.WorldPosition = Vector3.new(cf.Position.X, cf.Position.Y + size.Y / 2 + TIMER_HEIGHT, cf.Position.Z)
+	anchor.Parent = Workspace.Terrain
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "StunTimer"
-	gui.Size = UDim2.fromOffset(64, 30)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, size.Y * 0.5 + 3.5, 0)
+	gui.Size = UDim2.fromOffset(110, 52)
 	gui.AlwaysOnTop = true
-	gui.MaxDistance = 160
-	gui.Adornee = root
-	gui.Parent = mob
+	gui.MaxDistance = 180
+	gui.Parent = anchor
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundColor3 = C.WoodDark
-	label.BackgroundTransparency = 0.15
+	label.BackgroundTransparency = 1
 	label.Font = UiTheme.TitleFont
 	label.TextScaled = true
-	label.TextColor3 = C.Cream
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeColor3 = Color3.fromRGB(30, 20, 10)
+	label.TextStrokeTransparency = 0
 	label.Parent = gui
-	Instance.new("UICorner", label).CornerRadius = UDim.new(0.5, 0)
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = C.Brass
-	stroke.Thickness = 2
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = label
-	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, 3)
-	pad.PaddingBottom = UDim.new(0, 3)
-	pad.Parent = label
-	return { gui = gui, label = label }
+	return { gui = anchor, label = label }
 end
 
 local function removeTimer(mob)
@@ -57,7 +50,7 @@ local function watchFolder(name)
 	local function watch(mob)
 		if not mob:IsA("Model") then return end
 		mob.Destroying:Connect(function()
-			timers[mob] = nil
+			removeTimer(mob)
 		end)
 	end
 	for _, m in ipairs(folder:GetChildren()) do
@@ -91,7 +84,7 @@ RunService.Heartbeat:Connect(function(dt)
 					local left = endsAt - now
 					t.label.Text = string.format("%.1f", left)
 					-- Последняя секунда: красный, моб вот-вот очнётся.
-					t.label.TextColor3 = left < 1 and Color3.fromRGB(255, 110, 90) or C.Cream
+					t.label.TextColor3 = left < 1 and Color3.fromRGB(255, 90, 70) or Color3.new(1, 1, 1)
 				end
 			elseif timers[mob] then
 				removeTimer(mob)
