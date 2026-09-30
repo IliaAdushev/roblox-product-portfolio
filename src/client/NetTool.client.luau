@@ -9,9 +9,37 @@ local WeaponTypes = require(ReplicatedStorage:WaitForChild("WeaponTypes"))
 
 local equipped = false
 
+-- Перед выстрелом персонаж разворачивается к цели (без шифт-лока он мог смотреть в другую сторону,
+-- и тогда рука выкручивалась, а трубка оказывалась у затылка). Пока длится выстрел,
+-- персонаж не поворачивается обратно по ходу бега.
+local FACE_HOLD = 0.8 -- секунд держим разворот
+local faceToken = 0
+local function faceTarget(point)
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then return end
+	local flat = Vector3.new(point.X, hrp.Position.Y, point.Z)
+	if (flat - hrp.Position).Magnitude < 0.5 then return end
+	hrp.CFrame = CFrame.lookAt(hrp.Position, flat)
+	hum.AutoRotate = false
+	faceToken += 1
+	local token = faceToken
+	task.delay(FACE_HOLD, function()
+		if token == faceToken and hum.Parent then
+			hum.AutoRotate = true
+		end
+	end)
+end
+
+local function shoot(point)
+	faceTarget(point)
+	remote:FireServer(point)
+end
+
 local function fire()
 	if not equipped then return end
-	remote:FireServer(mouse.Hit.Position)
+	shoot(mouse.Hit.Position)
 end
 
 local function hook(tool)
@@ -66,6 +94,6 @@ UserInputService.InputEnded:Connect(function(input)
 	touches[input] = nil
 	local moved = (Vector2.new(input.Position.X, input.Position.Y) - Vector2.new(start.Pos.X, start.Pos.Y)).Magnitude
 	if equipped and os.clock() - start.Time <= TAP_MAX_TIME and moved <= TAP_MAX_MOVE then
-		remote:FireServer(worldPointAt(input.Position))
+		shoot(worldPointAt(input.Position))
 	end
 end)
