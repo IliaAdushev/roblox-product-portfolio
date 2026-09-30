@@ -161,64 +161,84 @@ local function shootNetGun(char, tool, endPos, releaseDelay, flightTime, hitMode
 	end)
 end
 
--- Поза духовой трубки: правая рука поднимается и уходит к лицу, мундштук у рта,
--- а сама трубка смотрит вперёд. Числа можно подкрутить, если трубка не у рта.
+-- Поза духовой трубки: мундштук точно у рта персонажа, трубка смотрит на цель,
+-- правая рука тянется к трубке (IKControl, работает у персонажей R15).
+-- Трубку ставим сами каждый кадр через сварку RightGrip, поэтому она всегда у рта,
+-- как бы ни стояла рука.
 local TRANQ_POSE = {
-	ArmUp = 25, -- на сколько градусов рука поднимается
-	ArmIn = 40, -- на сколько градусов рука уходит к центру (к лицу)
-	PipeBack = 0.3, -- на сколько трубка сдвигается к лицу вдоль себя
-	RaiseTime = 0.18,
-	LowerTime = 0.3,
+	MouthDown = 0.3, -- рот ниже центра головы
+	MouthForward = 0.75, -- рот впереди центра головы
+	MouthpieceOffset = 0.55, -- где мундштук на трубке (от ручки назад)
+	HandOnPipe = 1.3, -- где рука держит трубку (от рта вперёд)
+	RaiseTime = 0.15,
+	LowerTime = 0.25,
 }
 
-local function rightShoulder(char)
-	local arm = char:FindFirstChild("RightUpperArm")
-	local motor = arm and arm:FindFirstChild("RightShoulder")
-	if not motor then
-		local torso = char:FindFirstChild("Torso")
-		motor = torso and torso:FindFirstChild("Right Shoulder")
+local function blowpipePose(char, tool, holdTime, aimPos)
+	local head = char:FindFirstChild("Head")
+	local hand = char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local weld = hand and hand:FindFirstChild("RightGrip")
+	if not head or not hand or not hum or not weld or not tool then return end
+	local baseC1 = weld.C1
+
+	local target = Instance.new("Attachment")
+	target.Name = "BlowpipeHand"
+	target.Parent = Workspace.Terrain
+	local ik
+	local upperArm = char:FindFirstChild("RightUpperArm")
+	if upperArm then
+		ik = Instance.new("IKControl")
+		ik.Type = Enum.IKControlType.Position
+		ik.ChainRoot = upperArm
+		ik.EndEffector = hand
+		ik.Target = target
+		ik.Weight = 0
+		ik.Parent = hum
 	end
-	return motor
-end
 
--- Поднимает трубку ко рту на holdTime секунд (только у себя на экране, но так делает каждый клиент).
-local function blowpipePose(char, tool, holdTime)
-	local motor = rightShoulder(char)
-	if not motor or not tool then return end
-	local baseC0 = motor:GetAttribute("BaseC0") or motor.C0
-	motor:SetAttribute("BaseC0", baseC0)
-	local baseGrip = tool:GetAttribute("BaseGrip") or tool.Grip
-	tool:SetAttribute("BaseGrip", baseGrip)
-
-	local R = CFrame.Angles(math.rad(TRANQ_POSE.ArmUp), math.rad(TRANQ_POSE.ArmIn), 0)
-	-- Поворот руки в осях туловища вокруг плечевого сустава.
-	local aimC0 = CFrame.new(baseC0.Position) * R * baseC0.Rotation
-	-- Трубку поворачиваем обратно на тот же угол, чтобы она смотрела вперёд, и двигаем к лицу.
-	local aimGrip = R * CFrame.new(0, 0, -TRANQ_POSE.PipeBack) * baseGrip
-
-	local value = Instance.new("NumberValue")
-	value.Changed:Connect(function(a)
-		if motor.Parent then
-			motor.C0 = baseC0:Lerp(aimC0, a)
+	local t0 = os.clock()
+	local total = TRANQ_POSE.RaiseTime + holdTime + TRANQ_POSE.LowerTime
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local t = os.clock() - t0
+		if t >= total or not weld.Parent or not head.Parent then
+			conn:Disconnect()
+			if weld.Parent then
+				weld.C1 = baseC1
+			end
+			if ik then ik:Destroy() end
+			target:Destroy()
+			return
 		end
-		if tool.Parent then
-			tool.Grip = baseGrip:Lerp(aimGrip, a)
+		local alpha
+		if t < TRANQ_POSE.RaiseTime then
+			alpha = t / TRANQ_POSE.RaiseTime
+		elseif t < TRANQ_POSE.RaiseTime + holdTime then
+			alpha = 1
+		else
+			alpha = 1 - (t - TRANQ_POSE.RaiseTime - holdTime) / TRANQ_POSE.LowerTime
 		end
-	end)
-	local up = TweenService:Create(value, TweenInfo.new(TRANQ_POSE.RaiseTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = 1 })
-	up:Play()
-	task.delay(holdTime, function()
-		local down = TweenService:Create(value, TweenInfo.new(TRANQ_POSE.LowerTime, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Value = 0 })
-		down.Completed:Connect(function()
-			value:Destroy()
-		end)
-		down:Play()
+		alpha = math.clamp(alpha, 0, 1)
+
+		local mouth = (head.CFrame * CFrame.new(0, -TRANQ_POSE.MouthDown, -TRANQ_POSE.MouthForward)).Position
+		local dir = aimPos - mouth
+		dir = dir.Magnitude > 0.1 and dir.Unit or head.CFrame.LookVector
+		-- Ручка трубки впереди мундштука: мундштук (сзади ручки) приходится ровно на рот.
+		local handleCF = CFrame.lookAt(mouth + dir * TRANQ_POSE.MouthpieceOffset, mouth + dir * 5)
+		target.WorldPosition = mouth + dir * TRANQ_POSE.HandOnPipe + Vector3.new(0, -0.15, 0)
+		if ik then
+			ik.Weight = alpha
+		end
+		-- Handle = RightHand * C0 * C1^-1  =>  C1 = Handle^-1 * RightHand * C0
+		local aimC1 = handleCF:Inverse() * hand.CFrame * weld.C0
+		weld.C1 = baseC1:Lerp(aimC1, alpha)
 	end)
 end
 
 local function shootTranq(char, tool, endPos, releaseDelay, flightTime, hitModel)
 	-- Трубка ко рту, вдох, выдох (облачко у мундштука), дротик летит.
-	blowpipePose(char, tool, releaseDelay + 0.35)
+	blowpipePose(char, tool, releaseDelay + 0.35, (targetPoint(endPos, hitModel)))
 	task.delay(releaseDelay, function()
 		if not char.Parent then return end
 		local from = muzzleOf(char, tool, "Tranq")
