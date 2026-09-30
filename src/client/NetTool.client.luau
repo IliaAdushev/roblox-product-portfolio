@@ -34,10 +34,38 @@ watch(player:WaitForChild("Backpack"))
 player.CharacterAdded:Connect(watch)
 if player.Character then watch(player.Character) end
 
+-- Точка в мире под точкой экрана (для касаний: Mouse.Hit на телефоне обновляется не сразу).
+local function worldPointAt(screenPos)
+	local cam = workspace.CurrentCamera
+	local ray = cam:ViewportPointToRay(screenPos.X, screenPos.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character }
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+	return hit and hit.Position or ray.Origin + ray.Direction * 500
+end
+
+-- На телефоне палец двигает камеру, поэтому стреляем только по короткому тапу,
+-- а не по каждому касанию.
+local TAP_MAX_TIME = 0.35
+local TAP_MAX_MOVE = 20
+local touches = {}
+
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed then return end
-	if input.UserInputType == Enum.UserInputType.MouseButton1
-		or input.UserInputType == Enum.UserInputType.Touch then
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		fire()
+	elseif input.UserInputType == Enum.UserInputType.Touch then
+		touches[input] = { Time = os.clock(), Pos = input.Position }
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	local start = touches[input]
+	if not start then return end
+	touches[input] = nil
+	local moved = (Vector2.new(input.Position.X, input.Position.Y) - Vector2.new(start.Pos.X, start.Pos.Y)).Magnitude
+	if equipped and os.clock() - start.Time <= TAP_MAX_TIME and moved <= TAP_MAX_MOVE then
+		remote:FireServer(worldPointAt(input.Position))
 	end
 end)
