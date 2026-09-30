@@ -384,7 +384,8 @@ local function watchMob(mob)
 	if not mob:IsA("Model") then return end
 	if not (mob:GetAttribute("MobType") or mob:GetAttribute("BossType")) then return end
 	local function refresh()
-		if mob:GetAttribute("Stunned") then
+		-- От транквилизатора моб засыпает (это рисует сервер), сетку не накрываем.
+		if mob:GetAttribute("Stunned") and mob:GetAttribute("StunKind") ~= "Tranq" then
 			addCover(mob)
 		else
 			removeCover(mob, false)

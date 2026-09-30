@@ -166,6 +166,12 @@ function BeakerModels.Build(typeId, scale, options)
 		sparks.Speed = NumberRange.new(1, 2.5)
 		sparks.SpreadAngle = Vector2.new(180, 180)
 		sparks.Parent = glass
+		-- Светящееся кольцо под мензуркой: чем реже, тем ярче и больше.
+		local rank = Rarity.Rank(info.Rarity)
+		local ring = P("AuraRing", Cyl, Vector3.new(0.04, (1.8 + rank * 0.25) * S, (1.8 + rank * 0.25) * S), CFrame.new(-0.78 * S, 0, 0),
+			rarityColor, Mat.Neon)
+		ring.Transparency = common and 0.65 or 0.35
+		ring.CastShadow = false
 		local light = Instance.new("PointLight")
 		light.Name = "AuraLight"
 		light.Color = rarityColor
@@ -174,32 +180,23 @@ function BeakerModels.Build(typeId, scale, options)
 		light.Parent = glass
 	end
 
+	-- Подпись только "ДНК": какая именно, игрок узнает, когда подберёт. Редкость видна по ауре.
 	if options.Label ~= false then
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "Label"
-		gui.Size = UDim2.fromOffset(170, 38)
+		gui.Size = UDim2.fromOffset(90, 26)
 		gui.StudsOffsetWorldSpace = Vector3.new(0, 2.2 * S, 0)
 		gui.MaxDistance = 70
 		gui.Parent = glass
 		local name = Instance.new("TextLabel")
-		name.Size = UDim2.new(1, 0, 0.6, 0)
+		name.Size = UDim2.fromScale(1, 1)
 		name.BackgroundTransparency = 1
 		name.Font = Enum.Font.FredokaOne
 		name.TextScaled = true
-		name.Text = info.Name
+		name.Text = "ДНК"
 		name.TextColor3 = Color3.new(1, 1, 1)
 		name.TextStrokeTransparency = 0.2
 		name.Parent = gui
-		local rarity = Instance.new("TextLabel")
-		rarity.Position = UDim2.new(0, 0, 0.6, 0)
-		rarity.Size = UDim2.new(1, 0, 0.4, 0)
-		rarity.BackgroundTransparency = 1
-		rarity.Font = Enum.Font.FredokaOne
-		rarity.TextScaled = true
-		rarity.Text = Rarity.Get(info.Rarity).Name
-		rarity.TextColor3 = rarityColor
-		rarity.TextStrokeTransparency = 0.2
-		rarity.Parent = gui
 	end
 
 	return model

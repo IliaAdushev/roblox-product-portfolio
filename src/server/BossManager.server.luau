@@ -547,6 +547,7 @@ local function spawnBoss(def)
 	local target = nil
 	local walkTime, maxWalk = 0, 0
 	local walk, phase, t = 0, 0, 0
+	local sleep = 0
 	local look, lookTarget, lookTimer = 0, 0, 2
 	local teleportSeen = model:GetAttribute("TeleportRequest") or 0
 
@@ -679,8 +680,15 @@ local function spawnBoss(def)
 		walk += (walkTarget - walk) * math.min(1, dt * 6)
 		look += (lookTarget - look) * math.min(1, dt * 2.5)
 
+		-- Сон от транквилизатора: моб плавно заваливается на бок и лежит, пока не проснётся.
+		local sleepTarget = (model:GetAttribute("Stunned") and model:GetAttribute("StunKind") == "Tranq") and 1 or 0
+		sleep += (sleepTarget - sleep) * math.min(1, dt * 3)
+		if sleep > 0.02 then
+			walk = 0
+		end
 		local bob = pose(rig, walk, phase, t, look)
-		model:PivotTo(CFrame.new(pos.X, y + bob * 0.35 * K, pos.Z) * CFrame.Angles(0, yaw, 0))
+		model:PivotTo(CFrame.new(pos.X, y + bob * 0.35 * K + sleep * bodyR * 0.8, pos.Z) * CFrame.Angles(0, yaw, 0)
+			* CFrame.Angles(0, 0, sleep * math.rad(80)))
 	end)
 end
 

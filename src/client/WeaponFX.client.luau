@@ -1,8 +1,8 @@
 -- Визуал выстрелов ружья-сетки и транквилизатора (задача 7.8).
 -- Обычную сетку-бросок рисует NetAnimation, здесь только новое оружие.
 --   Ружьё-сетка: отдача, вспышка у дула, сетка летит прямо и быстро.
---   Транквилизатор: "вдох" (трубка отходит к лицу), "выдох" (рывок вперёд и облачко),
---   летит дротик и втыкается в цель.
+--   Транквилизатор: рука подносит духовую трубку ко рту, "выдох" (облачко), летит дротик.
+--   Попавший моб засыпает (позу и "Zzz" делает сервер).
 -- Накрытие оглушённого моба сеткой по-прежнему рисует NetAnimation (по атрибуту Stunned).
 
 local Players = game:GetService("Players")
@@ -161,14 +161,70 @@ local function shootNetGun(char, tool, endPos, releaseDelay, flightTime, hitMode
 	end)
 end
 
+-- Поза духовой трубки: правая рука поднимается и уходит к лицу, мундштук у рта,
+-- а сама трубка смотрит вперёд. Числа можно подкрутить, если трубка не у рта.
+local TRANQ_POSE = {
+	ArmUp = 25, -- на сколько градусов рука поднимается
+	ArmIn = 40, -- на сколько градусов рука уходит к центру (к лицу)
+	PipeBack = 0.3, -- на сколько трубка сдвигается к лицу вдоль себя
+	RaiseTime = 0.18,
+	LowerTime = 0.3,
+}
+
+local function rightShoulder(char)
+	local arm = char:FindFirstChild("RightUpperArm")
+	local motor = arm and arm:FindFirstChild("RightShoulder")
+	if not motor then
+		local torso = char:FindFirstChild("Torso")
+		motor = torso and torso:FindFirstChild("Right Shoulder")
+	end
+	return motor
+end
+
+-- Поднимает трубку ко рту на holdTime секунд (только у себя на экране, но так делает каждый клиент).
+local function blowpipePose(char, tool, holdTime)
+	local motor = rightShoulder(char)
+	if not motor or not tool then return end
+	local baseC0 = motor:GetAttribute("BaseC0") or motor.C0
+	motor:SetAttribute("BaseC0", baseC0)
+	local baseGrip = tool:GetAttribute("BaseGrip") or tool.Grip
+	tool:SetAttribute("BaseGrip", baseGrip)
+
+	local R = CFrame.Angles(math.rad(TRANQ_POSE.ArmUp), math.rad(TRANQ_POSE.ArmIn), 0)
+	-- Поворот руки в осях туловища вокруг плечевого сустава.
+	local aimC0 = CFrame.new(baseC0.Position) * R * baseC0.Rotation
+	-- Трубку поворачиваем обратно на тот же угол, чтобы она смотрела вперёд, и двигаем к лицу.
+	local aimGrip = R * CFrame.new(0, 0, -TRANQ_POSE.PipeBack) * baseGrip
+
+	local value = Instance.new("NumberValue")
+	value.Changed:Connect(function(a)
+		if motor.Parent then
+			motor.C0 = baseC0:Lerp(aimC0, a)
+		end
+		if tool.Parent then
+			tool.Grip = baseGrip:Lerp(aimGrip, a)
+		end
+	end)
+	local up = TweenService:Create(value, TweenInfo.new(TRANQ_POSE.RaiseTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = 1 })
+	up:Play()
+	task.delay(holdTime, function()
+		local down = TweenService:Create(value, TweenInfo.new(TRANQ_POSE.LowerTime, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { Value = 0 })
+		down.Completed:Connect(function()
+			value:Destroy()
+		end)
+		down:Play()
+	end)
+end
+
 local function shootTranq(char, tool, endPos, releaseDelay, flightTime, hitModel)
-	-- Вдох: трубка отходит к лицу. Выдох: резкий рывок вперёд.
-	kick(tool, CFrame.new(0, 0, 0.45), releaseDelay * 0.8, 0.08)
+	-- Трубка ко рту, вдох, выдох (облачко у мундштука), дротик летит.
+	blowpipePose(char, tool, releaseDelay + 0.35)
 	task.delay(releaseDelay, function()
 		if not char.Parent then return end
-		kick(tool, CFrame.new(0, 0, -0.35), 0.06, 0.2)
 		local from = muzzleOf(char, tool, "Tranq")
 		local to, hit = targetPoint(endPos, hitModel)
+		local mouth = tool and tool:FindFirstChild("Mouthpiece")
+		puff(mouth and mouth.Position or from, Color3.fromRGB(230, 240, 255), 1.2)
 		puff(from, Color3.fromRGB(200, 255, 220), 1.6)
 
 		local dart = Instance.new("Model")

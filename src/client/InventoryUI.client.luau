@@ -1,9 +1,11 @@
--- Инвентарь игрока. Кнопка "Инвентарь" слева, над мензурками и деньгами.
--- Четыре вкладки:
+-- Окна "Инвентарь" и "База". Две кнопки слева над деньгами, окно одно, меняются вкладки.
+-- Инвентарь:
 --   Оружие      нажал "В руки", и оружие в руках; "Убрать" прячет его
 --   Снаряжение  надеть или снять купленные ботинки и перчатки (бонус только пока надето)
---   Мутанты     поставить на базу или снять (места зависят от уровня базы)
---   База        уровень базы и кнопка "Улучшить"
+--   ДНК         какие мензурки есть (с 3D-иконками)
+-- База:
+--   Мутанты     поставить на базу или снять, улучшить (с 3D-иконками)
+--   Улучшения   улучшения дома текущей стадии и переход на следующую
 -- Все решения (деньги, места, надетое) принимает сервер, окно только показывает и просит.
 
 local Players = game:GetService("Players")
@@ -18,6 +20,8 @@ local BaseLevels = require(ReplicatedStorage:WaitForChild("BaseLevels"))
 local WindowManager = require(ReplicatedStorage:WaitForChild("WindowManager"))
 local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
 local Rarity = require(ReplicatedStorage:WaitForChild("Rarity"))
+local MutantModels = require(ReplicatedStorage:WaitForChild("MutantModels"))
+local BeakerModels = require(ReplicatedStorage:WaitForChild("BeakerModels"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -59,6 +63,13 @@ openBtn.BackgroundColor3 = ACCENT
 openBtn.Parent = gui
 Instance.new("UICorner", openBtn).CornerRadius = UDim.new(0, 12)
 
+-- Кнопка "База" над "Инвентарём": мутанты и улучшения дома.
+local baseBtn = openBtn:Clone()
+baseBtn.Name = "OpenBase"
+baseBtn.Text = "База"
+baseBtn.Position = UDim2.new(0, 24, 1, -(moneyBottom + 56 + 8 + 48 + 8))
+baseBtn.Parent = gui
+
 local badge = Instance.new("TextLabel")
 badge.AnchorPoint = Vector2.new(0.5, 0.5)
 badge.Position = UDim2.new(1, -4, 0, 4)
@@ -68,7 +79,7 @@ badge.Font = Enum.Font.GothamBold
 badge.TextSize = 14
 badge.TextColor3 = Color3.new(1, 1, 1)
 badge.Visible = false
-badge.Parent = openBtn
+badge.Parent = baseBtn
 Instance.new("UICorner", badge).CornerRadius = UDim.new(0.5, 0)
 
 local backdrop = Instance.new("Frame")
@@ -261,6 +272,48 @@ local function makeRow(color, titleText, subText, buttonText, buttonColor, onCli
 	return row
 end
 
+-- 3D-иконка вместо цветной точки: мутант или мензурка в маленьком окошке.
+local function setIcon(row, model)
+	for _, c in ipairs(row:GetChildren()) do
+		if c:IsA("Frame") and c.Size.X.Offset <= 26 then
+			c:Destroy()
+		end
+	end
+	local vf = Instance.new("ViewportFrame")
+	vf.AnchorPoint = Vector2.new(0, 0.5)
+	vf.Position = UDim2.new(0, 6, 0.5, 0)
+	vf.Size = UDim2.fromOffset(52, 52)
+	vf.BackgroundColor3 = UiTheme.Colors.WoodDark
+	vf.Ambient = Color3.fromRGB(200, 200, 200)
+	vf.LightColor = Color3.fromRGB(255, 245, 225)
+	vf.Parent = row
+	Instance.new("UICorner", vf).CornerRadius = UDim.new(0, 8)
+	model.Parent = vf
+	local cam = Instance.new("Camera")
+	local cf, size = model:GetBoundingBox()
+	local dist = math.max(size.X, size.Y, size.Z) * 1.5
+	cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(dist * 0.35, dist * 0.2, -dist), cf.Position)
+	cam.FieldOfView = 40
+	cam.Parent = vf
+	vf.CurrentCamera = cam
+	for _, label in ipairs(row:GetChildren()) do
+		if label:IsA("TextLabel") then
+			label.Position = UDim2.new(0, 66, 0, label.Position.Y.Offset)
+			label.Size = UDim2.new(1, label.Size.X.Offset - 18, 0, label.Size.Y.Offset)
+		end
+	end
+end
+
+local function mutantModel(typeId)
+	return MutantModels.Build(typeId)
+end
+
+local function beakerModel(typeId)
+	local model = BeakerModels.Build(typeId, 1, { Aura = false, Label = false })
+	model:PivotTo(CFrame.Angles(0, 0, math.rad(90)))
+	return model
+end
+
 local function note(text)
 	nextOrder += 1
 	local label = Instance.new("TextLabel")
@@ -410,6 +463,7 @@ local function renderMutants()
 					baseRemote:FireServer("Upgrade", m.Id)
 				end)
 			end
+			setIcon(row, mutantModel(m.Type))
 		end
 	end
 end
@@ -431,15 +485,7 @@ local function renderDna()
 			if name then
 				name.TextColor3 = rarity.Color
 			end
-			if info.LiquidColor2 then
-				local dot2 = Instance.new("Frame")
-				dot2.AnchorPoint = Vector2.new(0, 0.5)
-				dot2.Position = UDim2.new(0, 26, 0.5, 8)
-				dot2.Size = UDim2.fromOffset(16, 16)
-				dot2.BackgroundColor3 = info.LiquidColor2
-				dot2.Parent = row
-				Instance.new("UICorner", dot2).CornerRadius = UDim.new(0.5, 0)
-			end
+			setIcon(row, beakerModel(id))
 		end
 	end
 	summary.Text = "Мензурок с ДНК: " .. total
@@ -515,25 +561,37 @@ local function refreshIfOpen(tab)
 	end
 end
 
-local TABS = {
-	{ "Weapons", "Оружие" }, { "Equipment", "Снаряжение" }, { "Dna", "ДНК" }, { "Mutants", "Мутанты" }, { "Base", "База" },
+-- Вкладки каждого окна.
+local MODES = {
+	Inventory = { Title = "Инвентарь", Tabs = { { "Weapons", "Оружие" }, { "Equipment", "Снаряжение" }, { "Dna", "ДНК" } } },
+	Base = { Title = "База", Tabs = { { "Mutants", "Мутанты" }, { "Base", "Улучшения" } } },
 }
-for i, tab in ipairs(TABS) do
-	local btn = Instance.new("TextButton")
-	btn.LayoutOrder = i
-	btn.Size = UDim2.new(1 / #TABS, -5, 1, 0)
-	btn.Text = tab[2]
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 13
-	btn.TextColor3 = Color3.new(1, 1, 1)
-	btn.Parent = tabsFrame
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
-	tabButtons[tab[1]] = btn
-	btn.MouseButton1Click:Connect(function()
-		currentTab = tab[1]
-		setStatus("")
-		render()
-	end)
+local currentMode = "Inventory"
+
+local function buildTabs()
+	for _, btn in pairs(tabButtons) do
+		btn:Destroy()
+	end
+	tabButtons = {}
+	local tabs = MODES[currentMode].Tabs
+	title.Text = MODES[currentMode].Title
+	for i, tab in ipairs(tabs) do
+		local btn = Instance.new("TextButton")
+		btn.LayoutOrder = i
+		btn.Size = UDim2.new(1 / #tabs, -5, 1, 0)
+		btn.Text = tab[2]
+		btn.Font = Enum.Font.GothamBold
+		btn.TextSize = 14
+		btn.TextColor3 = Color3.new(1, 1, 1)
+		btn.Parent = tabsFrame
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+		tabButtons[tab[1]] = btn
+		btn.MouseButton1Click:Connect(function()
+			currentTab = tab[1]
+			setStatus("")
+			render()
+		end)
+	end
 end
 
 local function closeWindow()
@@ -541,10 +599,15 @@ local function closeWindow()
 	WindowManager.Closed("Inventory")
 end
 
-openBtn.MouseButton1Click:Connect(function()
-	if backdrop.Visible then
+local function openWindow(mode)
+	if backdrop.Visible and currentMode == mode then
 		closeWindow()
 		return
+	end
+	if currentMode ~= mode or not backdrop.Visible then
+		currentMode = mode
+		currentTab = MODES[mode].Tabs[1][1]
+		buildTabs()
 	end
 	backdrop.Visible = true
 	WindowManager.Opened("Inventory", function()
@@ -559,6 +622,12 @@ openBtn.MouseButton1Click:Connect(function()
 	task.delay(0.6, function()
 		upgradeRemote:FireServer("RequestInfo")
 	end)
+end
+openBtn.MouseButton1Click:Connect(function()
+	openWindow("Inventory")
+end)
+baseBtn.MouseButton1Click:Connect(function()
+	openWindow("Base")
 end)
 closeBtn.MouseButton1Click:Connect(closeWindow)
 

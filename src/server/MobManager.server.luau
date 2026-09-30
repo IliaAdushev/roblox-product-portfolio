@@ -814,6 +814,7 @@ local function spawnMob(def)
 	local target = nil
 	local walkTime, maxWalk = 0, 0
 	local walk, phase, t = 0, 0, 0
+	local sleep = 0
 	local teleportSeen = model:GetAttribute("TeleportRequest") or 0
 
 	model:PivotTo(CFrame.new(pos.X, y, pos.Z) * CFrame.Angles(0, yaw, 0))
@@ -938,8 +939,15 @@ local function spawnMob(def)
 		local walkTarget = moving and 1 or (turning and 0.4 or 0)
 		walk += (walkTarget - walk) * math.min(1, dt * 7)
 
+		-- Сон от транквилизатора: моб плавно заваливается на бок и лежит, пока не проснётся.
+		local sleepTarget = (model:GetAttribute("Stunned") and model:GetAttribute("StunKind") == "Tranq") and 1 or 0
+		sleep += (sleepTarget - sleep) * math.min(1, dt * 3)
+		if sleep > 0.02 then
+			walk = 0
+		end
 		local bob = pose(rig, walk, phase, t)
-		model:PivotTo(CFrame.new(pos.X, y + bob * 0.2 * K, pos.Z) * CFrame.Angles(0, yaw, 0))
+		model:PivotTo(CFrame.new(pos.X, y + bob * 0.2 * K + sleep * bodyR * 0.8, pos.Z) * CFrame.Angles(0, yaw, 0)
+			* CFrame.Angles(0, 0, sleep * math.rad(80)))
 	end)
 end
 

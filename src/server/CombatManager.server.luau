@@ -1,6 +1,7 @@
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
@@ -192,6 +193,39 @@ local function releaseAll(player)
 	carried[player] = nil
 end
 
+-- "Zzz" над уснувшим от транквилизатора мобом: буквы покачиваются и исчезают, когда он проснётся.
+local function showSleepZ(model, duration)
+	local cf, size = model:GetBoundingBox()
+	local anchor = Instance.new("Attachment")
+	anchor.Name = "SleepZ"
+	anchor.WorldPosition = cf.Position
+	anchor.Parent = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
+	if not anchor.Parent then return end
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(90, 60)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, size.Y * 0.6 + 1.5, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 120
+	gui.Parent = anchor
+	for i, info in ipairs({ { 0.05, 0.55, 26 }, { 0.35, 0.3, 20 }, { 0.6, 0.05, 15 } }) do
+		local z = Instance.new("TextLabel")
+		z.BackgroundTransparency = 1
+		z.Position = UDim2.fromScale(info[1], info[2])
+		z.Size = UDim2.fromOffset(info[3] + 6, info[3] + 6)
+		z.Font = Enum.Font.FredokaOne
+		z.TextSize = info[3]
+		z.Text = "Z"
+		z.TextColor3 = Color3.fromRGB(190, 220, 255)
+		z.TextStrokeTransparency = 0.2
+		z.Parent = gui
+		TweenService:Create(z, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, i * 0.25),
+			{ Position = UDim2.fromScale(info[1] + 0.05, info[2] - 0.12) }):Play()
+	end
+	task.delay(duration, function()
+		anchor:Destroy()
+	end)
+end
+
 local Combat = {}
 Combat.CatchRadius = CONFIG.CatchRadius
 
@@ -201,7 +235,8 @@ function Combat.GetChaseTarget(model)
 end
 
 -- duration: сколько секунд цель оглушена (у каждого оружия своё). По умолчанию как у сетки.
-function Combat.Stun(model, duration)
+-- kind: каким оружием ("Net", "NetGun", "Tranq"). От транквилизатора моб засыпает, а не накрывается сеткой.
+function Combat.Stun(model, duration, kind)
 	duration = duration or CONFIG.NetStunDuration
 	if not model.Parent then return end
 	if model:GetAttribute("Angry") then return end
@@ -210,7 +245,11 @@ function Combat.Stun(model, duration)
 	local stunId = (model:GetAttribute("StunId") or 0) + 1
 	model:SetAttribute("StunId", stunId)
 	model:SetAttribute("AnyGrabbed", false)
+	model:SetAttribute("StunKind", kind or "Net")
 	model:SetAttribute("Stunned", true)
+	if kind == "Tranq" then
+		showSleepZ(model, duration)
+	end
 
 	local mp = model:GetPivot().Position
 
@@ -475,7 +514,7 @@ remote.OnServerEvent:Connect(function(player, aimPoint)
 	if hitModel then
 		task.delay(weapon.ReleaseDelay + flightTime, function()
 			if hitModel.Parent then
-				Combat.Stun(hitModel, weapon.StunDuration)
+				Combat.Stun(hitModel, weapon.StunDuration, kind)
 			end
 		end)
 	end

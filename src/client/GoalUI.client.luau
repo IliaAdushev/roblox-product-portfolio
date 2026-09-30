@@ -194,7 +194,7 @@ local function currentGoal(root)
 	end
 	if income == 0 then
 		local base = player:GetAttribute("BaseName") and mapFolder:FindFirstChild(player:GetAttribute("BaseName"))
-		return "Обучение 5/5", "Открой Инвентарь, вкладка Мутанты, и поставь мутанта на базу", base and base.Position + Vector3.new(0, 4, 0)
+		return "Обучение 5/5", "Нажми кнопку «База» слева и поставь мутанта на базу", base and base.Position + Vector3.new(0, 4, 0)
 	end
 	return nil
 end
@@ -205,6 +205,7 @@ local lastText = ""
 local elapsed = 0
 local finished = false
 local startChecked = false
+local loadedAt = nil
 
 -- Обучение пройдено: "Готово!" на пару секунд, потом табличка и луч исчезают насовсем.
 local function finish(showDone)
@@ -228,6 +229,14 @@ RunService.Heartbeat:Connect(function(dt)
 	if elapsed < 0.3 then return end
 	elapsed = 0
 	if not player:GetAttribute("DataLoaded") then
+		gui.Enabled = false
+		loadedAt = nil
+		return
+	end
+	-- Доход базы приходит через секунду-две после загрузки: ждём, иначе опытный игрок
+	-- на мгновение увидит шаг обучения и "Готово!".
+	loadedAt = loadedAt or os.clock()
+	if not startChecked and os.clock() - loadedAt < 3 then
 		gui.Enabled = false
 		return
 	end

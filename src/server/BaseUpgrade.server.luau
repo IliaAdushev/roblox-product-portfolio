@@ -1,4 +1,4 @@
--- Дом игрока: стадии и улучшения (справочник BaseLevels). Покупка во вкладке "База" в инвентаре.
+-- Дом игрока: стадии и улучшения (справочник BaseLevels). Покупка в окне "База", вкладка "Улучшения".
 --
 -- На каждой стадии 5 улучшений, у каждого свой маленький бонус и своя деталь на базе.
 -- Когда куплены все 5, можно перейти на следующую стадию: новое главное здание и больше мест.
@@ -205,8 +205,15 @@ local function buildFence(P, white)
 			end
 		end
 		for i = 0, CONFIG.FenceSegments - 1 do
+			-- Жердь только между двумя стоящими столбами (последняя идёт до угла).
+			-- Там, где столба нет (вход), жерди нет, иначе вход закрыт.
 			local xa = postX[i]
-			local xb = (i + 1 < CONFIG.FenceSegments) and postX[i + 1] or half
+			local xb
+			if i + 1 < CONFIG.FenceSegments then
+				xb = postX[i + 1]
+			else
+				xb = half
+			end
 			if xa and xb then
 				for _, y in ipairs({ 1.8, 3.8 }) do
 					P("FenceRail", Block, Vector3.new(xb - xa, 0.8, 0.35), frame * CFrame.new((xa + xb) / 2, y, -half + 0.6), color, Mat.Wood, true)
