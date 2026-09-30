@@ -21,18 +21,20 @@ local CONFIG = {
 	EjectHeight = 5, -- высота дуги
 	PlayerBaseSpeed = 32, -- обычная скорость игрока (без ботинок), как в Equipment.DefaultWalkSpeed
 	-- Скорость погони относительно обычной скорости игрока.
-	-- Моб чуть медленнее игрока: убежать можно, но впритык. Босс чуть быстрее:
-	-- от него спасают фора после подбора (PickupStunBonus) и ботинки.
-	MobChaseMultiplier = 0.95,
-	BossChaseMultiplier = 1.05,
-	EnrageSpeedMultiplier = 1.4,
+	-- Решение автора 30.09.2026: мобы на 10% быстрее обычной скорости игрока. Убежать помогают
+	-- фора после подбора (PickupStunBonus), ботинки, а позже улучшения дома и мутанты-помощники.
+	MobChaseMultiplier = 1.10,
+	BossChaseMultiplier = 1.20,
+	EnrageSpeedMultiplier = 1.5,
 	EnrageSnapRadius = 12,
 	-- Злость: если оглушать моба и не подбирать мензурку, он злится.
-	IrritationLimit = 3, -- столько "пустых" оглушений подряд, и моб бросается на игрока
-	FuriousChaseMultiplier = 1.15, -- скорость злого моба относительно игрока
+	IrritationLimit = 3, -- столько попаданий без подбора мензурки моб терпит, на следующем бросается на игрока
+	FuriousChaseMultiplier = 1.25, -- скорость злого моба относительно игрока
 	FuriousTime = 12, -- столько секунд злой моб гонится, потом остывает
 	KnockbackSpeed = 90, -- сила удара: насколько далеко отлетает игрок
 	KnockbackUp = 45,
+	-- Устойчивость к оглушению по зонам: доля, на которую короче оглушение (0.3 = на 30% короче).
+	StunResist = { Zone1 = 0, Zone2 = 0.3 },
 	CatchRadius = 6,
 	PickupRadius = 5,
 	BeakerScale = 2,
@@ -134,7 +136,6 @@ local function pickup(entry, player)
 
 	local model = entry.model
 	if model and model.Parent and not model:GetAttribute("AnyGrabbed") then
-		model:SetAttribute("PendingStun", false)
 		model:SetAttribute("Irritation", 0)
 		model:SetAttribute("AnyGrabbed", true)
 		model:SetAttribute("Angry", true)
@@ -155,6 +156,7 @@ local function pickup(entry, player)
 		model:SetAttribute("ChaseHomeY", startPos.Y)
 		model:SetAttribute("ChaseHomeZ", startPos.Z)
 
+		model:SetAttribute("StunEndsAt", Workspace:GetServerTimeNow() + CONFIG.PickupStunBonus)
 		model:SetAttribute("Stunned", true)
 		local stunId = (model:GetAttribute("StunId") or 0) + 1
 		model:SetAttribute("StunId", stunId)
@@ -291,13 +293,6 @@ local function goFurious(model, player)
 	end)
 end
 
--- Оглушение закончилось, а мензурку так никто и не взял: моб злится сильнее.
-local function wastedStun(model)
-	if not model:GetAttribute("PendingStun") then return end
-	model:SetAttribute("PendingStun", false)
-	model:SetAttribute("Irritation", (model:GetAttribute("Irritation") or 0) + 1)
-end
-
 local Combat = {}
 Combat.CatchRadius = CONFIG.CatchRadius
 
@@ -313,15 +308,22 @@ function Combat.Stun(model, duration, kind, player)
 	duration = duration or CONFIG.NetStunDuration
 	if not model.Parent then return end
 	if model:GetAttribute("Angry") then return end
+
+	-- Каждое попадание без подбора мензурки злит моба (даже по уже оглушённому).
+	-- Подобрал мензурку, и злость сбрасывается (см. pickup).
+	if player then
+		local irritation = (model:GetAttribute("Irritation") or 0) + 1
+		model:SetAttribute("Irritation", irritation)
+		if irritation > CONFIG.IrritationLimit then
+			goFurious(model, player)
+			return
+		end
+	end
 	if model:GetAttribute("Stunned") then return end
 
-	-- Прошлую мензурку этого моба так и не подобрали: это "пустое" оглушение.
-	wastedStun(model)
-	if (model:GetAttribute("Irritation") or 0) >= CONFIG.IrritationLimit and player then
-		goFurious(model, player)
-		return
-	end
-	model:SetAttribute("PendingStun", true)
+	-- Во второй зоне и дальше мобы выбираются из оглушения быстрее.
+	duration *= 1 - (CONFIG.StunResist[model:GetAttribute("Zone")] or 0)
+	model:SetAttribute("StunEndsAt", Workspace:GetServerTimeNow() + duration)
 
 	local stunId = (model:GetAttribute("StunId") or 0) + 1
 	model:SetAttribute("StunId", stunId)
@@ -395,11 +397,6 @@ function Combat.Stun(model, duration, kind, player)
 			removeGroundEntry(e.glass)
 			if e.glass.Parent then e.glass:Destroy() end
 			if e.liquid.Parent then e.liquid:Destroy() end
-		end
-		wastedStun(model)
-		if (model:GetAttribute("Irritation") or 0) >= CONFIG.IrritationLimit and model.Parent
-			and not model:GetAttribute("Angry") and not model:GetAttribute("Stunned") then
-			goFurious(model, player)
 		end
 	end)
 
