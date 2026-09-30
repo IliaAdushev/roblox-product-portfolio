@@ -99,10 +99,14 @@ hint.TextColor3 = DIM
 hint.TextXAlignment = Enum.TextXAlignment.Left
 hint.Parent = panel
 
-local rowsFrame = Instance.new("Frame")
+-- Список ДНК прокручивается: видов много, показываем только те, что есть у игрока.
+local rowsFrame = Instance.new("ScrollingFrame")
 rowsFrame.Position = UDim2.new(0, 16, 0, 88)
-rowsFrame.Size = UDim2.new(1, -32, 0, #BeakerTypes.Order * 58)
+rowsFrame.Size = UDim2.new(1, -32, 1, -250)
 rowsFrame.BackgroundTransparency = 1
+rowsFrame.ScrollBarThickness = 6
+rowsFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+rowsFrame.CanvasSize = UDim2.new()
 rowsFrame.Parent = panel
 
 local rowsLayout = Instance.new("UIListLayout")
@@ -203,7 +207,7 @@ for index, typeId in ipairs(BeakerTypes.Order) do
 
 	local row = Instance.new("Frame")
 	row.LayoutOrder = index
-	row.Size = UDim2.new(1, 0, 0, 50)
+	row.Size = UDim2.new(1, -8, 0, 50)
 	row.BackgroundColor3 = Color3.fromRGB(32, 58, 62)
 	row.Parent = rowsFrame
 	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 10)
@@ -241,7 +245,8 @@ for index, typeId in ipairs(BeakerTypes.Order) do
 
 	table.insert(rowRefreshers, function()
 		local owned = player:GetAttribute(attr) or 0
-		name.Text = info.Rarity .. " (есть " .. owned .. ")"
+		row.Visible = owned > 0 or selection[typeId] > 0
+		name.Text = info.Name .. " (есть " .. owned .. ")"
 		count.Text = tostring(selection[typeId])
 	end)
 

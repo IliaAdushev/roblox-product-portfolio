@@ -52,6 +52,16 @@ local function migrate(data)
 	elseif type(data.Beakers) ~= "table" then
 		data.Beakers = {}
 	end
+	-- Мензурки старых видов (огород/лес) превращаем в ДНК существ, неизвестные виды убираем.
+	for oldId, count in pairs(table.clone(data.Beakers)) do
+		if not BeakerTypes.IsValid(oldId) then
+			data.Beakers[oldId] = nil
+			local newId = BeakerTypes.Legacy[oldId]
+			if newId and type(count) == "number" and count > 0 then
+				data.Beakers[newId] = (data.Beakers[newId] or 0) + count
+			end
+		end
+	end
 	if type(data.Weapons) ~= "table" then
 		data.Weapons = {}
 	end

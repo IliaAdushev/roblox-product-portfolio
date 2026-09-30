@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
+local BeakerModels = require(ReplicatedStorage:WaitForChild("BeakerModels"))
 local WeaponTypes = require(ReplicatedStorage:WaitForChild("WeaponTypes"))
 
 local CONFIG = {
@@ -12,9 +13,11 @@ local CONFIG = {
 	GrabWindow = 5,
 	MobBeakerCount = 1,
 	BossBeakerCount = 1,
-	-- Шанс, что выпавшая мензурка окажется редкой (0.25 = 25%).
-	MobRareChance = 0.25,
-	BossRareChance = 0.25,
+	-- Какая ДНК выпадает и шанс смешанной задаются в BeakerTypes (Drops, HybridChance).
+	EjectDistanceMin = 6, -- мензурка вылетает из моба и падает на таком расстоянии
+	EjectDistanceMax = 9,
+	EjectTime = 0.55, -- сколько секунд летит
+	EjectHeight = 5, -- высота дуги
 	PlayerBaseSpeed = 16,
 	MobChaseMultiplier = 1.1,
 	BossChaseMultiplier = 1.4,
@@ -72,47 +75,21 @@ local function isBossModel(model)
 	return model:GetAttribute("BossType") ~= nil
 end
 
+-- Мензурка это модель из BeakerModels: стекло (glass) + жидкость, пробка, фигурка, аура, подпись.
+-- Возвращаем glass и саму модель: весь остальной код двигает и удаляет их парой (glass, liquid).
 local function makeBeaker(typeId)
-	local S = CONFIG.BeakerScale
-	local info = BeakerTypes.Types[typeId]
-
-	local glass = Instance.new("Part")
-	glass.Name = "Mensurka"
-	glass.Shape = Enum.PartType.Cylinder
-	glass.Size = Vector3.new(1.5, 1.0, 1.0) * S
-	glass.Color = Color3.fromRGB(205, 230, 222)
-	glass.Material = Enum.Material.Glass
-	glass.Transparency = 0.35
-	glass.CanCollide = false
-	glass.CanTouch = false
-	glass.Anchored = true
-	glass:SetAttribute("BeakerType", typeId)
-	glass.Parent = mapFolder
-
-	local liquid = Instance.new("Part")
-	liquid.Name = "Liquid"
-	liquid.Shape = Enum.PartType.Cylinder
-	liquid.Size = Vector3.new(0.9, 0.6, 0.6) * S
-	liquid.Color = info.LiquidColor
-	liquid.Material = Enum.Material.Neon
-	liquid.CanCollide = false
-	liquid.CanTouch = false
-	liquid.Anchored = true
-	liquid.Parent = mapFolder
-
-	-- Редкая мензурка искрится, чтобы её было видно издалека.
-	if info.Sparkles then
-		local sparkles = Instance.new("Sparkles")
-		sparkles.SparkleColor = info.LiquidColor
-		sparkles.Parent = liquid
-	end
-
-	return glass, liquid
+	local model = BeakerModels.Build(typeId, CONFIG.BeakerScale)
+	model.Parent = mapFolder
+	return model.PrimaryPart, model
 end
 
 local function setBeakerCFrame(glass, liquid, cf)
-	glass.CFrame = cf
-	liquid.CFrame = cf
+	if liquid:IsA("Model") then
+		liquid:PivotTo(cf)
+	else
+		glass.CFrame = cf
+		liquid.CFrame = cf
+	end
 end
 
 local function placeBeakerOnGround(glass, liquid, pos)
@@ -248,18 +225,37 @@ function Combat.Stun(model, duration)
 	local count = isBossModel(model) and CONFIG.BossBeakerCount or CONFIG.MobBeakerCount
 	local spawned = {}
 
-	local rareChance = isBossModel(model) and CONFIG.BossRareChance or CONFIG.MobRareChance
+	local mobName = model:GetAttribute("MobType") or model:GetAttribute("BossType")
 
 	for i = 1, count do
-		-- Вид ДНК зависит от зоны, где живёт моб: огород даёт ДНК огорода, лес лесную.
-		local typeId = BeakerTypes.RollForZone(model:GetAttribute("Zone"), rareChance)
+		-- Вид ДНК зависит от моба: морковь роняет ДНК моркови, иногда смешанную.
+		local typeId = BeakerTypes.RollForMob(mobName, isBossModel(model))
 		local glass, liquid = makeBeaker(typeId)
-		local ang = (i - 1) * (math.pi * 2 / count) + math.random()
-		placeBeakerOnGround(glass, liquid, Vector3.new(mp.X + math.cos(ang) * 3, mp.Y, mp.Z + math.sin(ang) * 3))
-
 		local entry = {glass = glass, liquid = liquid, model = model}
-		table.insert(groundBeakers, entry)
 		table.insert(spawned, entry)
+
+		-- Мензурка вылетает из моба дугой и падает в нескольких шагах от него.
+		-- Поднять её можно только когда приземлится.
+		local ang = (i - 1) * (math.pi * 2 / count) + math.random() * math.pi * 2
+		local dist = CONFIG.EjectDistanceMin + math.random() * (CONFIG.EjectDistanceMax - CONFIG.EjectDistanceMin)
+		local landX, landZ = mp.X + math.cos(ang) * dist, mp.Z + math.sin(ang) * dist
+		local landY = groundAt(landX, landZ) + 1.4 * CONFIG.BeakerScale
+		local from = mp + Vector3.new(0, 3, 0)
+		local to = Vector3.new(landX, landY, landZ)
+		local spin = math.random() * math.pi * 2
+		task.spawn(function()
+			local t0 = os.clock()
+			while true do
+				local a = math.clamp((os.clock() - t0) / CONFIG.EjectTime, 0, 1)
+				if not glass.Parent then return end
+				local pos = from:Lerp(to, a) + Vector3.new(0, math.sin(a * math.pi) * CONFIG.EjectHeight, 0)
+				setBeakerCFrame(glass, liquid, CFrame.new(pos) * CFrame.Angles(0, spin + a * 6, math.rad(90) + (1 - a) * 2))
+				if a >= 1 then break end
+				RunService.Heartbeat:Wait()
+			end
+			placeBeakerOnGround(glass, liquid, to)
+			table.insert(groundBeakers, entry)
+		end)
 	end
 
 	activeBeakers[model] = spawned

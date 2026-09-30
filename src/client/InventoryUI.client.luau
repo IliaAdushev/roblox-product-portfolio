@@ -15,6 +15,8 @@ local MutantTypes = require(ReplicatedStorage:WaitForChild("MutantTypes"))
 local WeaponTypes = require(ReplicatedStorage:WaitForChild("WeaponTypes"))
 local BaseLevels = require(ReplicatedStorage:WaitForChild("BaseLevels"))
 local WindowManager = require(ReplicatedStorage:WaitForChild("WindowManager"))
+local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
+local Rarity = require(ReplicatedStorage:WaitForChild("Rarity"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -39,13 +41,13 @@ gui.ResetOnSpawn = false
 gui.DisplayOrder = 10 -- окно поверх табличек денег и мензурок
 gui.Parent = playerGui
 
--- Кнопка открытия слева внизу: справа от таблички мензурок, вровень с её низом.
--- Выше её ставить нельзя: на маленьких экранах там окно чата Roblox и клик уходит в чат.
+-- Кнопка открытия слева внизу, прямо над деньгами.
+-- Выше её не поднимаем: на маленьких экранах там окно чата Roblox и клик уходит в чат.
 local moneyBottom = onPhone and 190 or 24
 local openBtn = Instance.new("TextButton")
 openBtn.Name = "OpenInventory"
 openBtn.AnchorPoint = Vector2.new(0, 1)
-openBtn.Position = UDim2.new(0, 24 + 210 + 10, 1, -(moneyBottom + 56 + 8))
+openBtn.Position = UDim2.new(0, 24, 1, -(moneyBottom + 56 + 8))
 openBtn.Size = UDim2.fromOffset(150, 48)
 openBtn.Text = "Инвентарь"
 openBtn.Font = Enum.Font.GothamBold
@@ -376,6 +378,42 @@ local function renderMutants()
 	end
 end
 
+---------------------------------------------------------------- ДНК
+
+local function renderDna()
+	local total = 0
+	for _, id in ipairs(BeakerTypes.Order) do
+		local count = player:GetAttribute(BeakerTypes.AttributeName(id)) or 0
+		if count > 0 then
+			total += count
+			local info = BeakerTypes.Types[id]
+			local rarity = Rarity.Get(info.Rarity)
+			local sub = rarity.Name .. " · " .. (BeakerTypes.CollectionNames[info.Collection] or "") .. " · x" .. count
+			local row = makeRow(info.LiquidColor, info.Name, sub, nil, nil, nil)
+			-- Название цветом редкости, у смешанной ДНК вторая точка второго цвета.
+			local name = row:FindFirstChildWhichIsA("TextLabel")
+			if name then
+				name.TextColor3 = rarity.Color
+			end
+			if info.LiquidColor2 then
+				local dot2 = Instance.new("Frame")
+				dot2.AnchorPoint = Vector2.new(0, 0.5)
+				dot2.Position = UDim2.new(0, 26, 0.5, 8)
+				dot2.Size = UDim2.fromOffset(16, 16)
+				dot2.BackgroundColor3 = info.LiquidColor2
+				dot2.Parent = row
+				Instance.new("UICorner", dot2).CornerRadius = UDim.new(0.5, 0)
+			end
+		end
+	end
+	summary.Text = "Мензурок с ДНК: " .. total
+	if total == 0 then
+		note("Пока пусто. Оглуши моба, схвати выпавшую мензурку и донеси её в безопасную зону.")
+	else
+		note("Смешивай ДНК в ДНК-машине в центре. Лишнее можно продать торговцу мутантов.")
+	end
+end
+
 ---------------------------------------------------------------- База
 
 local function renderBase()
@@ -409,6 +447,8 @@ local function render()
 		renderWeapons()
 	elseif currentTab == "Equipment" then
 		renderEquipment()
+	elseif currentTab == "Dna" then
+		renderDna()
 	elseif currentTab == "Mutants" then
 		renderMutants()
 	else
@@ -422,14 +462,16 @@ local function refreshIfOpen(tab)
 	end
 end
 
-local TABS = { { "Weapons", "Оружие" }, { "Equipment", "Снаряжение" }, { "Mutants", "Мутанты" }, { "Base", "База" } }
+local TABS = {
+	{ "Weapons", "Оружие" }, { "Equipment", "Снаряжение" }, { "Dna", "ДНК" }, { "Mutants", "Мутанты" }, { "Base", "База" },
+}
 for i, tab in ipairs(TABS) do
 	local btn = Instance.new("TextButton")
 	btn.LayoutOrder = i
 	btn.Size = UDim2.new(1 / #TABS, -5, 1, 0)
 	btn.Text = tab[2]
 	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 15
+	btn.TextSize = 13
 	btn.TextColor3 = Color3.new(1, 1, 1)
 	btn.Parent = tabsFrame
 	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
@@ -466,6 +508,13 @@ openBtn.MouseButton1Click:Connect(function()
 	end)
 end)
 closeBtn.MouseButton1Click:Connect(closeWindow)
+
+-- Количество мензурок поменялось: обновить вкладку ДНК.
+for _, id in ipairs(BeakerTypes.Order) do
+	player:GetAttributeChangedSignal(BeakerTypes.AttributeName(id)):Connect(function()
+		refreshIfOpen("Dna")
+	end)
+end
 
 -- Оружие в руках поменялось: обновить вкладку.
 local function watchTools(container)

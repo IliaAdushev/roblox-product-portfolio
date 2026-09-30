@@ -13,5 +13,9 @@
         "$path": "src/client"
       }
     }
-  }
+  },
+  "globIgnorePaths": [
+    "**/.claude",
+    "**/.claude/**"
+  ]
 }
