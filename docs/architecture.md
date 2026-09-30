@@ -23,17 +23,18 @@
 | `BasePen` | Визуал загонов на базах: забор, грязь, гвозди. |
 | `GardenBuilder` | Строит огород (Zone1): рельеф из Terrain, овощи, декор. Работает несколько секунд. |
 | `ForestBuilder` | Строит лес (Zone2): рельеф из Terrain (не трогая огород), деревья, декор, тропы, стену по краю. В конце создаёт `Forest/Ready`. |
-| `MobManager` | Мобы: огород (морковь, помидор, тыква) и лес (гриб, пень), по 10 каждого. Блуждание, погоня. Уведённого моба через 20 с заменяет новый. |
-| `BossManager` | Боссы: пугало в огороде, леший в лесу. Новый босс через 60 с после доставки. |
+| `MobManager` | Мобы: огород (морковь, помидор, тыква) и лес (гриб, пень), по 10 каждого. Блуждание, погоня. До 10 мест каждого вида, новые приходят только волной (MobWaves) с шансом `SpawnChance`. |
+| `BossManager` | Боссы: пугало в огороде, леший в лесу. Новые приходят волной с шансом `SpawnChance`. |
 | `CombatManager` | Бой для всех видов оружия (параметры из `WeaponTypes`): выстрел, оглушение, выпадение мензурки нужной зоны (и редкой), подбор, погоня, поимка, доставка в инвентарь. Даёт `_G.Combat`. |
 | `MoneyManager` | Сохранения игрока в DataStore: деньги, мензурки, оружие, мутанты, экипировка. Блокировка сессии, повторы, миграция. Даёт `_G.Money`. |
 | `WeaponShop` | Торговец оружия: сетка, ружьё-сетка, транквилизатор (модели в руках), выдача купленного при заходе. |
 | `Equipment` | Продавец экипировки: ботинки и перчатки. Выставляет итоговую скорость бега и множитель перезарядки. |
 | `MutantBase` | Мутанты на базе: ставит и снимает, водит по загону, начисляет доход раз в секунду и доход вне игры. |
 | `LightingSetup` | Свет и эффекты карты: дымка, свечение, лучи, цветокоррекция. |
+| `MobWaves` | Часы волн мобов: раз в 5 минут событие `ServerStorage.MobWave`, время следующей волны в атрибуте `ReplicatedStorage.NextMobWave`. |
 | `Leaderboard` | Таблица лидеров (leaderstats): деньги, доход/сек, лучшая редкость мутанта. |
 | `MutantTrader` | Торговец мутантов: продажа мензурок и мутантов, вкладка доната-заглушки. |
-| `BaseUpgrade` | Прокачка базы: покупка уровня, атрибуты `BaseLevel`/`BaseSlots`, украшения загона, уровень на табличке. |
+| `BaseUpgrade` | Дом: покупка улучшений и стадий, атрибуты `BaseLevel`/`BaseSlots`/`BaseIncomeBonus`, здание стадии и детали улучшений, прячет мусор и старый забор загона (метки `PenTag` от BasePen). |
 | `DevHook` | Только в Studio: хук для тестов из командной строки (выдать мензурки, деньги, мутанта, состояние игрока). |
 | `MixerBuilder` | Визуал ДНК-машины в центре. |
 | `MixerStation` | Логика ДНК-машины: подсказка у машины, смешивание мензурок в мутанта. |
@@ -52,7 +53,8 @@
 | `MixerUI` | Окно ДНК-машины: ячейки для ДНК, колесо шансов по редкостям, список возможных мутантов с 3D-иконками, вращение колеса и карточка выпавшего мутанта. |
 | `NetTool` | Ловит клик/тап с любым оружием в руках и шлёт серверу точку прицела. |
 | `NetAnimation` | Поза с сеткой, бросок, полёт сетки, сетка на оглушённом мобе. |
-| `GoalUI` | Табличка сверху экрана: шаги обучения и следующая цель, золотой луч и стрелка к месту цели. |
+| `GoalUI` | Обучение новичка: 5 шагов, табличка сверху и золотой луч к цели, потом исчезает. |
+| `WaveTimerUI` | Таймер "Новые мобы через 3:12" сверху экрана. |
 | `MixerAnimation` | Шестерёнки, спирали, поршни и огоньки ДНК-машины. |
 
 ### Общие справочники (`src/shared`)
@@ -66,7 +68,7 @@
 | `MutantTypes` | 15 мутантов: коллекция, редкость, доход, цена. Наборы мутантов у каждой ДНК (`Pools`), расчёт шансов смеси (`PoolFor`), шансы по редкостям для колеса, выбор мутанта (`Roll`). |
 | `MutantModels` | 3D-модели 15 дружелюбных мутантов, свечение по редкости. |
 | `WeaponTypes` | Оружие: цена, дальность, перезарядка, длительность стана, скорость снаряда. |
-| `BaseLevels` | Уровни базы: название, места для мутантов, цена, что появляется. |
+| `BaseLevels` | Стадии дома и их улучшения: цены, бонусы, `Bonuses(стадия, купленное)`. |
 | `EquipmentTypes` | Снаряжение: название, цена, бонус к скорости или перезарядке. |
 | `WindowManager` | Одно окно за раз и прячет панель инструментов Roblox, пока открыто окно. |
 | `NetModel` | 3D-модель сетки. |
@@ -79,7 +81,7 @@
 |---|---|---|
 | `_G.GetZoneAt(pos)` | MapBuilder | Имя зоны по координатам: `"Center"`, `"Zone1"`, `"Zone2"` |
 | `_G.Combat` | CombatManager | `Stun(model, секунды)`, `Caught(model, player)`, `GetChaseTarget(model)` |
-| `_G.Money` | MoneyManager | `Get/Set/Add/Spend` деньги; `GetBeakers(player, вид?)`, `AddBeakers(player, n, вид)`, `GetBeakerInventory`; `GetMutants`, `AddMutant(player, вид)`, `RemoveMutant(player, id)`; `SetMutantPlaced(player, id, да/нет)`, `SetMutantLevel(player, id, уровень)`, `TakeOfflineSeconds`; `GetBaseLevel`, `SetBaseLevel`; `GetEquipped`, `SetEquipped(player, id, да/нет)`; `GetOwnedWeapons`, `AddOwnedWeapon`; `GetOwnedEquipment`, `AddOwnedEquipment` |
+| `_G.Money` | MoneyManager | `Get/Set/Add/Spend` деньги; `GetBeakers(player, вид?)`, `AddBeakers(player, n, вид)`, `GetBeakerInventory`; `GetMutants`, `AddMutant(player, вид)`, `RemoveMutant(player, id)`; `SetMutantPlaced(player, id, да/нет)`, `SetMutantLevel(player, id, уровень)`, `TakeOfflineSeconds`; `GetBaseLevel`, `SetBaseLevel`, `GetBaseUpgrades`, `AddBaseUpgrade(player, id)`; `GetEquipped`, `SetEquipped(player, id, да/нет)`; `GetOwnedWeapons`, `AddOwnedWeapon`; `GetOwnedEquipment`, `AddOwnedEquipment` |
 
 ### RemoteEvent (связь клиент ↔ сервер)
 
@@ -95,7 +97,7 @@
 | `BaseRemote` | MutantBase | `RequestList`/`List`, `Place(id)`, `Unplace(id)`, `Upgrade(id)`/`Upgraded`, `Notice`, `Offline(сумма, минуты)` |
 | `MutantTraderRemote` | MutantTrader | `Open`, `RequestData`/`Data`, `SellBeaker(вид, n)`, `SellMutant(id)`, `Result` |
 | `EquipmentRemote` | Equipment | `Open`, `RequestCatalog`/`Catalog`, `Buy`/`BuyResult`, `Equip(id)`, `Unequip(id)` |
-| `BaseUpgradeRemote` | BaseUpgrade | `RequestInfo`/`Info(уровень)`, `Upgrade` → `Result(ок, текст)` |
+| `BaseUpgradeRemote` | BaseUpgrade | `RequestInfo`/`Info(стадия, купленные id)`, `Buy(id)`, `Upgrade` → `Result(ок, текст)` |
 
 ### Атрибуты игрока (их читает интерфейс)
 

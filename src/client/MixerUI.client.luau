@@ -25,7 +25,10 @@ local C = UiTheme.Colors
 local W, H = 780, 480
 local WHEEL_BARS = 120 -- из скольких тонких лучей нарисовано колесо
 local WHEEL_R = 108
-local SPIN_TIME = 3.2
+local SPIN_TIME = 7.5 -- сколько секунд крутится колесо
+local SPIN_TURNS = 8 -- сколько полных оборотов
+local SPIN_EASE = 2.4 -- чем больше, тем дольше колесо "ползёт" в конце
+local NEAR_MISS_CHANCE = 0.5 -- как часто стрелка останавливается у самого края сектора
 local RED_TEXT = Color3.fromRGB(255, 130, 110)
 
 -- Что лежит в ячейках: список id ДНК (до 3).
@@ -490,10 +493,39 @@ end
 local reveal = Instance.new("Frame")
 reveal.Size = UDim2.fromScale(1, 1)
 reveal.BackgroundColor3 = Color3.new(0, 0, 0)
+reveal:SetAttribute("NoTheme", true) -- во время вспышки цвет меняется, тема не должна его перекрашивать
 reveal.BackgroundTransparency = 0.35
 reveal.Visible = false
 reveal.ZIndex = 20
 reveal.Parent = gui
+
+local REVEAL_TITLES = { "Новый мутант!", "Редкий мутант!", "ЭПИЧЕСКИЙ!", "МИФИЧЕСКИЙ!!", "ЛЕГЕНДАРНЫЙ!!!" }
+
+-- Лучи за карточкой (только для эпических и выше).
+local rays = Instance.new("Frame")
+rays.AnchorPoint = Vector2.new(0.5, 0.5)
+rays.Position = UDim2.fromScale(0.5, 0.5)
+rays.Size = UDim2.fromOffset(900, 900)
+rays.BackgroundTransparency = 1
+rays.Visible = false
+rays.ZIndex = 20
+rays.Parent = reveal
+for i = 1, 12 do
+	local bar = Instance.new("Frame")
+	bar.AnchorPoint = Vector2.new(0.5, 0.5)
+	bar.Position = UDim2.fromScale(0.5, 0.5)
+	bar.Size = UDim2.new(0, 46, 1, 0)
+	bar.Rotation = i * 15
+	bar.BackgroundTransparency = 0.75
+	bar.BorderSizePixel = 0
+	bar.ZIndex = 20
+	bar:SetAttribute("NoTheme", true)
+	bar.Parent = rays
+	local g = Instance.new("UIGradient")
+	g.Rotation = 90
+	g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) })
+	g.Parent = bar
+end
 
 local card = Instance.new("Frame")
 card.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -542,6 +574,20 @@ local function showReveal(mutantType)
 	revealRarity.TextColor3 = rarity.Color
 	revealInfo.Text = (MutantTypes.CollectionNames[info.Collection] or "") .. " · $" .. info.IncomePerSecond .. "/сек · уже в инвентаре"
 	cardStroke.Color = rarity.Color
+	local rank = Rarity.Rank(info.Rarity)
+	revealTitle.Text = REVEAL_TITLES[rank] or "Новый мутант!"
+	revealTitle.TextColor3 = rank >= 2 and rarity.Color or C.Cream
+	revealTitle.TextSize = 22 + rank * 2
+	-- Редкие: вспышка цвета редкости на весь экран и лучи за карточкой.
+	reveal.BackgroundColor3 = rank >= 3 and rarity.Color or Color3.new(0, 0, 0)
+	reveal.BackgroundTransparency = rank >= 3 and 0 or 0.35
+	if rank >= 3 then
+		TweenService:Create(reveal, TweenInfo.new(0.8), { BackgroundTransparency = 0.35, BackgroundColor3 = Color3.new(0, 0, 0) }):Play()
+	end
+	rays.Visible = rank >= 3
+	for _, bar in ipairs(rays:GetChildren()) do
+		bar.BackgroundColor3 = rarity.Color
+	end
 	reveal.Visible = true
 	-- Карточка "выпрыгивает", мутант медленно крутится.
 	-- На маленьком экране карточка уменьшается, чтобы кнопка "Отлично!" была видна целиком.
@@ -558,6 +604,7 @@ local function showReveal(mutantType)
 			return
 		end
 		model:PivotTo(pivot * CFrame.Angles(0, (os.clock() - t0) * 1.2, 0))
+		rays.Rotation = (os.clock() - t0) * 12
 	end)
 end
 
@@ -569,7 +616,9 @@ end)
 ---------------------------------------------------------------- Вращение колеса
 
 -- Колесо крутится несколько оборотов и останавливается так, чтобы стрелка сверху
--- указала на сектор редкости выпавшего мутанта (в случайное место внутри сектора).
+-- указала на сектор редкости выпавшего мутанта. В конце оно медленно ползёт,
+-- а иногда останавливается у самого края сектора ("чуть не выпал редкий!").
+local spinStep
 local function spinTo(rarityId, onDone)
 	local target
 	for _, seg in ipairs(currentSegments) do
@@ -581,14 +630,29 @@ local function spinTo(rarityId, onDone)
 	local angle = 0
 	if target then
 		local span = target.To - target.From
-		local margin = math.min(6, span * 0.25)
-		angle = target.From + margin + math.random() * math.max(0, span - margin * 2)
+		if span > 8 and math.random() < NEAR_MISS_CHANCE then
+			-- У края, за которым более редкий сектор.
+			angle = target.To - (1 + math.random() * 2.5)
+		else
+			local margin = math.min(6, span * 0.25)
+			angle = target.From + margin + math.random() * math.max(0, span - margin * 2)
+		end
 	end
-	wheel.Rotation = wheel.Rotation % 360
-	local final = 360 * 5 + (360 - angle)
-	local tween = TweenService:Create(wheel, TweenInfo.new(SPIN_TIME, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Rotation = final })
-	tween.Completed:Connect(onDone)
-	tween:Play()
+	local start = wheel.Rotation % 360
+	wheel.Rotation = start
+	local final = 360 * SPIN_TURNS + (360 - angle)
+	local distance = final - start
+	local t0 = os.clock()
+	if spinStep then spinStep:Disconnect() end
+	spinStep = RunService.RenderStepped:Connect(function()
+		local t = math.min((os.clock() - t0) / SPIN_TIME, 1)
+		wheel.Rotation = start + distance * (1 - (1 - t) ^ SPIN_EASE)
+		if t >= 1 then
+			spinStep:Disconnect()
+			spinStep = nil
+			onDone()
+		end
+	end)
 end
 
 ---------------------------------------------------------------- Открытие и смешивание

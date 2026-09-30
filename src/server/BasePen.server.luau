@@ -77,6 +77,16 @@ local function buildPen(basePart, seed)
 
 	local occupied = {}
 
+	-- Метка детали для улучшений дома: "Junk" (мусор на полу, убирает "Прибраться"),
+	-- "Fence" (старый кривой забор, его заменяет "Починить забор").
+	local currentTag = nil
+	local function tag(part)
+		if currentTag then
+			part:SetAttribute("PenTag", currentTag)
+		end
+		part:SetAttribute("Collide", part.CanCollide)
+	end
+
 	local function sample(a, b, radius, from)
 		local pts = {}
 		local dist = Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude
@@ -140,6 +150,7 @@ local function buildPen(basePart, seed)
 		part.TopSurface = Enum.SurfaceType.Smooth
 		part.BottomSurface = Enum.SurfaceType.Smooth
 		part.Parent = pen
+		tag(part)
 		return part
 	end
 
@@ -154,6 +165,7 @@ local function buildPen(basePart, seed)
 		part.Color = color
 		part.Material = Enum.Material.Metal
 		part.Parent = pen
+		tag(part)
 	end
 
 	local function nailShaft(a, b, color)
@@ -170,6 +182,7 @@ local function buildPen(basePart, seed)
 		part.Color = color
 		part.Material = Enum.Material.Metal
 		part.Parent = pen
+		tag(part)
 	end
 
 	local function addNail(surface, normal, tangent)
@@ -224,6 +237,9 @@ local function buildPen(basePart, seed)
 	end
 
 	local function tryFloorBoard(frame, xMin, xMax, zMin, zMax, lenMin, lenMax)
+		local prevTag = currentTag
+		currentTag = "Junk"
+		local ok = false
 		for _ = 1, 14 do
 			local len = rng:NextNumber(lenMin, lenMax)
 			local x = rng:NextNumber(xMin, xMax)
@@ -248,13 +264,16 @@ local function buildPen(basePart, seed)
 						nailShaft(basePoint - tilt * 0.1, basePoint + tilt * rng:NextNumber(0.5, 0.9) * S, color)
 					end
 				end
-				return true
+				ok = true
+				break
 			end
 		end
-		return false
+		currentTag = prevTag
+		return ok
 	end
 
 	local RAIL_HEIGHTS = {1.8, 3.8}
+	currentTag = "Fence"
 	local posts = {}
 	for side = 0, 3 do
 		posts[side] = {}
@@ -384,6 +403,7 @@ local function buildPen(basePart, seed)
 		end
 	end
 
+	currentTag = "Junk"
 	for _ = 1, CONFIG.ExtraLooseBoards do
 		tryFloorBoard(frames[rng:NextInteger(0, 3)], -half + 6, half - 6, 3, 9, 3, 6)
 	end
@@ -402,6 +422,7 @@ local function buildPen(basePart, seed)
 		part.TopSurface = Enum.SurfaceType.Smooth
 		part.BottomSurface = Enum.SurfaceType.Smooth
 		part.Parent = pen
+		tag(part)
 
 		local mesh = Instance.new("SpecialMesh")
 		mesh.MeshType = Enum.MeshType.Sphere

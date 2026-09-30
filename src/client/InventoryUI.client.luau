@@ -179,6 +179,7 @@ status.Parent = panel
 local mutantList, mutantSlots, mutantIncome = {}, 3, 0
 local equipmentList = {}
 local baseLevel = 1
+local baseOwned = {} -- купленные улучшения дома текущей стадии (список id)
 
 local currentTab = "Weapons"
 local tabButtons = {}
@@ -453,22 +454,39 @@ end
 
 local function renderBase()
 	local cur = BaseLevels.Get(baseLevel)
-	summary.Text = "Уровень " .. baseLevel .. " из " .. BaseLevels.Max .. ": " .. cur.Name .. " · мест для мутантов: " .. cur.Slots
-	for lvl = 1, BaseLevels.Max do
-		local info = BaseLevels.Get(lvl)
-		local sub = "Мест: " .. info.Slots .. " · " .. info.Perk
-		if lvl <= baseLevel then
-			makeRow(Color3.fromRGB(120, 200, 120), "Ур. " .. lvl .. ": " .. info.Name, sub, lvl == baseLevel and "Сейчас" or "Есть",
-				BTN_OFF, nil, lvl == baseLevel)
-		elseif lvl == baseLevel + 1 then
-			makeRow(Color3.fromRGB(255, 200, 60), "Ур. " .. lvl .. ": " .. info.Name, sub, "Улучшить $" .. info.Price, BTN_GO, function()
-				setStatus("Строим...", DIM)
-				upgradeRemote:FireServer("Upgrade")
-			end)
+	local owned = {}
+	for _, id in ipairs(baseOwned) do
+		owned[id] = true
+	end
+	local bonus = BaseLevels.Bonuses(baseLevel, owned)
+	summary.Text = "Стадия " .. baseLevel .. " из " .. BaseLevels.Max .. ": " .. cur.Name .. " · мест: " .. bonus.Slots
+		.. " · доход +" .. math.floor(bonus.Income * 100 + 0.5) .. "%"
+	local cash = player:GetAttribute("Money") or 0
+	for _, up in ipairs(cur.Upgrades) do
+		local sub = up.Desc .. " · " .. BaseLevels.BonusText(up.Bonus)
+		if owned[up.Id] then
+			makeRow(Color3.fromRGB(120, 200, 120), up.Name, sub, "Есть", BTN_OFF, nil, true)
 		else
-			makeRow(Color3.fromRGB(90, 90, 100), "Ур. " .. lvl .. ": " .. info.Name, sub .. " · $" .. info.Price, "Позже", BTN_OFF, nil)
+			makeRow(Color3.fromRGB(255, 200, 60), up.Name, sub, "$" .. up.Price, cash >= up.Price and BTN_GO or BTN_OFF, function()
+				setStatus("Строим...", DIM)
+				upgradeRemote:FireServer("Buy", up.Id)
+			end)
 		end
 	end
+	if baseLevel >= BaseLevels.Max then
+		note("Это последняя стадия. Дом готов!")
+		return
+	end
+	local nextInfo = BaseLevels.Get(baseLevel + 1)
+	local count = BaseLevels.OwnedCount(baseLevel, owned)
+	local total = #cur.Upgrades
+	local sub = "Новое здание · мест: " .. nextInfo.Slots .. (count < total and (" · нужны все улучшения (" .. count .. "/" .. total .. ")") or "")
+	local ready = count >= total
+	makeRow(Color3.fromRGB(255, 150, 60), "Стадия " .. (baseLevel + 1) .. ": " .. nextInfo.Name, sub,
+		ready and ("$" .. nextInfo.Price) or "Закрыто", (ready and cash >= nextInfo.Price) and BTN_GO or BTN_OFF, ready and function()
+			setStatus("Строим...", DIM)
+			upgradeRemote:FireServer("Upgrade")
+		end or nil)
 end
 
 ---------------------------------------------------------------- Общее
@@ -618,6 +636,7 @@ end)
 upgradeRemote.OnClientEvent:Connect(function(action, a, b)
 	if action == "Info" then
 		baseLevel = a
+		baseOwned = b or {}
 		refreshIfOpen("Base")
 	elseif action == "Result" then
 		setStatus(b, a and GREEN or RED)

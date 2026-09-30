@@ -11,6 +11,7 @@ local CONFIG = {
 	Bosses = {
 		{
 			Name = "Scarecrow",
+			SpawnChance = 0.5, -- шанс появиться в волне
 			Label = "Пугало",
 			Builder = "Scarecrow",
 			Zone = "Zone1",
@@ -29,6 +30,7 @@ local CONFIG = {
 		-- Босс леса. Появляется, когда ForestBuilder достроит лес.
 		{
 			Name = "Leshy",
+			SpawnChance = 0.35,
 			Label = "Леший",
 			Builder = "Leshy",
 			Zone = "Zone2",
@@ -46,8 +48,7 @@ local CONFIG = {
 		},
 	},
 
-	-- Через сколько секунд после доставки появляется новый босс.
-	RespawnDelay = 60,
+	-- Новые боссы приходят только волной (скрипт MobWaves, раз в 5 минут), и не в каждой.
 }
 
 local mapFolder = Workspace:WaitForChild("Map")
@@ -554,10 +555,9 @@ local function spawnBoss(def)
 
 	local conn
 	conn = RunService.Heartbeat:Connect(function(dt)
-		-- Босса увели в безопасную зону: через время появится новый.
+		-- Босса увели в безопасную зону или его заменила волна.
 		if not model.Parent then
 			conn:Disconnect()
-			task.delay(CONFIG.RespawnDelay, spawnBoss, def)
 			return
 		end
 		dt = math.min(dt, 0.1)
@@ -685,15 +685,44 @@ local function spawnBoss(def)
 end
 
 -- Лесной босс ждёт, пока лес достроится, и учитывает деревья как препятствия.
-for _, def in ipairs(CONFIG.Bosses) do
-	if def.Zone ~= "Zone1" then
-		local forest = mapFolder:WaitForChild("Forest")
-		forest:WaitForChild("Ready")
-		obstacleParams.FilterDescendantsInstances = {garden, forest}
-		overlapParams.FilterDescendantsInstances = {garden, forest}
-	end
-	for _ = 1, def.Count do
-		spawnBoss(def)
-		task.wait()
+local forestReady = false
+local function waitForest()
+	if forestReady then return end
+	local forest = mapFolder:WaitForChild("Forest")
+	forest:WaitForChild("Ready")
+	obstacleParams.FilterDescendantsInstances = {garden, forest}
+	overlapParams.FilterDescendantsInstances = {garden, forest}
+	forestReady = true
+end
+
+local function engaged(model)
+	return model:GetAttribute("Stunned") or model:GetAttribute("Angry") or model:GetAttribute("Enraged")
+end
+
+-- Волна: спокойный босс исчезает, новый приходит с шансом SpawnChance.
+local function wave()
+	for _, def in ipairs(CONFIG.Bosses) do
+		if def.Zone ~= "Zone1" then
+			waitForest()
+		end
+		local kept = 0
+		for _, model in ipairs(bossesFolder:GetChildren()) do
+			if model.Name == def.Name then
+				if engaged(model) then
+					kept += 1
+				else
+					model:Destroy()
+				end
+			end
+		end
+		for _ = 1, def.Count - kept do
+			if rng:NextNumber() < def.SpawnChance then
+				spawnBoss(def)
+				task.wait()
+			end
+		end
 	end
 end
+
+wave()
+game:GetService("ServerStorage"):WaitForChild("MobWave").Event:Connect(wave)

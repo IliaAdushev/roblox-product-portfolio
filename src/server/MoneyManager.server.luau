@@ -8,7 +8,7 @@ local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
 local MutantTypes = require(ReplicatedStorage:WaitForChild("MutantTypes"))
 
 local CONFIG = {
-	StartMoney = 100,
+	StartMoney = 5000,
 	StoreName = "PlayerData_v1",
 	AutoSaveSeconds = 60,
 	LoadAttempts = 5,
@@ -34,7 +34,7 @@ local function newData()
 	-- Placed = true у мутанта значит, что он стоит на базе и приносит доход.
 	-- Equipment это купленная экипировка: {"Boots", "Gloves"}.
 	-- LastOnline это время последнего сохранения, по нему считается доход вне игры.
-	-- Equipped это надетое снаряжение (часть купленного). BaseLevel это уровень прокачки базы.
+	-- Equipped это надетое снаряжение (часть купленного). BaseLevel это стадия дома, BaseUpgrades купленные улучшения.
 	return {Money = CONFIG.StartMoney, Beakers = {}, Weapons = {}, Mutants = {}, Equipment = {}, Equipped = {}, BaseLevel = 1}
 end
 
@@ -89,6 +89,10 @@ local function migrate(data)
 	end
 	if type(data.BaseLevel) ~= "number" then
 		data.BaseLevel = 1
+	end
+	-- Купленные улучшения дома текущей стадии: {[id] = true}.
+	if type(data.BaseUpgrades) ~= "table" then
+		data.BaseUpgrades = {}
 	end
 	return data
 end
@@ -413,6 +417,20 @@ local function setBaseLevel(player, level)
 	return true
 end
 
+-- Купленные улучшения дома текущей стадии (копия {[id] = true}).
+local function getBaseUpgrades(player)
+	local s = sessions[player]
+	return s and s.Data and table.clone(s.Data.BaseUpgrades or {}) or {}
+end
+
+local function addBaseUpgrade(player, id)
+	local s = sessions[player]
+	if not s or not s.Data then return false end
+	s.Data.BaseUpgrades[id] = true
+	s.Dirty = true
+	return true
+end
+
 -- Убирает мутанта по его Id (например, при продаже). Возвращает true, если нашёлся.
 local function removeMutant(player, mutantId)
 	local s = sessions[player]
@@ -454,6 +472,8 @@ _G.Money = {
 	SetEquipped = setEquipped,
 	GetBaseLevel = getBaseLevel,
 	SetBaseLevel = setBaseLevel,
+	GetBaseUpgrades = getBaseUpgrades,
+	AddBaseUpgrade = addBaseUpgrade,
 	AddOwnedEquipment = addOwnedEquipment,
 	GetOwnedWeapons = getOwnedWeapons,
 	AddOwnedWeapon = addOwnedWeapon,

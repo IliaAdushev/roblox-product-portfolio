@@ -21,34 +21,34 @@ local GREEN = Color3.fromRGB(60, 205, 90)
 
 BeakerTypes.Types = {
 	-- Огород: чистая ДНК
-	Carrot = { Name = "ДНК моркови", Collection = "Garden", Rarity = "Common", SellPrice = 20,
+	Carrot = { Name = "ДНК моркови", Collection = "Garden", Rarity = "Common", SellPrice = 200,
 		LiquidColor = ORANGE, Topper = "Carrot" },
-	Tomato = { Name = "ДНК помидора", Collection = "Garden", Rarity = "Common", SellPrice = 20,
+	Tomato = { Name = "ДНК помидора", Collection = "Garden", Rarity = "Common", SellPrice = 200,
 		LiquidColor = RED, Topper = "Tomato" },
-	Pumpkin = { Name = "ДНК тыквы", Collection = "Garden", Rarity = "Common", SellPrice = 25,
+	Pumpkin = { Name = "ДНК тыквы", Collection = "Garden", Rarity = "Common", SellPrice = 250,
 		LiquidColor = AMBER, Topper = "Pumpkin" },
-	Scarecrow = { Name = "ДНК пугала", Collection = "Garden", Rarity = "Common", SellPrice = 60,
+	Scarecrow = { Name = "ДНК пугала", Collection = "Garden", Rarity = "Common", SellPrice = 600,
 		LiquidColor = STRAW, Topper = "Scarecrow" },
 	-- Огород: смешанная ДНК
-	TomatoCarrot = { Name = "ДНК помидоро-моркови", Collection = "Garden", Rarity = "Rare", SellPrice = 80,
+	TomatoCarrot = { Name = "ДНК помидоро-моркови", Collection = "Garden", Rarity = "Rare", SellPrice = 800,
 		LiquidColor = RED, LiquidColor2 = ORANGE, Topper = "Tomato", Topper2 = "Carrot" },
-	CarrotPumpkin = { Name = "ДНК морко-тыквы", Collection = "Garden", Rarity = "Rare", SellPrice = 80,
+	CarrotPumpkin = { Name = "ДНК морко-тыквы", Collection = "Garden", Rarity = "Rare", SellPrice = 800,
 		LiquidColor = ORANGE, LiquidColor2 = AMBER, Topper = "Carrot", Topper2 = "Pumpkin" },
-	PumpkinTomato = { Name = "ДНК тыквомидора", Collection = "Garden", Rarity = "Rare", SellPrice = 80,
+	PumpkinTomato = { Name = "ДНК тыквомидора", Collection = "Garden", Rarity = "Rare", SellPrice = 800,
 		LiquidColor = AMBER, LiquidColor2 = RED, Topper = "Pumpkin", Topper2 = "Tomato" },
-	ScarecrowPumpkin = { Name = "ДНК пугала-тыквы", Collection = "Garden", Rarity = "Epic", SellPrice = 250,
+	ScarecrowPumpkin = { Name = "ДНК пугала-тыквы", Collection = "Garden", Rarity = "Epic", SellPrice = 2500,
 		LiquidColor = STRAW, LiquidColor2 = AMBER, Topper = "Scarecrow", Topper2 = "Pumpkin" },
 	-- Лес: чистая ДНК
-	Mushroom = { Name = "ДНК гриба", Collection = "Forest", Rarity = "Common", SellPrice = 45,
+	Mushroom = { Name = "ДНК гриба", Collection = "Forest", Rarity = "Common", SellPrice = 450,
 		LiquidColor = PURPLE, Topper = "Mushroom" },
-	Stump = { Name = "ДНК пня", Collection = "Forest", Rarity = "Common", SellPrice = 45,
+	Stump = { Name = "ДНК пня", Collection = "Forest", Rarity = "Common", SellPrice = 450,
 		LiquidColor = BROWN, Topper = "Stump" },
-	Leshy = { Name = "ДНК лешего", Collection = "Forest", Rarity = "Common", SellPrice = 120,
+	Leshy = { Name = "ДНК лешего", Collection = "Forest", Rarity = "Common", SellPrice = 1200,
 		LiquidColor = GREEN, Topper = "Leshy" },
 	-- Лес: смешанная ДНК
-	MushroomStump = { Name = "ДНК грибопня", Collection = "Forest", Rarity = "Rare", SellPrice = 160,
+	MushroomStump = { Name = "ДНК грибопня", Collection = "Forest", Rarity = "Rare", SellPrice = 1600,
 		LiquidColor = PURPLE, LiquidColor2 = BROWN, Topper = "Mushroom", Topper2 = "Stump" },
-	LeshyMushroom = { Name = "ДНК леше-гриба", Collection = "Forest", Rarity = "Epic", SellPrice = 450,
+	LeshyMushroom = { Name = "ДНК леше-гриба", Collection = "Forest", Rarity = "Epic", SellPrice = 4500,
 		LiquidColor = GREEN, LiquidColor2 = PURPLE, Topper = "Leshy", Topper2 = "Mushroom" },
 }
 

@@ -11,6 +11,7 @@ local CONFIG = {
 	Mobs = {
 		{
 			Name = "AngryCarrot",
+			SpawnChance = 0.8, -- шанс, что на каждое из Count мест в волне придёт этот моб
 			Label = "Морковь",
 			Builder = "Carrot",
 			Zone = "Zone1",
@@ -29,6 +30,7 @@ local CONFIG = {
 		},
 		{
 			Name = "AngryTomato",
+			SpawnChance = 0.8, -- шанс, что на каждое из Count мест в волне придёт этот моб
 			Label = "Помидор",
 			Builder = "Tomato",
 			Zone = "Zone1",
@@ -47,6 +49,7 @@ local CONFIG = {
 		},
 		{
 			Name = "Pumpkin",
+			SpawnChance = 0.5, -- шанс, что на каждое из Count мест в волне придёт этот моб
 			Label = "Тыква",
 			Builder = "Pumpkin",
 			Zone = "Zone1",
@@ -66,6 +69,7 @@ local CONFIG = {
 		-- Мобы леса (Zone2). Появляются, когда ForestBuilder достроит лес.
 		{
 			Name = "AngryMushroom",
+			SpawnChance = 0.7, -- шанс, что на каждое из Count мест в волне придёт этот моб
 			Label = "Гриб",
 			Builder = "Mushroom",
 			Zone = "Zone2",
@@ -84,6 +88,7 @@ local CONFIG = {
 		},
 		{
 			Name = "AngryStump",
+			SpawnChance = 0.6, -- шанс, что на каждое из Count мест в волне придёт этот моб
 			Label = "Пень",
 			Builder = "Stump",
 			Zone = "Zone2",
@@ -102,8 +107,7 @@ local CONFIG = {
 		},
 	},
 
-	-- Через сколько секунд на место моба, которого увели в безопасную зону, приходит новый.
-	RespawnDelay = 20,
+	-- Новые мобы приходят только волной (скрипт MobWaves, раз в 5 минут).
 }
 
 local mapFolder = Workspace:WaitForChild("Map")
@@ -817,10 +821,9 @@ local function spawnMob(def)
 
 	local conn
 	conn = RunService.Heartbeat:Connect(function(dt)
-		-- Моба доставили в безопасную зону (он удалён): перестаём его двигать и через время выпускаем нового.
+		-- Моба доставили в безопасную зону или его заменила волна: перестаём его двигать.
 		if not model.Parent then
 			conn:Disconnect()
-			task.delay(CONFIG.RespawnDelay, spawnMob, def)
 			return
 		end
 		dt = math.min(dt, 0.1)
@@ -951,12 +954,35 @@ local function waitForest()
 	forestReady = true
 end
 
-for _, def in ipairs(CONFIG.Mobs) do
-	if def.Zone ~= "Zone1" then
-		waitForest()
-	end
-	for _ = 1, def.Count do
-		spawnMob(def)
-		task.wait()
+-- Моб занят игроком (оглушён, гонится, в ярости): волна его не трогает, пусть погоня закончится.
+local function engaged(model)
+	return model:GetAttribute("Stunned") or model:GetAttribute("Angry") or model:GetAttribute("Enraged")
+end
+
+-- Волна: спокойные мобы исчезают, на каждое свободное место новый моб приходит с шансом SpawnChance.
+local function wave()
+	for _, def in ipairs(CONFIG.Mobs) do
+		if def.Zone ~= "Zone1" then
+			waitForest()
+		end
+		local kept = 0
+		for _, model in ipairs(mobsFolder:GetChildren()) do
+			if model.Name == def.Name then
+				if engaged(model) then
+					kept += 1
+				else
+					model:Destroy()
+				end
+			end
+		end
+		for _ = 1, def.Count - kept do
+			if rng:NextNumber() < def.SpawnChance then
+				spawnMob(def)
+				task.wait()
+			end
+		end
 	end
 end
+
+wave()
+game:GetService("ServerStorage"):WaitForChild("MobWave").Event:Connect(wave)

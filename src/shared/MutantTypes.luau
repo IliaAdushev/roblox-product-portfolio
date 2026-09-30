@@ -1,9 +1,8 @@
 -- Мутанты и как они получаются в ДНК-машине. Общий справочник для сервера и клиента.
 --
 -- У каждой ДНК свой набор мутантов (Pools) с весами: чем больше вес, тем чаще выпадает.
--- В машину кладут 1-3 мензурки. Наборы всех мензурок складываются:
---   разные ДНК дают больше вариантов, одинаковые или похожие повышают шансы общих мутантов.
--- Каждая лишняя мензурка сверх первой ещё и немного повышает шанс всех редкостей выше обычной.
+-- В машину кладут 1-3 мензурки. Редкость зависит от качества ДНК (RarityTable),
+-- а какой именно мутант этой редкости, решают наборы мензурок: одинаковые повышают шанс "своего".
 -- Какой мутант выпал, решает сервер по тем же шансам, которые окно показывает игроку.
 
 local Rarity = require(script.Parent:WaitForChild("Rarity"))
@@ -13,36 +12,36 @@ local MutantTypes = {}
 -- Name, Collection (Garden/Forest), Rarity, IncomePerSecond, SellPrice, Color (для иконок и точек)
 MutantTypes.Types = {
 	-- Огород
-	Tomato = { Name = "Помидорчик", Collection = "Garden", Rarity = "Common", IncomePerSecond = 1, SellPrice = 120,
+	Tomato = { Name = "Помидорчик", Collection = "Garden", Rarity = "Common", IncomePerSecond = 10, SellPrice = 1200,
 		Color = Color3.fromRGB(235, 70, 60) },
-	Carrot = { Name = "Морковка", Collection = "Garden", Rarity = "Common", IncomePerSecond = 1, SellPrice = 120,
+	Carrot = { Name = "Морковка", Collection = "Garden", Rarity = "Common", IncomePerSecond = 10, SellPrice = 1200,
 		Color = Color3.fromRGB(255, 140, 40) },
-	Pumpkin = { Name = "Тыковка", Collection = "Garden", Rarity = "Common", IncomePerSecond = 2, SellPrice = 200,
+	Pumpkin = { Name = "Тыковка", Collection = "Garden", Rarity = "Common", IncomePerSecond = 20, SellPrice = 2000,
 		Color = Color3.fromRGB(255, 175, 50) },
-	TomatoCarrot = { Name = "Помидоро-морковь", Collection = "Garden", Rarity = "Rare", IncomePerSecond = 4, SellPrice = 480,
+	TomatoCarrot = { Name = "Помидоро-морковь", Collection = "Garden", Rarity = "Rare", IncomePerSecond = 40, SellPrice = 4800,
 		Color = Color3.fromRGB(245, 100, 50) },
-	PumpkinTomato = { Name = "Тыквомидор", Collection = "Garden", Rarity = "Rare", IncomePerSecond = 4, SellPrice = 480,
+	PumpkinTomato = { Name = "Тыквомидор", Collection = "Garden", Rarity = "Rare", IncomePerSecond = 40, SellPrice = 4800,
 		Color = Color3.fromRGB(240, 120, 70) },
-	CarrotPumpkin = { Name = "Морко-тыква", Collection = "Garden", Rarity = "Epic", IncomePerSecond = 8, SellPrice = 1000,
+	CarrotPumpkin = { Name = "Морко-тыква", Collection = "Garden", Rarity = "Epic", IncomePerSecond = 80, SellPrice = 10000,
 		Color = Color3.fromRGB(255, 160, 30) },
-	MiniScarecrow = { Name = "Мини-пугало", Collection = "Garden", Rarity = "Epic", IncomePerSecond = 9, SellPrice = 1100,
+	MiniScarecrow = { Name = "Мини-пугало", Collection = "Garden", Rarity = "Epic", IncomePerSecond = 90, SellPrice = 11000,
 		Color = Color3.fromRGB(215, 185, 110) },
-	ScarecrowGuard = { Name = "Пугало-страж", Collection = "Garden", Rarity = "Mythic", IncomePerSecond = 16, SellPrice = 2200,
+	ScarecrowGuard = { Name = "Пугало-страж", Collection = "Garden", Rarity = "Mythic", IncomePerSecond = 160, SellPrice = 22000,
 		Color = Color3.fromRGB(180, 150, 90) },
-	GoldenHarvest = { Name = "Золотой урожай", Collection = "Garden", Rarity = "Legendary", IncomePerSecond = 30, SellPrice = 4500,
+	GoldenHarvest = { Name = "Золотой урожай", Collection = "Garden", Rarity = "Legendary", IncomePerSecond = 300, SellPrice = 45000,
 		Color = Color3.fromRGB(255, 205, 50) },
 	-- Лес
-	Mushroom = { Name = "Грибочек", Collection = "Forest", Rarity = "Common", IncomePerSecond = 2, SellPrice = 250,
+	Mushroom = { Name = "Грибочек", Collection = "Forest", Rarity = "Common", IncomePerSecond = 20, SellPrice = 2500,
 		Color = Color3.fromRGB(200, 90, 220) },
-	Stump = { Name = "Пенёчек", Collection = "Forest", Rarity = "Common", IncomePerSecond = 2, SellPrice = 250,
+	Stump = { Name = "Пенёчек", Collection = "Forest", Rarity = "Common", IncomePerSecond = 20, SellPrice = 2500,
 		Color = Color3.fromRGB(160, 110, 70) },
-	MushroomStump = { Name = "Грибопень", Collection = "Forest", Rarity = "Rare", IncomePerSecond = 5, SellPrice = 650,
+	MushroomStump = { Name = "Грибопень", Collection = "Forest", Rarity = "Rare", IncomePerSecond = 50, SellPrice = 6500,
 		Color = Color3.fromRGB(170, 100, 150) },
-	MiniLeshy = { Name = "Мини-леший", Collection = "Forest", Rarity = "Epic", IncomePerSecond = 10, SellPrice = 1300,
+	MiniLeshy = { Name = "Мини-леший", Collection = "Forest", Rarity = "Epic", IncomePerSecond = 100, SellPrice = 13000,
 		Color = Color3.fromRGB(90, 180, 90) },
-	ForestSpirit = { Name = "Лесной дух", Collection = "Forest", Rarity = "Mythic", IncomePerSecond = 18, SellPrice = 2600,
+	ForestSpirit = { Name = "Лесной дух", Collection = "Forest", Rarity = "Mythic", IncomePerSecond = 180, SellPrice = 26000,
 		Color = Color3.fromRGB(120, 255, 190) },
-	Ancient = { Name = "Древень", Collection = "Forest", Rarity = "Legendary", IncomePerSecond = 35, SellPrice = 5500,
+	Ancient = { Name = "Древень", Collection = "Forest", Rarity = "Legendary", IncomePerSecond = 350, SellPrice = 55000,
 		Color = Color3.fromRGB(110, 150, 70) },
 }
 
@@ -74,8 +73,24 @@ MutantTypes.Pools = {
 MutantTypes.MinBeakers = 1
 MutantTypes.MaxBeakers = 3
 
--- Каждая мензурка сверх первой умножает вес всех не-обычных мутантов на столько (1 + это число).
-MutantTypes.ExtraBeakerBonus = 0.4
+-- Качество ДНК: 0 обычная, 1 смешанная или ДНК босса, 2 лучшая смешанная.
+-- Качество смеси = среднее качество мензурок + DnaExtraQuality за каждую мензурку сверх первой.
+MutantTypes.DnaQuality = {
+	Carrot = 0, Tomato = 0, Pumpkin = 0.15, Mushroom = 0.1, Stump = 0.1,
+	Scarecrow = 1, Leshy = 1.1,
+	TomatoCarrot = 1, CarrotPumpkin = 1, PumpkinTomato = 1, MushroomStump = 1.1,
+	ScarecrowPumpkin = 2, LeshyMushroom = 2.1,
+}
+MutantTypes.DnaExtraQuality = 0.1
+
+-- Шансы редкостей (в процентах) для опорных качеств смеси. Между опорами плавный переход.
+-- Главное правило: обычный мутант почти всегда самый частый, легендарный очень редкий (не больше 3%).
+MutantTypes.RarityTable = {
+	{ Quality = 0, Chances = { Common = 80, Rare = 15, Epic = 4, Mythic = 0.8, Legendary = 0.2 } },
+	{ Quality = 1, Chances = { Common = 45, Rare = 38, Epic = 13.5, Mythic = 3, Legendary = 0.5 } },
+	{ Quality = 2, Chances = { Common = 20, Rare = 42, Epic = 28, Mythic = 8, Legendary = 2 } },
+	{ Quality = 2.5, Chances = { Common = 15, Rare = 40, Epic = 32, Mythic = 10, Legendary = 3 } },
+}
 
 -- Сколько мутантов может стоять на базе первого уровня (дальше решает уровень базы).
 MutantTypes.BaseSlots = 3
@@ -86,10 +101,53 @@ MutantTypes.GoldenUpgrade = {
 	Mushroom = "MushroomStump", Stump = "MushroomStump", MiniLeshy = "ForestSpirit",
 }
 
+-- Качество смеси {[вид_ДНК] = количество}.
+function MutantTypes.MixQuality(selection)
+	local sum, count = 0, 0
+	for dnaId, n in pairs(selection) do
+		if MutantTypes.Pools[dnaId] and type(n) == "number" and n > 0 then
+			sum += (MutantTypes.DnaQuality[dnaId] or 0) * n
+			count += n
+		end
+	end
+	if count == 0 then
+		return 0
+	end
+	local last = MutantTypes.RarityTable[#MutantTypes.RarityTable].Quality
+	return math.min(sum / count + MutantTypes.DnaExtraQuality * (count - 1), last)
+end
+
+-- Шансы редкостей (доли от 1) для качества смеси.
+function MutantTypes.RarityOdds(quality)
+	local t = MutantTypes.RarityTable
+	local lo, hi = t[1], t[#t]
+	for i = 1, #t - 1 do
+		if quality >= t[i].Quality and quality <= t[i + 1].Quality then
+			lo, hi = t[i], t[i + 1]
+			break
+		end
+	end
+	local k = hi.Quality > lo.Quality and (quality - lo.Quality) / (hi.Quality - lo.Quality) or 0
+	local odds, total = {}, 0
+	for _, r in ipairs(Rarity.Order) do
+		local v = (lo.Chances[r] or 0) + ((hi.Chances[r] or 0) - (lo.Chances[r] or 0)) * k
+		odds[r] = v
+		total += v
+	end
+	for r, v in pairs(odds) do
+		odds[r] = v / total
+	end
+	return odds
+end
+
 -- Шансы для смеси {[вид_ДНК] = количество}.
+-- Сначала редкость по качеству смеси (RarityTable), потом мутант этой редкости по весам наборов ДНК:
+-- одинаковые мензурки повышают шанс "своего" мутанта. Если в наборе нет мутанта нужной редкости,
+-- берутся все мутанты этой редкости из тех же коллекций.
 -- Возвращает список { {Id, Chance}, ... } по убыванию шанса (сумма шансов = 1) и число мензурок.
 function MutantTypes.PoolFor(selection)
 	local weights = {}
+	local collections = {}
 	local total = 0
 	for dnaId, count in pairs(selection) do
 		local pool = MutantTypes.Pools[dnaId]
@@ -97,25 +155,41 @@ function MutantTypes.PoolFor(selection)
 			total += count
 			for mutantId, w in pairs(pool) do
 				weights[mutantId] = (weights[mutantId] or 0) + w * count
+				collections[MutantTypes.Types[mutantId].Collection] = true
 			end
 		end
 	end
 	if total < MutantTypes.MinBeakers then
 		return {}, total
 	end
-	local bonus = 1 + MutantTypes.ExtraBeakerBonus * (total - 1)
-	local sum = 0
+	local odds = MutantTypes.RarityOdds(MutantTypes.MixQuality(selection))
+
+	local byRarity = {}
 	for mutantId, w in pairs(weights) do
-		local info = MutantTypes.Types[mutantId]
-		if info and info.Rarity ~= "Common" then
-			w *= bonus
-			weights[mutantId] = w
-		end
-		sum += w
+		local r = MutantTypes.Types[mutantId].Rarity
+		byRarity[r] = byRarity[r] or {}
+		byRarity[r][mutantId] = w
 	end
+	for _, r in ipairs(Rarity.Order) do
+		if not byRarity[r] then
+			for mutantId, info in pairs(MutantTypes.Types) do
+				if info.Rarity == r and collections[info.Collection] then
+					byRarity[r] = byRarity[r] or {}
+					byRarity[r][mutantId] = 1
+				end
+			end
+		end
+	end
+
 	local list = {}
-	for mutantId, w in pairs(weights) do
-		table.insert(list, { Id = mutantId, Chance = w / sum })
+	for r, group in pairs(byRarity) do
+		local sum = 0
+		for _, w in pairs(group) do
+			sum += w
+		end
+		for mutantId, w in pairs(group) do
+			table.insert(list, { Id = mutantId, Chance = (odds[r] or 0) * w / sum })
+		end
 	end
 	table.sort(list, function(a, b)
 		if a.Chance ~= b.Chance then

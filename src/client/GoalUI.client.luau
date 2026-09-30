@@ -1,10 +1,11 @@
--- Обучение новичка и "следующая цель" (табличка сверху экрана + светящийся луч к цели).
+-- Обучение новичка: табличка сверху экрана и светящийся луч к цели.
 -- Шаг определяется по текущему состоянию игрока, поэтому ничего не нужно сохранять:
 --   1. Нет оружия                   -> купи сетку у торговца оружия
---   2. Нет ни ДНК, ни мутантов      -> выйди в огород, оглуши моба, донеси мензурку в центр
---   3. ДНК есть, мутантов нет       -> смешай ДНК в ДНК-машине
---   4. Мутанты есть, дохода нет     -> поставь мутанта на базу (Инвентарь -> Мутанты)
--- Дальше табличка показывает следующую цель: ружьё-сетка, улучшение базы, транквилизатор и т.д.
+--   2. Нет ни ДНК, ни мутантов      -> выйди в огород, оглуши моба, подбери ДНК
+--   3. Несёт мензурку               -> беги в безопасный центр
+--   4. ДНК есть, мутантов нет       -> смешай ДНК в ДНК-машине
+--   5. Мутанты есть, дохода нет     -> поставь мутанта на базу (Инвентарь -> Мутанты)
+-- После этого "Готово!" и табличка исчезает: дальше игрок разбирается сам.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,7 +14,6 @@ local Workspace = game:GetService("Workspace")
 
 local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
 local WeaponTypes = require(ReplicatedStorage:WaitForChild("WeaponTypes"))
-local BaseLevels = require(ReplicatedStorage:WaitForChild("BaseLevels"))
 local UiTheme = require(ReplicatedStorage:WaitForChild("UiTheme"))
 
 local player = Players.LocalPlayer
@@ -34,7 +34,7 @@ gui.Parent = playerGui
 
 local panel = Instance.new("Frame")
 panel.AnchorPoint = Vector2.new(0.5, 0)
-panel.Position = UDim2.new(0.5, 0, 0, 8)
+panel.Position = UDim2.new(0.5, 0, 0, 46) -- над ней таймер волны мобов
 panel.Size = UDim2.fromOffset(440, 58)
 panel.Parent = gui
 Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
@@ -167,71 +167,70 @@ local function part(path)
 	return obj
 end
 
-local function money(n)
-	local s = tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1 "):reverse()
-	return "$" .. s:gsub("^ ", "")
-end
-
--- Возвращает: заголовок, текст, точка цели (Vector3 или nil).
+-- Возвращает: заголовок, текст, точка цели (Vector3 или nil). nil, если обучение пройдено.
 local function currentGoal(root)
-	local cash = player:GetAttribute("Money") or 0
 	local mutants = player:GetAttribute("Mutants") or 0
 	local income = player:GetAttribute("IncomePerSecond") or 0
 	local dist = Vector3.new(root.Position.X, 0, root.Position.Z).Magnitude
 
-	if not hasWeapon(nil) then
+	if not hasWeapon() then
 		local counter = part({ "Stations", "WeaponTrader", "Counter" })
-		return "Обучение 1/4", "Купи сетку у торговца оружия (подойди к прилавку)", counter and counter.Position
+		return "Обучение 1/5", "Купи сетку у торговца оружия (подойди к прилавку)", counter and counter.Position
 	end
 	if beakerCount() == 0 and mutants == 0 then
 		if carryingBeaker(root) then
-			return "Обучение 2/4", "Отлично! Беги с мензуркой в безопасный центр, моб гонится!", Vector3.new(0, root.Position.Y, 0)
+			return "Обучение 3/5", "Беги с ДНК в безопасный центр, моб гонится за тобой!", Vector3.new(0, root.Position.Y, 0)
 		end
 		if dist < SAFE_RADIUS then
 			local dir = Vector3.new(root.Position.X, 0, root.Position.Z)
 			dir = dir.Magnitude > 1 and dir.Unit or Vector3.new(1, 0, 0)
-			return "Обучение 2/4", "Выйди в огород, возьми сетку в руки и кликни по мобу", dir * GARDEN_POINT_RADIUS + Vector3.new(0, 8, 0)
+			return "Обучение 2/5", "Выйди в огород, возьми сетку в руки и кликни по мобу", dir * GARDEN_POINT_RADIUS + Vector3.new(0, 8, 0)
 		end
-		return "Обучение 2/4", "Оглуши моба сеткой, подбери выпавшую мензурку и неси её в центр", nil
+		return "Обучение 2/5", "Оглуши моба сеткой и подбери выпавшую мензурку с ДНК", nil
 	end
 	if mutants == 0 then
 		local anchor = part({ "DnaMixer", "MixerPromptAnchor" })
-		return "Обучение 3/4", "Смешай ДНК в ДНК-машине в центре площади", anchor and anchor.Position
+		return "Обучение 4/5", "Смешай ДНК в ДНК-машине в центре площади", anchor and anchor.Position
 	end
 	if income == 0 then
 		local base = player:GetAttribute("BaseName") and mapFolder:FindFirstChild(player:GetAttribute("BaseName"))
-		return "Обучение 4/4", "Открой Инвентарь, вкладка Мутанты, и поставь мутанта на базу", base and base.Position + Vector3.new(0, 4, 0)
+		return "Обучение 5/5", "Открой Инвентарь, вкладка Мутанты, и поставь мутанта на базу", base and base.Position + Vector3.new(0, 4, 0)
 	end
-
-	-- Обучение пройдено: дальше цели по порядку.
-	local level = player:GetAttribute("BaseLevel") or 1
-	local function goalWithPrice(text, price, target)
-		return "Цель", text .. "   " .. money(math.min(cash, price)) .. " / " .. money(price), target
-	end
-	local weaponCounter = part({ "Stations", "WeaponTrader", "Counter" })
-	if not hasWeapon("NetGun") then
-		return goalWithPrice("Купи ружьё-сетку", WeaponTypes.Types.NetGun.Price, cash >= WeaponTypes.Types.NetGun.Price and weaponCounter and weaponCounter.Position or nil)
-	end
-	if level < 2 then
-		return goalWithPrice("Улучши базу до ур. 2 (Инвентарь, База)", BaseLevels.Get(2).Price, nil)
-	end
-	if not hasWeapon("Tranq") then
-		return goalWithPrice("Купи транквилизатор", WeaponTypes.Types.Tranq.Price, cash >= WeaponTypes.Types.Tranq.Price and weaponCounter and weaponCounter.Position or nil)
-	end
-	if level < BaseLevels.Max then
-		return goalWithPrice("Улучши базу до ур. " .. (level + 1), BaseLevels.Get(level + 1).Price, nil)
-	end
-	return "Цель", "Собери легендарного мутанта: Золотой урожай или Древень", nil
+	return nil
 end
 
 ---------------------------------------------------------------- Обновление
 
 local lastText = ""
 local elapsed = 0
+local finished = false
+local startChecked = false
+
+-- Обучение пройдено: "Готово!" на пару секунд, потом табличка и луч исчезают насовсем.
+local function finish(showDone)
+	finished = true
+	beam.Enabled = false
+	marker.Enabled = false
+	if showDone then
+		header.Text = "Готово!"
+		body.Text = "Мутант приносит деньги. Лови ещё мобов и собирай редких!"
+		task.delay(6, function()
+			gui.Enabled = false
+		end)
+	else
+		gui.Enabled = false
+	end
+end
+
 RunService.Heartbeat:Connect(function(dt)
+	if finished then return end
 	elapsed += dt
 	if elapsed < 0.3 then return end
 	elapsed = 0
+	if not player:GetAttribute("DataLoaded") then
+		gui.Enabled = false
+		return
+	end
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not root then
@@ -240,6 +239,19 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	local title, text, target = currentGoal(root)
+	-- Опытный игрок (при заходе уже есть мутант на базе) обучение не видит вообще.
+	if not startChecked then
+		startChecked = true
+		if not title then
+			finish(false)
+			return
+		end
+	end
+	if not title then
+		finish(true)
+		return
+	end
+	gui.Enabled = true
 	header.Text = title
 	if text ~= lastText then
 		body.Text = text

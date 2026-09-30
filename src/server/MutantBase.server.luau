@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local MutantTypes = require(ReplicatedStorage:WaitForChild("MutantTypes"))
+local BaseLevels = require(ReplicatedStorage:WaitForChild("BaseLevels"))
 local MutantModels = require(ReplicatedStorage:WaitForChild("MutantModels"))
 
 local CONFIG = {
@@ -64,10 +65,22 @@ local function slotsFor(player)
 	return player:GetAttribute("BaseSlots") or MutantTypes.BaseSlots
 end
 
-local function incomeOf(list)
+-- Бонусы улучшений дома (доход, часы вне игры).
+local function baseBonuses(player)
+	if not _G.Money then
+		return { Income = 0, OfflineHours = 0 }
+	end
+	return BaseLevels.Bonuses(_G.Money.GetBaseLevel(player), _G.Money.GetBaseUpgrades(player))
+end
+
+-- Доход в секунду выставленных мутантов игрока с учётом бонуса дома.
+local function incomeOf(list, player)
 	local sum = 0
 	for _, m in ipairs(list) do
 		sum += MutantTypes.Income(m.Type, m.Level)
+	end
+	if player then
+		sum = math.floor(sum * (1 + baseBonuses(player).Income) + 0.5)
 	end
 	return sum
 end
@@ -155,7 +168,7 @@ end
 local function sendList(player)
 	if not _G.Money then return end
 	local list = _G.Money.GetMutants(player)
-	remote:FireClient(player, "List", list, slotsFor(player), incomeOf(placedMutants(player)))
+	remote:FireClient(player, "List", list, slotsFor(player), incomeOf(placedMutants(player), player))
 end
 
 local function onDataLoaded(player)
@@ -164,8 +177,8 @@ local function onDataLoaded(player)
 
 	-- Доход вне игры: половина обычного, максимум за 8 часов.
 	local offline = _G.Money.TakeOfflineSeconds(player)
-	local capped = math.min(offline, CONFIG.OfflineCapHours * 3600)
-	local earned = math.floor(incomeOf(placedMutants(player)) * capped * CONFIG.OfflineShare)
+	local capped = math.min(offline, (CONFIG.OfflineCapHours + baseBonuses(player).OfflineHours) * 3600)
+	local earned = math.floor(incomeOf(placedMutants(player), player) * capped * CONFIG.OfflineShare)
 	if earned > 0 then
 		_G.Money.Add(player, earned)
 		remote:FireClient(player, "Offline", earned, math.floor(capped / 60))
@@ -279,7 +292,7 @@ task.spawn(function()
 	while true do
 		task.wait(1)
 		for player in pairs(states) do
-			local income = incomeOf(placedMutants(player))
+			local income = incomeOf(placedMutants(player), player)
 			player:SetAttribute("IncomePerSecond", income)
 			if income > 0 then
 				_G.Money.Add(player, income)
