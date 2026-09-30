@@ -33,7 +33,9 @@ local RED_TEXT = Color3.fromRGB(255, 130, 110)
 
 -- Что лежит в ячейках: список id ДНК (до 3).
 local slots = {}
-local spinning = false
+local spinning = false -- окно заморожено: ждём ответ сервера или крутится колесо
+local wheelTurning = false
+local lastMixSent = 0
 
 local function owned(dnaId)
 	return player:GetAttribute(BeakerTypes.AttributeName(dnaId)) or 0
@@ -673,7 +675,19 @@ mixBtn.MouseButton1Click:Connect(function()
 	end
 	status.Text = "Машина гудит..."
 	status.TextColor3 = C.CreamDim
+	-- Сразу замораживаем окно: сервер сейчас спишет мензурки, и без этого колесо
+	-- перерисовалось бы пустым (серым) ещё до вращения.
+	spinning = true
+	local sent = os.clock()
+	lastMixSent = sent
 	remote:FireServer("Mix", selection())
+	task.delay(5, function()
+		-- Сервер не ответил: размораживаем, чтобы окно не зависло.
+		if lastMixSent == sent and not wheelTurning then
+			spinning = false
+			renderAll()
+		end
+	end)
 end)
 
 for _, id in ipairs(BeakerTypes.Order) do
@@ -697,16 +711,20 @@ remote.OnClientEvent:Connect(function(action, ok, message, mutantType)
 		end)
 	elseif action == "MixResult" then
 		if not ok then
+			spinning = false
 			status.Text = message
 			status.TextColor3 = RED_TEXT
+			renderAll()
 			return
 		end
 		spinning = true
+		wheelTurning = true
 		status.Text = "Крутим колесо..."
 		status.TextColor3 = C.CreamDim
 		local info = MutantTypes.Types[mutantType]
 		spinTo(info and info.Rarity or "Common", function()
 			spinning = false
+			wheelTurning = false
 			slots = {}
 			status.Text = "Готово! " .. message .. " в инвентаре"
 			status.TextColor3 = info and Rarity.Color(info.Rarity) or C.Cream
