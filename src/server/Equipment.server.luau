@@ -3,7 +3,7 @@
 -- Купленная вещь надевается сразу. Бонус действует только пока вещь надета:
 --   Ботинки   +5% к скорости бега
 --   Перчатки  перезарядка любого оружия на 5% быстрее
--- Здесь же выставляется итоговая скорость бега: базовая (16 или из TestSpeed) x бонус ботинок.
+-- Здесь же выставляется итоговая скорость бега: базовая (32) x бонус ботинок.
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -12,7 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EquipmentTypes = require(ReplicatedStorage:WaitForChild("EquipmentTypes"))
 
 local CONFIG = {
-	DefaultWalkSpeed = 16,
+	DefaultWalkSpeed = 32, -- обычная скорость бега (30.09.2026 автор взял свою тестовую скорость за норму)
 	Reach = 25, -- покупать можно только у прилавка
 	RequestCooldown = 0.25,
 }

@@ -19,14 +19,20 @@ local CONFIG = {
 	EjectDistanceMax = 9,
 	EjectTime = 0.55, -- сколько секунд летит
 	EjectHeight = 5, -- высота дуги
-	PlayerBaseSpeed = 16,
-	-- Скорость погони относительно обычной скорости игрока (16).
+	PlayerBaseSpeed = 32, -- обычная скорость игрока (без ботинок), как в Equipment.DefaultWalkSpeed
+	-- Скорость погони относительно обычной скорости игрока.
 	-- Моб чуть медленнее игрока: убежать можно, но впритык. Босс чуть быстрее:
 	-- от него спасают фора после подбора (PickupStunBonus) и ботинки.
 	MobChaseMultiplier = 0.95,
 	BossChaseMultiplier = 1.05,
 	EnrageSpeedMultiplier = 1.4,
 	EnrageSnapRadius = 12,
+	-- Злость: если оглушать моба и не подбирать мензурку, он злится.
+	IrritationLimit = 3, -- столько "пустых" оглушений подряд, и моб бросается на игрока
+	FuriousChaseMultiplier = 1.15, -- скорость злого моба относительно игрока
+	FuriousTime = 12, -- столько секунд злой моб гонится, потом остывает
+	KnockbackSpeed = 90, -- сила удара: насколько далеко отлетает игрок
+	KnockbackUp = 45,
 	CatchRadius = 6,
 	PickupRadius = 5,
 	BeakerScale = 2,
@@ -128,6 +134,8 @@ local function pickup(entry, player)
 
 	local model = entry.model
 	if model and model.Parent and not model:GetAttribute("AnyGrabbed") then
+		model:SetAttribute("PendingStun", false)
+		model:SetAttribute("Irritation", 0)
 		model:SetAttribute("AnyGrabbed", true)
 		model:SetAttribute("Angry", true)
 		model:SetAttribute("ChaseUserId", player.UserId)
@@ -226,6 +234,70 @@ local function showSleepZ(model, duration)
 	end)
 end
 
+-- Удар злого моба: сервер просит клиента отбросить своего персонажа (персонажем управляет клиент).
+local knockRemote = ReplicatedStorage:FindFirstChild("Knockback")
+if not knockRemote then
+	knockRemote = Instance.new("RemoteEvent")
+	knockRemote.Name = "Knockback"
+	knockRemote.Parent = ReplicatedStorage
+end
+
+-- Красные "!!" над злым мобом.
+local function showFuryMark(model, duration)
+	local root = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
+	if not root then return end
+	local _, size = model:GetBoundingBox()
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "FuryMark"
+	gui.Size = UDim2.fromOffset(60, 50)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, size.Y * 0.6 + 1.5, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 150
+	gui.Parent = root
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.fromScale(1, 1)
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.Text = "!!"
+	t.TextColor3 = Color3.fromRGB(255, 60, 50)
+	t.TextStrokeTransparency = 0
+	t.Parent = gui
+	task.delay(duration, function()
+		gui:Destroy()
+	end)
+end
+
+-- Моб устал от оглушений без подбора: бросается на того, кто его оглушал.
+local function goFurious(model, player)
+	local char = player and player.Character
+	if not char or not model.Parent then return end
+	model:SetAttribute("Irritation", 0)
+	model:SetAttribute("Stunned", false)
+	model:SetAttribute("StunId", (model:GetAttribute("StunId") or 0) + 1)
+	model:SetAttribute("Furious", true)
+	model:SetAttribute("Angry", true)
+	model:SetAttribute("Enraged", false)
+	model:SetAttribute("ChaseUserId", player.UserId)
+	model:SetAttribute("ChaseSpeed", CONFIG.PlayerBaseSpeed * CONFIG.FuriousChaseMultiplier)
+	local furyId = (model:GetAttribute("FuryId") or 0) + 1
+	model:SetAttribute("FuryId", furyId)
+	showFuryMark(model, CONFIG.FuriousTime)
+	task.delay(CONFIG.FuriousTime, function()
+		if model.Parent and model:GetAttribute("Furious") and model:GetAttribute("FuryId") == furyId then
+			model:SetAttribute("Furious", false)
+			model:SetAttribute("Angry", false)
+		end
+	end)
+end
+
+-- Оглушение закончилось, а мензурку так никто и не взял: моб злится сильнее.
+local function wastedStun(model)
+	if not model:GetAttribute("PendingStun") then return end
+	model:SetAttribute("PendingStun", false)
+	model:SetAttribute("Irritation", (model:GetAttribute("Irritation") or 0) + 1)
+end
+
 local Combat = {}
 Combat.CatchRadius = CONFIG.CatchRadius
 
@@ -236,11 +308,20 @@ end
 
 -- duration: сколько секунд цель оглушена (у каждого оружия своё). По умолчанию как у сетки.
 -- kind: каким оружием ("Net", "NetGun", "Tranq"). От транквилизатора моб засыпает, а не накрывается сеткой.
-function Combat.Stun(model, duration, kind)
+-- player: кто оглушил (на него бросится злой моб).
+function Combat.Stun(model, duration, kind, player)
 	duration = duration or CONFIG.NetStunDuration
 	if not model.Parent then return end
 	if model:GetAttribute("Angry") then return end
 	if model:GetAttribute("Stunned") then return end
+
+	-- Прошлую мензурку этого моба так и не подобрали: это "пустое" оглушение.
+	wastedStun(model)
+	if (model:GetAttribute("Irritation") or 0) >= CONFIG.IrritationLimit and player then
+		goFurious(model, player)
+		return
+	end
+	model:SetAttribute("PendingStun", true)
 
 	local stunId = (model:GetAttribute("StunId") or 0) + 1
 	model:SetAttribute("StunId", stunId)
@@ -271,7 +352,12 @@ function Combat.Stun(model, duration, kind)
 
 	for i = 1, count do
 		-- Вид ДНК зависит от моба: морковь роняет ДНК моркови, иногда смешанную.
-		local typeId = BeakerTypes.RollForMob(mobName, isBossModel(model))
+		-- Вид ДНК решается один раз на всю жизнь моба: сколько его ни оглушай, выпадет та же.
+		local typeId = model:GetAttribute("DnaType")
+		if not BeakerTypes.IsValid(typeId) then
+			typeId = BeakerTypes.RollForMob(mobName, isBossModel(model))
+			model:SetAttribute("DnaType", typeId)
+		end
 		local glass, liquid = makeBeaker(typeId)
 		local entry = {glass = glass, liquid = liquid, model = model}
 		table.insert(spawned, entry)
@@ -310,6 +396,11 @@ function Combat.Stun(model, duration, kind)
 			if e.glass.Parent then e.glass:Destroy() end
 			if e.liquid.Parent then e.liquid:Destroy() end
 		end
+		wastedStun(model)
+		if (model:GetAttribute("Irritation") or 0) >= CONFIG.IrritationLimit and model.Parent
+			and not model:GetAttribute("Angry") and not model:GetAttribute("Stunned") then
+			goFurious(model, player)
+		end
 	end)
 
 	task.delay(duration, function()
@@ -321,6 +412,23 @@ end
 
 function Combat.Caught(model, player)
 	if not model:GetAttribute("Angry") then return end
+
+	-- Злой моб бьёт: игрок отлетает, моб успокаивается.
+	if model:GetAttribute("Furious") then
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp then
+			local away = hrp.Position - model:GetPivot().Position
+			away = Vector3.new(away.X, 0, away.Z)
+			away = away.Magnitude > 0.1 and away.Unit or hrp.CFrame.LookVector * -1
+			knockRemote:FireClient(player, away * CONFIG.KnockbackSpeed + Vector3.new(0, CONFIG.KnockbackUp, 0))
+		end
+		model:SetAttribute("Furious", false)
+		model:SetAttribute("Angry", false)
+		local gui = model:FindFirstChild("FuryMark", true)
+		if gui then gui:Destroy() end
+		return
+	end
 
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -514,7 +622,7 @@ remote.OnServerEvent:Connect(function(player, aimPoint)
 	if hitModel then
 		task.delay(weapon.ReleaseDelay + flightTime, function()
 			if hitModel.Parent then
-				Combat.Stun(hitModel, weapon.StunDuration, kind)
+				Combat.Stun(hitModel, weapon.StunDuration, kind, player)
 			end
 		end)
 	end

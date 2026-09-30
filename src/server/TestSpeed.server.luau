@@ -4,7 +4,7 @@
 
 local Players = game:GetService("Players")
 
-local ENABLED = true
+local ENABLED = false -- 32 теперь обычная скорость (Equipment.DefaultWalkSpeed), ускорение не нужно
 local TEST_SPEED = 32
 
 local function onPlayer(player)
