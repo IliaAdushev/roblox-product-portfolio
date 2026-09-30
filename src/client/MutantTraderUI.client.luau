@@ -240,7 +240,7 @@ local function renderMutants()
 	for _, m in ipairs(lastMutants) do
 		local info = MutantTypes.Types[m.Type]
 		if info then
-			local sub = MutantTypes.RarityName(m.Type) .. " · " .. (MutantTypes.CollectionNames[info.Collection] or "") .. " · $" .. MutantTypes.Income(m.Type) .. "/сек"
+			local sub = MutantTypes.RarityName(m.Type) .. " · ур. " .. MutantTypes.Level(m.Level) .. " · $" .. MutantTypes.Income(m.Type, m.Level) .. "/сек"
 			if m.Placed then
 				sub ..= " · стоит на базе"
 			end

@@ -33,6 +33,7 @@ local ACCENT = Color3.fromRGB(150, 100, 230)
 local BTN_GO = Color3.fromRGB(60, 150, 90)
 local BTN_BACK = Color3.fromRGB(150, 80, 60)
 local BTN_OFF = Color3.fromRGB(80, 80, 90)
+local BTN_UP = Color3.fromRGB(70, 110, 200) -- тема делает её латунной
 
 local onPhone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 
@@ -363,7 +364,7 @@ local function renderMutants()
 	-- переезжают и под курсором оказывается кнопка другого мутанта.
 	local sorted = table.clone(mutantList)
 	table.sort(sorted, function(a, b)
-		local ia, ib = MutantTypes.Income(a.Type), MutantTypes.Income(b.Type)
+		local ia, ib = MutantTypes.Income(a.Type, a.Level), MutantTypes.Income(b.Type, b.Level)
 		if ia ~= ib then
 			return ia > ib
 		end
@@ -372,7 +373,8 @@ local function renderMutants()
 	for _, m in ipairs(sorted) do
 		local info = MutantTypes.Types[m.Type]
 		if info then
-			local sub = MutantTypes.RarityName(m.Type) .. " · " .. (MutantTypes.CollectionNames[info.Collection] or "") .. " · $" .. MutantTypes.Income(m.Type) .. "/сек" .. (m.Placed and " · на базе" or "")
+			local level = MutantTypes.Level(m.Level)
+			local sub = MutantTypes.RarityName(m.Type) .. " · ур. " .. level .. " · $" .. MutantTypes.Income(m.Type, m.Level) .. "/сек" .. (m.Placed and " · на базе" or "")
 			local row = makeRow(info.Color, MutantTypes.DisplayName(m.Type), sub,
 				m.Placed and "Снять" or "На базу", m.Placed and BTN_BACK or BTN_GO, function()
 					baseRemote:FireServer(m.Placed and "Unplace" or "Place", m.Id)
@@ -381,6 +383,31 @@ local function renderMutants()
 			local name = row:FindFirstChildWhichIsA("TextLabel")
 			if name then
 				name.TextColor3 = MutantTypes.RarityColor(m.Type)
+			end
+			-- Эволюция: кнопка улучшения слева от "На базу", текст строки ужимается.
+			for _, label in ipairs(row:GetChildren()) do
+				if label:IsA("TextLabel") then
+					label.Size = UDim2.new(1, -262, 0, label.Size.Y.Offset)
+				end
+			end
+			local price = MutantTypes.UpgradePrice(m.Type, m.Level)
+			local up = Instance.new("TextButton")
+			up.AnchorPoint = Vector2.new(1, 0.5)
+			up.Position = UDim2.new(1, -132, 0.5, 0)
+			up.Size = UDim2.fromOffset(78, 42)
+			up.Font = Enum.Font.GothamBold
+			up.TextSize = 13
+			up.TextWrapped = true
+			up.TextColor3 = Color3.new(1, 1, 1)
+			up.Text = price and ("Ур. " .. (level + 1) .. "\n$" .. price) or "Макс."
+			up.BackgroundColor3 = (price and (player:GetAttribute("Money") or 0) >= price) and BTN_UP or BTN_OFF
+			up.AutoButtonColor = price ~= nil
+			up.Parent = row
+			Instance.new("UICorner", up).CornerRadius = UDim.new(0, 8)
+			if price then
+				up.MouseButton1Click:Connect(function()
+					baseRemote:FireServer("Upgrade", m.Id)
+				end)
 			end
 		end
 	end
@@ -574,6 +601,8 @@ baseRemote.OnClientEvent:Connect(function(action, a, b, c)
 		refreshIfOpen("Mutants")
 	elseif action == "Notice" then
 		setStatus(a, RED)
+	elseif action == "Upgraded" then
+		setStatus(a, GREEN)
 	elseif action == "Offline" then
 		toast("Пока тебя не было " .. b .. " мин, мутанты заработали $" .. a, GREEN)
 	end

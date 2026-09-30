@@ -30,7 +30,7 @@ end
 
 local function newData()
 	-- Beakers это инвентарь мензурок: {[вид_ДНК] = количество}, например {Garden = 3, GardenRare = 1}.
-	-- Mutants это список мутантов игрока: {{Id = "...", Type = "Tomato", Placed = true}, ...}.
+	-- Mutants это список мутантов игрока: {{Id = "...", Type = "Tomato", Placed = true, Level = 2}, ...} (Level нет = ур. 1).
 	-- Placed = true у мутанта значит, что он стоит на базе и приносит доход.
 	-- Equipment это купленная экипировка: {"Boots", "Gloves"}.
 	-- LastOnline это время последнего сохранения, по нему считается доход вне игры.
@@ -340,6 +340,20 @@ local function setMutantPlaced(player, mutantId, placed)
 	return false
 end
 
+-- Меняет уровень мутанта (эволюция). Деньги списывает вызывающий.
+local function setMutantLevel(player, mutantId, level)
+	local s = sessions[player]
+	if not s or not s.Data then return false end
+	for _, m in ipairs(s.Data.Mutants) do
+		if m.Id == mutantId then
+			m.Level = MutantTypes.Level(level)
+			s.Dirty = true
+			return true
+		end
+	end
+	return false
+end
+
 -- Секунды вне игры с прошлого захода. Отдаёт один раз, потом 0 (чтобы не выплатить дважды).
 local function takeOfflineSeconds(player)
 	local s = sessions[player]
@@ -433,6 +447,7 @@ _G.Money = {
 	AddMutant = addMutant,
 	RemoveMutant = removeMutant,
 	SetMutantPlaced = setMutantPlaced,
+	SetMutantLevel = setMutantLevel,
 	TakeOfflineSeconds = takeOfflineSeconds,
 	GetOwnedEquipment = getOwnedEquipment,
 	GetEquipped = getEquipped,

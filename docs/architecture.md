@@ -79,7 +79,7 @@
 |---|---|---|
 | `_G.GetZoneAt(pos)` | MapBuilder | Имя зоны по координатам: `"Center"`, `"Zone1"`, `"Zone2"` |
 | `_G.Combat` | CombatManager | `Stun(model, секунды)`, `Caught(model, player)`, `GetChaseTarget(model)` |
-| `_G.Money` | MoneyManager | `Get/Set/Add/Spend` деньги; `GetBeakers(player, вид?)`, `AddBeakers(player, n, вид)`, `GetBeakerInventory`; `GetMutants`, `AddMutant(player, вид)`, `RemoveMutant(player, id)`; `SetMutantPlaced(player, id, да/нет)`, `TakeOfflineSeconds`; `GetBaseLevel`, `SetBaseLevel`; `GetEquipped`, `SetEquipped(player, id, да/нет)`; `GetOwnedWeapons`, `AddOwnedWeapon`; `GetOwnedEquipment`, `AddOwnedEquipment` |
+| `_G.Money` | MoneyManager | `Get/Set/Add/Spend` деньги; `GetBeakers(player, вид?)`, `AddBeakers(player, n, вид)`, `GetBeakerInventory`; `GetMutants`, `AddMutant(player, вид)`, `RemoveMutant(player, id)`; `SetMutantPlaced(player, id, да/нет)`, `SetMutantLevel(player, id, уровень)`, `TakeOfflineSeconds`; `GetBaseLevel`, `SetBaseLevel`; `GetEquipped`, `SetEquipped(player, id, да/нет)`; `GetOwnedWeapons`, `AddOwnedWeapon`; `GetOwnedEquipment`, `AddOwnedEquipment` |
 
 ### RemoteEvent (связь клиент ↔ сервер)
 
@@ -92,7 +92,7 @@
 | `WeaponShopRemote` | WeaponShop | `Open`, `RequestCatalog`/`Catalog`, `Buy`/`BuyResult` |
 | `MixerRemote` | MixerStation | `Open`, `Mix(выбор)` → `MixResult(ок, текст, вид, золотой)` |
 | `WeaponFX` | CombatManager | сервер → все: выстрел ружья-сетки или транквилизатора |
-| `BaseRemote` | MutantBase | `RequestList`/`List`, `Place(id)`, `Unplace(id)`, `Notice`, `Offline(сумма, минуты)` |
+| `BaseRemote` | MutantBase | `RequestList`/`List`, `Place(id)`, `Unplace(id)`, `Upgrade(id)`/`Upgraded`, `Notice`, `Offline(сумма, минуты)` |
 | `MutantTraderRemote` | MutantTrader | `Open`, `RequestData`/`Data`, `SellBeaker(вид, n)`, `SellMutant(id)`, `Result` |
 | `EquipmentRemote` | Equipment | `Open`, `RequestCatalog`/`Catalog`, `Buy`/`BuyResult`, `Equip(id)`, `Unequip(id)` |
 | `BaseUpgradeRemote` | BaseUpgrade | `RequestInfo`/`Info(уровень)`, `Upgrade` → `Result(ок, текст)` |

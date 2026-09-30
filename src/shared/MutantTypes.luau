@@ -154,15 +154,43 @@ function MutantTypes.Roll(poolList, roll)
 	return poolList[#poolList] and poolList[#poolList].Id
 end
 
-function MutantTypes.Income(typeId)
-	local info = MutantTypes.Types[typeId]
-	return info and info.IncomePerSecond or 0
+-- Эволюция: мутанта можно улучшать за деньги до MaxLevel.
+-- Каждый уровень добавляет LevelBonus к доходу и цене продажи (ур. 5 = x3).
+-- Цена перехода на следующий уровень = SellPrice * UpgradeCostFactor * текущий уровень.
+MutantTypes.MaxLevel = 5
+MutantTypes.LevelBonus = 0.5
+MutantTypes.UpgradeCostFactor = 1.5
+
+local function levelOf(level)
+	return math.clamp(math.floor(tonumber(level) or 1), 1, MutantTypes.MaxLevel)
 end
 
-function MutantTypes.SellPrice(typeId)
-	local info = MutantTypes.Types[typeId]
-	return info and info.SellPrice or 0
+local function levelMultiplier(level)
+	return 1 + MutantTypes.LevelBonus * (levelOf(level) - 1)
 end
+
+-- Доход в секунду с учётом уровня (level можно не передавать: тогда ур. 1).
+function MutantTypes.Income(typeId, level)
+	local info = MutantTypes.Types[typeId]
+	return info and math.floor(info.IncomePerSecond * levelMultiplier(level) + 0.5) or 0
+end
+
+function MutantTypes.SellPrice(typeId, level)
+	local info = MutantTypes.Types[typeId]
+	return info and math.floor(info.SellPrice * levelMultiplier(level)) or 0
+end
+
+-- Сколько стоит улучшить мутанта с уровня level; nil, если уровень уже максимальный.
+function MutantTypes.UpgradePrice(typeId, level)
+	local info = MutantTypes.Types[typeId]
+	local lvl = levelOf(level)
+	if not info or lvl >= MutantTypes.MaxLevel then
+		return nil
+	end
+	return math.floor(info.SellPrice * MutantTypes.UpgradeCostFactor * lvl)
+end
+
+MutantTypes.Level = levelOf
 
 function MutantTypes.DisplayName(typeId)
 	local info = MutantTypes.Types[typeId]

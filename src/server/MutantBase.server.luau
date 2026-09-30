@@ -67,7 +67,7 @@ end
 local function incomeOf(list)
 	local sum = 0
 	for _, m in ipairs(list) do
-		sum += MutantTypes.Income(m.Type)
+		sum += MutantTypes.Income(m.Type, m.Level)
 	end
 	return sum
 end
@@ -90,7 +90,8 @@ local function makeLabel(model, m)
 	local name = Instance.new("TextLabel")
 	name.Size = UDim2.new(1, 0, 0.55, 0)
 	name.BackgroundTransparency = 1
-	name.Text = MutantTypes.DisplayName(m.Type)
+	local level = MutantTypes.Level(m.Level)
+	name.Text = MutantTypes.DisplayName(m.Type) .. (level > 1 and (" ур. " .. level) or "")
 	name.Font = Enum.Font.GothamBold
 	name.TextScaled = true
 	name.TextColor3 = MutantTypes.RarityColor(m.Type)
@@ -101,7 +102,7 @@ local function makeLabel(model, m)
 	income.Position = UDim2.new(0, 0, 0.55, 0)
 	income.Size = UDim2.new(1, 0, 0.45, 0)
 	income.BackgroundTransparency = 1
-	income.Text = "+$" .. MutantTypes.Income(m.Type) .. "/сек"
+	income.Text = "+$" .. MutantTypes.Income(m.Type, m.Level) .. "/сек"
 	income.Font = Enum.Font.GothamBold
 	income.TextScaled = true
 	income.TextColor3 = Color3.fromRGB(120, 240, 130)
@@ -247,6 +248,25 @@ remote.OnServerEvent:Connect(function(player, action, mutantId)
 	elseif action == "Unplace" then
 		if not mutant.Placed then return end
 		_G.Money.SetMutantPlaced(player, mutantId, false)
+	elseif action == "Upgrade" then
+		local price = MutantTypes.UpgradePrice(mutant.Type, mutant.Level)
+		if not price then
+			remote:FireClient(player, "Notice", "Этот мутант уже максимального уровня")
+			return
+		end
+		if not _G.Money.Spend(player, price) then
+			remote:FireClient(player, "Notice", "Не хватает денег: нужно $" .. price)
+			return
+		end
+		local newLevel = MutantTypes.Level(mutant.Level) + 1
+		_G.Money.SetMutantLevel(player, mutantId, newLevel)
+		-- Модель на базе пересоздаётся, чтобы обновилась табличка с уровнем и доходом.
+		local w = st.walkers[mutantId]
+		if w then
+			w.model:Destroy()
+			st.walkers[mutantId] = nil
+		end
+		remote:FireClient(player, "Upgraded", MutantTypes.DisplayName(mutant.Type) .. " теперь ур. " .. newLevel .. ": $" .. MutantTypes.Income(mutant.Type, newLevel) .. "/сек")
 	else
 		return
 	end
