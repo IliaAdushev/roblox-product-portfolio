@@ -513,6 +513,14 @@ function Combat.Caught(model, player)
 	model:SetAttribute("Enraged", false)
 	model:SetAttribute("AnyGrabbed", false)
 
+	-- Моб догнал и ударил: игрок отлетает (как от злого моба).
+	if hrp then
+		local away = hrp.Position - model:GetPivot().Position
+		away = Vector3.new(away.X, 0, away.Z)
+		away = away.Magnitude > 0.1 and away.Unit or hrp.CFrame.LookVector * -1
+		knockRemote:FireClient(player, away * CONFIG.KnockbackSpeed + Vector3.new(0, CONFIG.KnockbackUp, 0))
+	end
+
 	local stunId = (model:GetAttribute("StunId") or 0) + 1
 	model:SetAttribute("StunId", stunId)
 

@@ -9,7 +9,15 @@ local CONFIG = {
 	Brightness = 2.5,
 	Ambient = Color3.fromRGB(105, 105, 105),
 	OutdoorAmbient = Color3.fromRGB(135, 135, 135),
-	ShadowSoftness = 0.3,
+	ShadowSoftness = 0.15, -- чёткие, но не резкие тени
+	-- Отражения неба и мягкий свет от окружения на материалах (дерево, металл, камень).
+	EnvironmentDiffuseScale = 1,
+	EnvironmentSpecularScale = 1,
+
+	-- Объёмные облака над картой.
+	CloudCover = 0.55,
+	CloudDensity = 0.35,
+	CloudColor = Color3.fromRGB(255, 255, 255),
 
 	-- Дымка: далёкий лес становится голубоватым, ближнее остаётся чётким.
 	AtmosphereDensity = 0.28,
@@ -38,6 +46,23 @@ Lighting.Ambient = CONFIG.Ambient
 Lighting.OutdoorAmbient = CONFIG.OutdoorAmbient
 Lighting.ShadowSoftness = CONFIG.ShadowSoftness
 Lighting.GlobalShadows = true
+Lighting.EnvironmentDiffuseScale = CONFIG.EnvironmentDiffuseScale
+Lighting.EnvironmentSpecularScale = CONFIG.EnvironmentSpecularScale
+
+-- Самый красивый режим света (Future) скриптом включить нельзя: Roblox разрешает это только
+-- в Studio (Lighting › Technology). Пробуем, а если нельзя, пишем подсказку в Output.
+local ok = pcall(function()
+	Lighting.Technology = Enum.Technology.Future
+end)
+if not ok and Lighting.Technology ~= Enum.Technology.Future then
+	warn("[LightingSetup] Для лучшей картинки поставь в Studio: Lighting › Technology = Future")
+end
+
+local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+clouds.Cover = CONFIG.CloudCover
+clouds.Density = CONFIG.CloudDensity
+clouds.Color = CONFIG.CloudColor
+clouds.Parent = workspace.Terrain
 
 -- Эффект создаётся один раз; если он уже есть (например, сделан в Studio), просто настраиваем его.
 local function effect(className)

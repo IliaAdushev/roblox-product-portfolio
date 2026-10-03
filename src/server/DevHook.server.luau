@@ -90,3 +90,36 @@ hook.OnInvoke = function(action, ...)
 	end
 	return fn(player, ...)
 end
+
+-- Тест спутников (только Studio): если у игрока нет ни одного легендарного мутанта,
+-- при заходе выдаём по одному Золотому урожаю и Древню. Выключить: GRANT_TEST_LEGENDARIES = false.
+local GRANT_TEST_LEGENDARIES = true
+local MutantTypes = require(game:GetService("ReplicatedStorage"):WaitForChild("MutantTypes"))
+
+local function grantLegendaries(player)
+	if not GRANT_TEST_LEGENDARIES or not _G.Money then return end
+	for _, m in ipairs(_G.Money.GetMutants(player)) do
+		local info = MutantTypes.Types[m.Type]
+		if info and info.Rarity == "Legendary" then
+			return
+		end
+	end
+	_G.Money.AddMutant(player, "GoldenHarvest")
+	_G.Money.AddMutant(player, "Ancient")
+	print("[DevHook] Выданы тестовые легендарные мутанты: Золотой урожай и Древень")
+end
+
+local function watchGrant(player)
+	if player:GetAttribute("DataLoaded") then
+		task.spawn(grantLegendaries, player)
+	end
+	player:GetAttributeChangedSignal("DataLoaded"):Connect(function()
+		if player:GetAttribute("DataLoaded") then
+			grantLegendaries(player)
+		end
+	end)
+end
+Players.PlayerAdded:Connect(watchGrant)
+for _, p in ipairs(Players:GetPlayers()) do
+	watchGrant(p)
+end
