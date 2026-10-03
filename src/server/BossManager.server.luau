@@ -1,3 +1,4 @@
+local Shapes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shapes"))
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 
@@ -171,8 +172,7 @@ BUILDERS.Scarecrow = function(K)
 	local function part(name, shape, size, color, material, collide)
 		local p = Instance.new("Part")
 		p.Name = name
-		p.Shape = shape
-		p.Size = size * K
+		Shapes.Apply(p, shape, size * K)
 		p.Color = color
 		p.Material = material
 		p.CanCollide = collide
@@ -372,8 +372,7 @@ BUILDERS.Leshy = function(K)
 	local function part(name, shape, size, color, material, collide)
 		local p = Instance.new("Part")
 		p.Name = name
-		p.Shape = shape
-		p.Size = size * K
+		Shapes.Apply(p, shape, size * K)
 		p.Color = color
 		p.Material = material
 		p.CanCollide = collide

@@ -1,3 +1,4 @@
+local Shapes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shapes"))
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 
@@ -196,8 +197,7 @@ local function legsAndArms(model, root, legLen, hipGap, shoulderY, armLen, bodyC
 	local function part(name, size, color, material, collide)
 		local p = Instance.new("Part")
 		p.Name = name
-		p.Shape = Ball
-		p.Size = size
+		Shapes.Apply(p, Ball, size)
 		p.Color = color
 		p.Material = material
 		p.CanCollide = collide or false
@@ -279,9 +279,9 @@ BUILDERS.Carrot = function(K)
 	local DARK = Color3.fromRGB(35, 25, 15)
 
 	local legLen = 1.5 * K
-	local bodyLen = 2.6 * K
+	local bodyLen = 3.2 * K
 	local topR = 0.95 * K
-	local tipR = 0.18 * K
+	local tipR = 0.16 * K
 
 	local root = Instance.new("Part")
 	root.Name = "Root"
@@ -301,8 +301,7 @@ BUILDERS.Carrot = function(K)
 		local up = (math.abs(d.Unit.Y) > 0.98) and Vector3.xAxis or Vector3.yAxis
 		local p = Instance.new("Part")
 		p.Name = "Body"
-		p.Shape = Enum.PartType.Cylinder
-		p.Size = Vector3.new(len, (dTop + dBot), (dTop + dBot))
+		Shapes.Apply(p, Enum.PartType.Cylinder, Vector3.new(len, (dTop + dBot), (dTop + dBot)))
 		p.CFrame = CFrame.lookAt(mid, mid + d, up) * CFrame.Angles(0, math.rad(90), 0)
 		p.Color = color
 		p.Material = Enum.Material.SmoothPlastic
@@ -325,10 +324,24 @@ BUILDERS.Carrot = function(K)
 	end
 
 	local topY = base + bodyLen
+	-- Бороздки поперёк тела: так морковь узнаётся издалека.
+	for i = 1, 4 do
+		local t = 0.2 + i * 0.16
+		local r = tipR + (topR - tipR) * (t ^ 0.7)
+		local groove = Instance.new("Part")
+		groove.Name = "Groove"
+		Shapes.Apply(groove, Enum.PartType.Cylinder, Vector3.new(0.08 * K, r * 2 + 0.06 * K, r * 2 + 0.06 * K))
+		groove.CFrame = CFrame.new(0, base + bodyLen * t, 0) * CFrame.Angles(0, 0, math.pi / 2)
+		groove.Color = tint(ORANGE, -0.18)
+		groove.Material = Enum.Material.SmoothPlastic
+		groove.Anchored = true
+		groove.CanCollide = false
+		groove.Parent = model
+	end
+	-- Макушка приплюснутая, а не шар: иначе морковь похожа на лампочку.
 	local crown = Instance.new("Part")
 	crown.Name = "Crown"
-	crown.Shape = Enum.PartType.Ball
-	crown.Size = Vector3.new(topR * 2.1, topR * 2.1, topR * 2.1)
+	Shapes.Apply(crown, Enum.PartType.Ball, Vector3.new(topR * 2.05, topR * 0.9, topR * 2.05))
 	crown.CFrame = CFrame.new(0, topY, 0)
 	crown.Color = tint(ORANGE, 0.06)
 	crown.Material = Enum.Material.SmoothPlastic
@@ -336,12 +349,11 @@ BUILDERS.Carrot = function(K)
 	crown.CanCollide = true
 	crown.Parent = model
 
-	for i = 1, 5 do
-		local ang = i * (math.pi * 2 / 5) + rng:NextNumber(-0.15, 0.15)
+	for i = 1, 8 do
+		local ang = i * (math.pi * 2 / 8) + rng:NextNumber(-0.15, 0.15)
 		local leaf = Instance.new("Part")
 		leaf.Name = "Leaf"
-		leaf.Shape = Enum.PartType.Ball
-		leaf.Size = Vector3.new(0.32, 0.32, 2.1) * K
+		Shapes.Apply(leaf, Enum.PartType.Ball, Vector3.new(0.4, 0.36, 2.8) * K)
 		leaf.Color = LEAF
 		leaf.Material = Enum.Material.Grass
 		leaf.Anchored = true
@@ -357,8 +369,7 @@ BUILDERS.Carrot = function(K)
 		local ex, ey = sx * 0.4 * K, -0.05 * K
 		local eye = Instance.new("Part")
 		eye.Name = "Eye"
-		eye.Shape = Enum.PartType.Ball
-		eye.Size = Vector3.new(0.34, 0.34, 0.2) * K
+		Shapes.Apply(eye, Enum.PartType.Ball, Vector3.new(0.34, 0.34, 0.2) * K)
 		eye.Color = DARK
 		eye.Material = Enum.Material.SmoothPlastic
 		eye.Anchored = true
@@ -369,8 +380,7 @@ BUILDERS.Carrot = function(K)
 
 		local brow = Instance.new("Part")
 		brow.Name = "Brow"
-		brow.Shape = Enum.PartType.Ball
-		brow.Size = Vector3.new(0.5, 0.14, 0.16) * K
+		Shapes.Apply(brow, Enum.PartType.Ball, Vector3.new(0.5, 0.14, 0.16) * K)
 		brow.Color = DARK
 		brow.Material = Enum.Material.SmoothPlastic
 		brow.Anchored = true
@@ -382,8 +392,7 @@ BUILDERS.Carrot = function(K)
 
 	local mouth = Instance.new("Part")
 	mouth.Name = "Mouth"
-	mouth.Shape = Enum.PartType.Ball
-	mouth.Size = Vector3.new(0.55, 0.16, 0.16) * K
+	Shapes.Apply(mouth, Enum.PartType.Ball, Vector3.new(0.55, 0.16, 0.16) * K)
 	mouth.Color = DARK
 	mouth.Material = Enum.Material.SmoothPlastic
 	mouth.Anchored = true
@@ -422,8 +431,7 @@ BUILDERS.Tomato = function(K)
 	local bodyY = legLen + R * 0.9
 	local body = Instance.new("Part")
 	body.Name = "Body"
-	body.Shape = Enum.PartType.Ball
-	body.Size = Vector3.new(R * 2, R * 1.9, R * 2)
+	Shapes.Apply(body, Enum.PartType.Ball, Vector3.new(R * 2, R * 1.9, R * 2))
 	body.Color = RED
 	body.Material = Enum.Material.SmoothPlastic
 	body.Anchored = true
@@ -433,8 +441,7 @@ BUILDERS.Tomato = function(K)
 
 	local shine = Instance.new("Part")
 	shine.Name = "Shine"
-	shine.Shape = Enum.PartType.Ball
-	shine.Size = Vector3.new(0.45, 0.3, 0.1) * K
+	Shapes.Apply(shine, Enum.PartType.Ball, Vector3.new(0.45, 0.3, 0.1) * K)
 	shine.Color = tint(RED, 0.35)
 	shine.Material = Enum.Material.SmoothPlastic
 	shine.Anchored = true
@@ -446,8 +453,7 @@ BUILDERS.Tomato = function(K)
 		local ang = i * (math.pi * 2 / 5)
 		local leaf = Instance.new("Part")
 		leaf.Name = "Leaf"
-		leaf.Shape = Enum.PartType.Ball
-		leaf.Size = Vector3.new(0.3, 0.24, 1.0) * K
+		Shapes.Apply(leaf, Enum.PartType.Ball, Vector3.new(0.3, 0.24, 1.0) * K)
 		leaf.Color = LEAF
 		leaf.Material = Enum.Material.Grass
 		leaf.Anchored = true
@@ -458,8 +464,7 @@ BUILDERS.Tomato = function(K)
 	end
 	local stem = Instance.new("Part")
 	stem.Name = "Stem"
-	stem.Shape = Enum.PartType.Ball
-	stem.Size = Vector3.new(0.22, 0.45, 0.22) * K
+	Shapes.Apply(stem, Enum.PartType.Ball, Vector3.new(0.22, 0.45, 0.22) * K)
 	stem.Color = LEAF
 	stem.Material = Enum.Material.Grass
 	stem.Anchored = true
@@ -472,8 +477,7 @@ BUILDERS.Tomato = function(K)
 		local ex, ey = sx * 0.42 * K, 0.1 * K
 		local eye = Instance.new("Part")
 		eye.Name = "Eye"
-		eye.Shape = Enum.PartType.Ball
-		eye.Size = Vector3.new(0.36, 0.36, 0.2) * K
+		Shapes.Apply(eye, Enum.PartType.Ball, Vector3.new(0.36, 0.36, 0.2) * K)
 		eye.Color = DARK
 		eye.Material = Enum.Material.SmoothPlastic
 		eye.Anchored = true
@@ -483,8 +487,7 @@ BUILDERS.Tomato = function(K)
 
 		local brow = Instance.new("Part")
 		brow.Name = "Brow"
-		brow.Shape = Enum.PartType.Ball
-		brow.Size = Vector3.new(0.5, 0.14, 0.16) * K
+		Shapes.Apply(brow, Enum.PartType.Ball, Vector3.new(0.5, 0.14, 0.16) * K)
 		brow.Color = DARK
 		brow.Material = Enum.Material.SmoothPlastic
 		brow.Anchored = true
@@ -496,8 +499,7 @@ BUILDERS.Tomato = function(K)
 
 	local mouth = Instance.new("Part")
 	mouth.Name = "Mouth"
-	mouth.Shape = Enum.PartType.Ball
-	mouth.Size = Vector3.new(0.6, 0.18, 0.16) * K
+	Shapes.Apply(mouth, Enum.PartType.Ball, Vector3.new(0.6, 0.18, 0.16) * K)
 	mouth.Color = DARK
 	mouth.Material = Enum.Material.SmoothPlastic
 	mouth.Anchored = true
@@ -523,7 +525,7 @@ BUILDERS.Pumpkin = function(K)
 	local GLOW = Color3.fromRGB(255, 200, 60)
 
 	local legLen = 1.4 * K
-	local Rx, Ry = 1.35 * K, 1.15 * K
+	local Rx, Ry = 1.55 * K, 1.1 * K
 
 	local root = Instance.new("Part")
 	root.Name = "Root"
@@ -537,8 +539,7 @@ BUILDERS.Pumpkin = function(K)
 	local bodyY = legLen + Ry * 0.95
 	local body = Instance.new("Part")
 	body.Name = "Body"
-	body.Shape = Enum.PartType.Ball
-	body.Size = Vector3.new(Rx * 2, Ry * 2, Rx * 2)
+	Shapes.Apply(body, Enum.PartType.Ball, Vector3.new(Rx * 2, Ry * 2, Rx * 2))
 	body.Color = ORANGE
 	body.Material = Enum.Material.SmoothPlastic
 	body.Anchored = true
@@ -546,24 +547,23 @@ BUILDERS.Pumpkin = function(K)
 	body.CFrame = CFrame.new(0, bodyY, 0)
 	body.Parent = model
 
-	for i = 1, 8 do
-		local ang = i * (math.pi / 4)
+	-- Глубокие тёмные дольки: главный признак тыквы.
+	for i = 1, 10 do
+		local ang = i * (math.pi / 5)
 		local rib = Instance.new("Part")
 		rib.Name = "Rib"
-		rib.Shape = Enum.PartType.Ball
-		rib.Size = Vector3.new(0.14, Ry * 1.9, 0.55) * K
-		rib.Color = tint(ORANGE, -0.1)
+		Shapes.Apply(rib, Enum.PartType.Ball, Vector3.new(Rx * 0.42, Ry * 1.98, Rx * 0.75))
+		rib.Color = tint(ORANGE, -0.2)
 		rib.Material = Enum.Material.SmoothPlastic
 		rib.Anchored = true
 		rib.CanCollide = false
-		rib.CFrame = CFrame.new(0, bodyY, 0) * CFrame.Angles(0, ang, 0) * CFrame.new(Rx * 0.94, 0, 0)
+		rib.CFrame = CFrame.new(0, bodyY, 0) * CFrame.Angles(0, ang, 0) * CFrame.new(Rx * 0.8, 0, 0)
 		rib.Parent = model
 	end
 
 	local stemA = Instance.new("Part")
 	stemA.Name = "Stem"
-	stemA.Shape = Enum.PartType.Ball
-	stemA.Size = Vector3.new(0.4, 0.7, 0.4) * K
+	Shapes.Apply(stemA, Enum.PartType.Ball, Vector3.new(0.4, 0.7, 0.4) * K)
 	stemA.Color = STEM
 	stemA.Material = Enum.Material.Grass
 	stemA.Anchored = true
@@ -572,8 +572,7 @@ BUILDERS.Pumpkin = function(K)
 	stemA.Parent = model
 	local stemB = Instance.new("Part")
 	stemB.Name = "Stem"
-	stemB.Shape = Enum.PartType.Ball
-	stemB.Size = Vector3.new(0.32, 0.5, 0.32) * K
+	Shapes.Apply(stemB, Enum.PartType.Ball, Vector3.new(0.32, 0.5, 0.32) * K)
 	stemB.Color = STEM
 	stemB.Material = Enum.Material.Grass
 	stemB.Anchored = true
@@ -581,45 +580,40 @@ BUILDERS.Pumpkin = function(K)
 	stemB.CFrame = CFrame.new(0.2 * K, bodyY + Ry * 1.3, 0) * CFrame.Angles(0, 0, math.rad(35))
 	stemB.Parent = model
 
-	local R = Rx
-	for _, sx in ipairs({-1, 1}) do
-		local ex, ey = sx * 0.46 * K, 0.15 * K
-		local eye = Instance.new("Part")
-		eye.Name = "Eye"
-		eye.Shape = Enum.PartType.Ball
-		eye.Size = Vector3.new(0.44, 0.44, 0.2) * K
-		eye.Color = GLOW
-		eye.Material = Enum.Material.Neon
-		eye.Anchored = true
-		eye.CanCollide = false
-		eye.CFrame = CFrame.new(ex, bodyY + ey, onBall(R, ex, ey) - 0.05 * K)
-			* CFrame.Angles(0, 0, sx * math.rad(20))
-		eye.Parent = model
+	-- Лицо фонаря-тыквы: вырезанные треугольные глаза и зубастый рот, светятся изнутри.
+	local faceZ = -Rx * 0.98
+	local function carved(name, size, cf)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.CFrame = cf
+		p.Color = GLOW
+		p.Material = Enum.Material.Neon
+		p.Anchored = true
+		p.CanCollide = false
+		p.Parent = model
+		return p
 	end
-	local mouth = Instance.new("Part")
-	mouth.Name = "Mouth"
-	mouth.Shape = Enum.PartType.Ball
-	mouth.Size = Vector3.new(0.9, 0.3, 0.2) * K
-	mouth.Color = GLOW
-	mouth.Material = Enum.Material.Neon
-	mouth.Anchored = true
-	mouth.CanCollide = false
-	local my = -0.4 * K
-	mouth.CFrame = CFrame.new(0, bodyY + my, onBall(R, 0, my) - 0.05 * K)
-	mouth.Parent = model
-	for _, sx in ipairs({-1.6, -0.55, 0.55, 1.6}) do
-		local tx = sx * 0.13 * K
-		local tooth = Instance.new("Part")
-		tooth.Name = "Tooth"
-		tooth.Shape = Enum.PartType.Ball
-		tooth.Size = Vector3.new(0.14, 0.18, 0.12) * K
+	for _, sx in ipairs({-1, 1}) do
+		-- Ромб, повёрнутый на 45°, читается как вырезанный треугольник.
+		carved("Eye", Vector3.new(0.48, 0.48, 0.15) * K,
+			CFrame.new(sx * 0.5 * K, bodyY + 0.22 * K, faceZ) * CFrame.Angles(0, 0, math.rad(45)))
+		carved("Brow", Vector3.new(0.5, 0.12, 0.16) * K,
+			CFrame.new(sx * 0.5 * K, bodyY + 0.6 * K, faceZ - 0.02 * K) * CFrame.Angles(0, 0, sx * math.rad(25))).Color = tint(ORANGE, -0.35)
+	end
+	carved("Nose", Vector3.new(0.26, 0.26, 0.15) * K, CFrame.new(0, bodyY - 0.05 * K, faceZ) * CFrame.Angles(0, 0, math.rad(45)))
+	carved("Mouth", Vector3.new(1.3, 0.34, 0.15) * K, CFrame.new(0, bodyY - 0.45 * K, faceZ + 0.04 * K))
+	for i = -2, 2 do
+		local tooth = carved("Tooth", Vector3.new(0.18, 0.18, 0.17) * K,
+			CFrame.new(i * 0.26 * K, bodyY - 0.45 * K + ((i % 2 == 0) and 0.13 or -0.13) * K, faceZ - 0.01 * K) * CFrame.Angles(0, 0, math.rad(45)))
 		tooth.Color = ORANGE
 		tooth.Material = Enum.Material.SmoothPlastic
-		tooth.Anchored = true
-		tooth.CanCollide = false
-		tooth.CFrame = CFrame.new(tx, bodyY + my - 0.02 * K, onBall(R, tx, my) - 0.07 * K)
-		tooth.Parent = model
 	end
+	local glowLight = Instance.new("PointLight")
+	glowLight.Color = GLOW
+	glowLight.Range = 9
+	glowLight.Brightness = 1.2
+	glowLight.Parent = body
 
 	local jointList = {}
 	legsAndArms(model, root, legLen, 0.9 * K, bodyY - Ry * 0.15, 1.25 * K, ORANGE, BOOT, K, jointList)
@@ -631,8 +625,7 @@ end
 local function mobPart(model, name, shape, size, cf, color, material, collide)
 	local p = Instance.new("Part")
 	p.Name = name
-	p.Shape = shape
-	p.Size = size
+	Shapes.Apply(p, shape, size)
 	p.Color = color
 	p.Material = material or Enum.Material.SmoothPlastic
 	p.Anchored = true

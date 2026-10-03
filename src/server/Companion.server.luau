@@ -7,6 +7,7 @@
 -- Атрибуты игрока: CompanionId, CompanionType, AbilityReadyAt (время сервера, когда способность готова).
 -- Атрибуты мобов от способностей: LureX/LureZ/LureUntil (бегут к приманке), SlowMult/SlowUntil (болото).
 
+local Shapes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shapes"))
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -179,8 +180,7 @@ end
 local function fxPart(name, shape, size, color, material)
 	local p = Instance.new("Part")
 	p.Name = name
-	p.Shape = shape
-	p.Size = size
+	Shapes.Apply(p, shape, size)
 	p.Color = color
 	p.Material = material or Enum.Material.SmoothPlastic
 	p.Anchored = true

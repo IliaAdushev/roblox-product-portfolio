@@ -5,6 +5,7 @@
 -- По внешнему краю невидимая стена, чтобы не упасть с карты.
 -- В конце создаётся папка Forest/Ready: по ней мобы и босс леса понимают, что можно появляться.
 
+local Shapes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shapes"))
 local Workspace = game:GetService("Workspace")
 
 local CONFIG = {
@@ -92,8 +93,7 @@ local function newPart(parent, name, shape, size, cf, color, material, collide)
 	p.Anchored = true
 	p.CanCollide = collide
 	p.CanTouch = false
-	p.Shape = shape
-	p.Size = size
+	Shapes.Apply(p, shape, size)
 	p.CFrame = cf
 	p.Color = color
 	p.Material = material
@@ -243,57 +243,75 @@ local function findSpot(radius, trailExtra, margin)
 	return nil
 end
 
+-- Дуб: короткий толстый ствол, две ветки и пышная крона-купол из нескольких шаров.
 local function buildOak(x, z)
 	local y = groundAt(x, z)
 	local model = Instance.new("Model")
 	model.Name = "Oak"
-	local h = rng:NextNumber(16, 26)
-	local w = rng:NextNumber(2.2, 3.4)
-	newPart(model, "Trunk", Enum.PartType.Cylinder, Vector3.new(h, w, w), CFrame.new(x, y + h / 2 - 0.5, z) * UPRIGHT, COL.Bark, Enum.Material.Wood, true)
-	local crown = rng:NextNumber(12, 18)
-	for _ = 1, 4 do
-		local ox, oz = rng:NextNumber(-3, 3), rng:NextNumber(-3, 3)
-		local s = crown * rng:NextNumber(0.65, 1)
-		newPart(model, "Leaves", Enum.PartType.Ball, Vector3.new(s, s * 0.8, s),
-			CFrame.new(x + ox, y + h + rng:NextNumber(-2, 3), z + oz), COL.Oak[rng:NextInteger(1, #COL.Oak)], Enum.Material.Grass, false)
+	local h = rng:NextNumber(10, 15)
+	local w = rng:NextNumber(2.4, 3.4)
+	newPart(model, "Trunk", Enum.PartType.Cylinder, Vector3.new(h + 2, w, w), CFrame.new(x, y + h / 2, z) * UPRIGHT, COL.Bark, Enum.Material.Wood, true)
+	for _, sx in ipairs({ -1, 1 }) do
+		newPart(model, "Branch", Enum.PartType.Cylinder, Vector3.new(6, w * 0.45, w * 0.45),
+			CFrame.new(x + sx * 2.2, y + h * 0.8, z) * CFrame.Angles(0, rng:NextNumber(-0.4, 0.4), sx * 0.6), COL.Bark, Enum.Material.Wood, false)
 	end
+	local crown = rng:NextNumber(13, 17)
+	local cy = y + h + crown * 0.25
+	newPart(model, "Leaves", Enum.PartType.Ball, Vector3.new(crown, crown * 0.75, crown), CFrame.new(x, cy, z), COL.Oak[1], Enum.Material.Grass, false)
+	for i = 1, 4 do
+		local a = i * math.pi / 2 + rng:NextNumber(-0.3, 0.3)
+		local s = crown * rng:NextNumber(0.55, 0.7)
+		newPart(model, "Leaves", Enum.PartType.Ball, Vector3.new(s, s * 0.8, s),
+			CFrame.new(x + math.cos(a) * crown * 0.38, cy - crown * 0.12, z + math.sin(a) * crown * 0.38), COL.Oak[rng:NextInteger(1, #COL.Oak)],
+			Enum.Material.Grass, false)
+	end
+	newPart(model, "Leaves", Enum.PartType.Ball, Vector3.new(crown * 0.6, crown * 0.5, crown * 0.6), CFrame.new(x, cy + crown * 0.3, z), COL.Oak[2],
+		Enum.Material.Grass, false)
 	model.Parent = treesFolder
 end
 
+-- Ель: ярусы хвои внахлёст от широкого низа к узкой макушке, без просветов.
 local function buildPine(x, z)
 	local y = groundAt(x, z)
 	local model = Instance.new("Model")
 	model.Name = "Pine"
-	local h = rng:NextNumber(24, 36)
-	newPart(model, "Trunk", Enum.PartType.Cylinder, Vector3.new(h * 0.5, 1.6, 1.6), CFrame.new(x, y + h * 0.25 - 0.5, z) * UPRIGHT,
+	local h = rng:NextNumber(24, 34)
+	newPart(model, "Trunk", Enum.PartType.Cylinder, Vector3.new(h * 0.35, 1.8, 1.8), CFrame.new(x, y + h * 0.17, z) * UPRIGHT,
 		COL.DarkBark, Enum.Material.Wood, true)
-	local layers = 5
+	local layers = 7
+	local base = y + h * 0.2
+	local span = h * 0.75
+	local step = span / layers
 	for i = 1, layers do
 		local t = (i - 1) / (layers - 1)
-		local rad = (1 - t) * 9 + 2
-		local ly = y + h * 0.25 + t * h * 0.7
-		newPart(model, "Needles", Enum.PartType.Cylinder, Vector3.new(3, rad * 2, rad * 2), CFrame.new(x, ly, z) * UPRIGHT,
-			COL.Pine[rng:NextInteger(1, #COL.Pine)], Enum.Material.Grass, false)
+		local rad = 9 * (1 - t) ^ 1.1 + 1.6
+		local color = COL.Pine[(i % 2) + 1]
+		newPart(model, "Needles", Enum.PartType.Cylinder, Vector3.new(step * 1.7, rad * 2, rad * 2), CFrame.new(x, base + step * (i - 0.5), z) * UPRIGHT,
+			color, Enum.Material.Grass, false)
 	end
-	newPart(model, "Top", Enum.PartType.Ball, Vector3.new(2.5, 4, 2.5), CFrame.new(x, y + h * 0.97, z), COL.Pine[1], Enum.Material.Grass, false)
+	newPart(model, "Top", Enum.PartType.Ball, Vector3.new(2.6, 4.5, 2.6), CFrame.new(x, base + span + 1.2, z), COL.Pine[2], Enum.Material.Grass, false)
 	model.Parent = treesFolder
 end
 
+-- Берёза: тонкий белый ствол в чёрных чёрточках, высокая светлая крона из нескольких ярусов.
 local function buildBirch(x, z)
 	local y = groundAt(x, z)
 	local model = Instance.new("Model")
 	model.Name = "Birch"
-	local h = rng:NextNumber(18, 26)
-	newPart(model, "Trunk", Enum.PartType.Cylinder, Vector3.new(h, 1.4, 1.4), CFrame.new(x, y + h / 2 - 0.5, z) * UPRIGHT,
+	local h = rng:NextNumber(18, 24)
+	newPart(model, "Trunk", Enum.PartType.Cylinder, Vector3.new(h, 1.3, 1.3), CFrame.new(x, y + h / 2 - 0.5, z) * UPRIGHT,
 		COL.Birch, Enum.Material.SmoothPlastic, true)
-	for i = 1, 5 do
-		newPart(model, "Mark", Enum.PartType.Block, Vector3.new(0.9, 0.25, 1.45),
-			CFrame.new(x, y + i * h / 6, z) * CFrame.Angles(0, rng:NextNumber(0, PI2), 0), COL.BirchMark, Enum.Material.SmoothPlastic, false)
+	for i = 1, 7 do
+		newPart(model, "Mark", Enum.PartType.Block, Vector3.new(0.7, 0.2, 1.35),
+			CFrame.new(x, y + i * h / 9, z) * CFrame.Angles(0, rng:NextNumber(0, PI2), 0), COL.BirchMark, Enum.Material.SmoothPlastic, false)
 	end
-	for _ = 1, 3 do
-		local s = rng:NextNumber(7, 10)
-		newPart(model, "Leaves", Enum.PartType.Ball, Vector3.new(s, s * 1.2, s),
-			CFrame.new(x + rng:NextNumber(-2, 2), y + h + rng:NextNumber(-3, 1), z + rng:NextNumber(-2, 2)), COL.BirchLeaf, Enum.Material.Grass, false)
+	-- Крона: вытянутые светлые облачка, нижние шире и разнесены в стороны.
+	for i = 1, 5 do
+		local s = 10.5 - i * 1.1
+		local a = i * 2.1
+		local spread = (5 - i) * 0.6
+		newPart(model, "Leaves", Enum.PartType.Ball, Vector3.new(s, s * 1.25, s),
+			CFrame.new(x + math.cos(a) * spread, y + h * 0.55 + i * 2.8, z + math.sin(a) * spread), COL.BirchLeaf, Enum.Material.Grass, false)
 	end
 	model.Parent = treesFolder
 end

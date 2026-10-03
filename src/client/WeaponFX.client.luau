@@ -5,6 +5,7 @@
 --   Попавший моб засыпает (позу и "Zzz" делает сервер).
 -- Накрытие оглушённого моба сеткой по-прежнему рисует NetAnimation (по атрибуту Stunned).
 
+local Shapes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shapes"))
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,8 +22,7 @@ folder.Parent = Workspace
 local function fxPart(name, shape, size, color, material)
 	local p = Instance.new("Part")
 	p.Name = name
-	p.Shape = shape
-	p.Size = size
+	Shapes.Apply(p, shape, size)
 	p.Color = color
 	p.Material = material or Enum.Material.SmoothPlastic
 	p.Anchored = true

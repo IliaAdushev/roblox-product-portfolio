@@ -14,6 +14,7 @@
 -- Всё открытое: навесы на столбах, стена только сзади, низкие перила. Закрытых комнат нет,
 -- чтобы по базе было удобно ходить и убегать от мобов.
 
+local Shapes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shapes"))
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -67,8 +68,7 @@ local function makeBuilder(basePart, model)
 	return function(name, shape, size, localCF, color, material, collide)
 		local p = Instance.new("Part")
 		p.Name = name
-		p.Shape = shape
-		p.Size = size
+		Shapes.Apply(p, shape, size)
 		p.CFrame = origin * localCF
 		p.Color = color
 		p.Material = material or Mat.SmoothPlastic

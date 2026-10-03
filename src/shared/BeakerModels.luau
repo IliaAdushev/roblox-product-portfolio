@@ -10,6 +10,7 @@
 --   чтобы поставить её стоя, поворачивай на 90 градусов вокруг Z (так делает CombatManager).
 --   options.Aura = false  без ауры; options.Label = false  без подписи.
 
+local Shapes = require(script.Parent:WaitForChild("Shapes"))
 local BeakerTypes = require(script.Parent:WaitForChild("BeakerTypes"))
 local Rarity = require(script.Parent:WaitForChild("Rarity"))
 
@@ -27,8 +28,7 @@ local CORK = Color3.fromRGB(150, 110, 70)
 local function newPart(model, name, shape, size, cf, color, material)
 	local p = Instance.new("Part")
 	p.Name = name
-	p.Shape = shape
-	p.Size = size
+	Shapes.Apply(p, shape, size)
 	p.CFrame = cf
 	p.Color = color
 	p.Material = material or Mat.SmoothPlastic

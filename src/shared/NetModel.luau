@@ -1,3 +1,4 @@
+local Shapes = require(script.Parent:WaitForChild("Shapes"))
 local NetModel = {}
 
 NetModel.Width = 3
@@ -15,8 +16,7 @@ local function make(parent, name, shape, size, cf, color, material)
 	p.CanQuery = false
 	p.CanTouch = false
 	p.Massless = true
-	p.Shape = shape
-	p.Size = size
+	Shapes.Apply(p, shape, size)
 	p.CFrame = cf
 	p.Color = color
 	p.Material = material

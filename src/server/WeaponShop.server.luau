@@ -1,3 +1,4 @@
+local Shapes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shapes"))
 local Workspace = game:GetService("Workspace")
 local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -41,8 +42,7 @@ end
 local function gunPart(tool, handle, name, shape, size, offset, color, material)
 	local p = Instance.new("Part")
 	p.Name = name
-	p.Shape = shape
-	p.Size = size
+	Shapes.Apply(p, shape, size)
 	p.Color = color
 	p.Material = material
 	p.CanCollide = false

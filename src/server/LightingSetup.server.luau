@@ -54,8 +54,9 @@ Lighting.EnvironmentSpecularScale = CONFIG.EnvironmentSpecularScale
 local ok = pcall(function()
 	Lighting.Technology = Enum.Technology.Future
 end)
-if not ok and Lighting.Technology ~= Enum.Technology.Future then
-	warn("[LightingSetup] Для лучшей картинки поставь в Studio: Lighting › Technology = Future")
+if not ok then
+	-- Читать Technology скрипту тоже нельзя, поэтому просто подсказка.
+	print("[LightingSetup] Для лучшей картинки поставь в Studio: Lighting › Technology = Future")
 end
 
 local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")

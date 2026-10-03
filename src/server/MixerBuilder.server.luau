@@ -1,3 +1,4 @@
+local Shapes = require(game:GetService("ReplicatedStorage"):WaitForChild("Shapes"))
 local Workspace = game:GetService("Workspace")
 
 local CONFIG = {
@@ -44,8 +45,7 @@ local function part(parent, name, shape, size, cf, color, material, collide, tra
 	p.Anchored = true
 	p.CanCollide = collide or false
 	p.CanTouch = false
-	p.Shape = shape
-	p.Size = size
+	Shapes.Apply(p, shape, size)
 	p.CFrame = cf
 	p.Color = color
 	p.Material = material
