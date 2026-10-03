@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 
 local MutantTypes = require(ReplicatedStorage:WaitForChild("MutantTypes"))
 local BaseLevels = require(ReplicatedStorage:WaitForChild("BaseLevels"))
+local MutantAbilities = require(ReplicatedStorage:WaitForChild("MutantAbilities"))
 local MutantModels = require(ReplicatedStorage:WaitForChild("MutantModels"))
 
 local CONFIG = {
@@ -80,7 +81,9 @@ local function incomeOf(list, player)
 		sum += MutantTypes.Income(m.Type, m.Level)
 	end
 	if player then
-		sum = math.floor(sum * (1 + baseBonuses(player).Income) + 0.5)
+		-- Бонус дома и бонус спутника (например, Помидорчик +5%) складываются.
+		local bonus = baseBonuses(player).Income + (MutantAbilities.Passive(player).Income or 0)
+		sum = math.floor(sum * (1 + bonus) + 0.5)
 	end
 	return sum
 end
@@ -204,6 +207,13 @@ local function watchPlayer(player)
 			sendList(player)
 		end
 	end)
+	-- Игрок взял мутанта с собой или вернул: убрать модель с базы и обновить окно.
+	player:GetAttributeChangedSignal("CompanionId"):Connect(function()
+		if states[player] then
+			syncModels(player)
+			sendList(player)
+		end
+	end)
 	-- Смеситель или торговец изменили число мутантов: обновить окно у игрока.
 	player:GetAttributeChangedSignal("Mutants"):Connect(function()
 		if states[player] then
@@ -252,6 +262,10 @@ remote.OnServerEvent:Connect(function(player, action, mutantId)
 
 	if action == "Place" then
 		if mutant.Placed then return end
+		if player:GetAttribute("CompanionId") == mutant.Id then
+			remote:FireClient(player, "Notice", "Этот мутант сейчас с тобой. Сначала нажми \"Оставить\".")
+			return
+		end
 		local slots = slotsFor(player)
 		if #placedMutants(player) >= slots then
 			remote:FireClient(player, "Notice", "На базе все места заняты (" .. slots .. "). Улучши базу, сними кого-нибудь или продай.")

@@ -5,6 +5,7 @@ local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
+local MutantAbilities = require(ReplicatedStorage:WaitForChild("MutantAbilities"))
 local BeakerModels = require(ReplicatedStorage:WaitForChild("BeakerModels"))
 local WeaponTypes = require(ReplicatedStorage:WaitForChild("WeaponTypes"))
 
@@ -141,7 +142,20 @@ local function pickup(entry, player)
 		model:SetAttribute("Angry", true)
 		model:SetAttribute("ChaseUserId", player.UserId)
 		local mult = isBossModel(model) and CONFIG.BossChaseMultiplier or CONFIG.MobChaseMultiplier
-		model:SetAttribute("ChaseSpeed", CONFIG.PlayerBaseSpeed * mult)
+		local passive = MutantAbilities.Passive(player)
+		-- Спутник может замедлять погоню (Грибопень).
+		model:SetAttribute("ChaseSpeed", CONFIG.PlayerBaseSpeed * mult * (1 - (passive.ChaseSlow or 0)))
+		-- Спутник может дать рывок в начале погони (Помидоро-морковь, Мини-пугало).
+		if passive.ChaseBoost then
+			local token = (player:GetAttribute("BoostToken") or 0) + 1
+			player:SetAttribute("BoostToken", token)
+			player:SetAttribute("TempSpeedMult", passive.ChaseBoost.Mult)
+			task.delay(passive.ChaseBoost.Time, function()
+				if player.Parent and player:GetAttribute("BoostToken") == token then
+					player:SetAttribute("TempSpeedMult", nil)
+				end
+			end)
+		end
 
 		if wasBorderCatch then
 			model:SetAttribute("Enraged", true)
@@ -280,7 +294,8 @@ local function goFurious(model, player)
 	model:SetAttribute("Angry", true)
 	model:SetAttribute("Enraged", false)
 	model:SetAttribute("ChaseUserId", player.UserId)
-	model:SetAttribute("ChaseSpeed", CONFIG.PlayerBaseSpeed * CONFIG.FuriousChaseMultiplier)
+	model:SetAttribute("ChaseSpeed", CONFIG.PlayerBaseSpeed * CONFIG.FuriousChaseMultiplier
+		* (1 - (MutantAbilities.Passive(player).ChaseSlow or 0)))
 	local furyId = (model:GetAttribute("FuryId") or 0) + 1
 	model:SetAttribute("FuryId", furyId)
 	showFuryMark(model, CONFIG.FuriousTime)
@@ -313,7 +328,7 @@ function Combat.Stun(model, duration, kind, player)
 	if player then
 		local irritation = (model:GetAttribute("Irritation") or 0) + 1
 		model:SetAttribute("Irritation", irritation)
-		if irritation > CONFIG.IrritationLimit then
+		if irritation > CONFIG.IrritationLimit + (MutantAbilities.Passive(player).IrritationExtra or 0) then
 			goFurious(model, player)
 			return
 		end
@@ -322,6 +337,9 @@ function Combat.Stun(model, duration, kind, player)
 
 	-- Во второй зоне и дальше мобы выбираются из оглушения быстрее.
 	duration *= 1 - (CONFIG.StunResist[model:GetAttribute("Zone")] or 0)
+	-- Спутник может удлинять оглушение (Грибочек, Мини-леший).
+	local passive = MutantAbilities.Passive(player)
+	duration = duration * (1 + (passive.StunMult or 0)) + (passive.StunBonus or 0)
 	model:SetAttribute("StunEndsAt", Workspace:GetServerTimeNow() + duration)
 
 	local stunId = (model:GetAttribute("StunId") or 0) + 1
@@ -432,6 +450,27 @@ function Combat.Caught(model, player)
 
 	local zoneAtCatch = _G.GetZoneAt and _G.GetZoneAt(catchPos) or nil
 	if zoneAtCatch == CONFIG.SafeZoneName then
+		return
+	end
+
+	-- Спутник Пугало-страж: раз в Guard секунд отпугивает догнавшего моба, мензурка остаётся у игрока.
+	local guard = MutantAbilities.Passive(player).Guard
+	local now = Workspace:GetServerTimeNow()
+	if guard and (player:GetAttribute("GuardReadyAt") or 0) <= now then
+		player:SetAttribute("GuardReadyAt", now + guard)
+		local homeX = model:GetAttribute("ChaseHomeX")
+		if homeX then
+			model:SetAttribute("TeleportX", homeX)
+			model:SetAttribute("TeleportY", model:GetAttribute("ChaseHomeY"))
+			model:SetAttribute("TeleportZ", model:GetAttribute("ChaseHomeZ"))
+			model:SetAttribute("TeleportRequest", (model:GetAttribute("TeleportRequest") or 0) + 1)
+		end
+		model:SetAttribute("Angry", false)
+		model:SetAttribute("Enraged", false)
+		local companionRemote = ReplicatedStorage:FindFirstChild("CompanionRemote")
+		if companionRemote then
+			companionRemote:FireClient(player, "Result", true, "Пугало-страж отпугнул моба! Неси мензурку в центр")
+		end
 		return
 	end
 
@@ -555,7 +594,9 @@ task.spawn(function()
 						activeBeakers[item.model] = nil
 					end
 					if _G.Money then
-						_G.Money.AddBeakers(player, 1, typeId)
+						-- Спутник Тыквомидор: шанс получить сразу 2 ДНК.
+						local double = math.random() < (MutantAbilities.Passive(player).DoubleDna or 0)
+						_G.Money.AddBeakers(player, double and 2 or 1, typeId)
 					end
 					table.remove(list, i)
 				end

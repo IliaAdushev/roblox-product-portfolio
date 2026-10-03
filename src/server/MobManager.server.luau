@@ -849,7 +849,15 @@ local function spawnMob(def)
 				local targetPlayer = _G.Combat.GetChaseTarget(model)
 				local hrp = targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
 				if hrp then
-					local dx, dz = hrp.Position.X - pos.X, hrp.Position.Z - pos.Z
+					-- Золотая приманка спутника: моб бежит к тыкве, а не к игроку.
+					-- Болото спутника: моб в луже медленнее.
+					local nowTime = Workspace:GetServerTimeNow()
+					local lured = (model:GetAttribute("LureUntil") or 0) > nowTime
+					local tx, tz = hrp.Position.X, hrp.Position.Z
+					if lured then
+						tx, tz = model:GetAttribute("LureX") or tx, model:GetAttribute("LureZ") or tz
+					end
+					local dx, dz = tx - pos.X, tz - pos.Z
 					local dist = math.sqrt(dx * dx + dz * dz)
 
 					if model:GetAttribute("Enraged") then
@@ -865,6 +873,9 @@ local function spawnMob(def)
 					yaw += math.clamp(diff, -stepTurn, stepTurn)
 					local speed = model:GetAttribute("Enraged") and (model:GetAttribute("EnrageSpeed") or def.WalkSpeed)
 						or (model:GetAttribute("ChaseSpeed") or def.WalkSpeed)
+					if (model:GetAttribute("SlowUntil") or 0) > nowTime then
+						speed *= model:GetAttribute("SlowMult") or 1
+					end
 					if math.abs(diff) < 0.7 then
 						local move = math.min(speed * dt, dist)
 						pos += Vector3.new(dx, 0, dz) / math.max(dist, 0.001) * move
@@ -874,7 +885,7 @@ local function spawnMob(def)
 						turning = true
 						phase += dt * 4
 					end
-					if dist < _G.Combat.CatchRadius then
+					if not lured and dist < _G.Combat.CatchRadius then
 						_G.Combat.Caught(model, targetPlayer)
 					end
 				end

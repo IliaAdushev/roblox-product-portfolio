@@ -22,12 +22,14 @@ local BeakerTypes = require(ReplicatedStorage:WaitForChild("BeakerTypes"))
 local Rarity = require(ReplicatedStorage:WaitForChild("Rarity"))
 local MutantModels = require(ReplicatedStorage:WaitForChild("MutantModels"))
 local BeakerModels = require(ReplicatedStorage:WaitForChild("BeakerModels"))
+local MutantAbilities = require(ReplicatedStorage:WaitForChild("MutantAbilities"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local baseRemote = ReplicatedStorage:WaitForChild("BaseRemote")
 local equipRemote = ReplicatedStorage:WaitForChild("EquipmentRemote")
 local upgradeRemote = ReplicatedStorage:WaitForChild("BaseUpgradeRemote")
+local companionRemote = ReplicatedStorage:WaitForChild("CompanionRemote")
 
 local TEXT = Color3.fromRGB(235, 240, 250)
 local DIM = Color3.fromRGB(160, 170, 190)
@@ -409,7 +411,10 @@ local function renderMutants()
 			placed += 1
 		end
 	end
+	local companionId = player:GetAttribute("CompanionId")
+	local companionType = player:GetAttribute("CompanionType")
 	summary.Text = "На базе: " .. placed .. " / " .. mutantSlots .. "   Доход: $" .. mutantIncome .. "/сек"
+		.. (companionType and ("   С тобой: " .. MutantTypes.DisplayName(companionType)) or "")
 	if #mutantList == 0 then
 		note("Пока пусто. Принеси мензурки и смешай их в ДНК-машине в центре.")
 		return
@@ -428,11 +433,13 @@ local function renderMutants()
 		local info = MutantTypes.Types[m.Type]
 		if info then
 			local level = MutantTypes.Level(m.Level)
-			local sub = MutantTypes.RarityName(m.Type) .. " · ур. " .. level .. " · $" .. MutantTypes.Income(m.Type, m.Level) .. "/сек" .. (m.Placed and " · на базе" or "")
+			local isCompanion = m.Id == companionId
+			local where = isCompanion and " · с тобой" or (m.Placed and " · на базе" or "")
+			local sub = MutantTypes.RarityName(m.Type) .. " · ур. " .. level .. " · $" .. MutantTypes.Income(m.Type, m.Level) .. "/сек" .. where
 			local row = makeRow(info.Color, MutantTypes.DisplayName(m.Type), sub,
-				m.Placed and "Снять" or "На базу", m.Placed and BTN_BACK or BTN_GO, function()
+				m.Placed and "Снять" or "На базу", (m.Placed and BTN_BACK) or (isCompanion and BTN_OFF) or BTN_GO, function()
 					baseRemote:FireServer(m.Placed and "Unplace" or "Place", m.Id)
-				end, m.Placed)
+				end, m.Placed or isCompanion)
 			-- Имя мутанта цветом его редкости.
 			local name = row:FindFirstChildWhichIsA("TextLabel")
 			if name then
@@ -464,6 +471,45 @@ local function renderMutants()
 				end)
 			end
 			setIcon(row, mutantModel(m.Type))
+
+			-- Спутник: строка выше, третья строчка со способностью, кнопка "С собой" под "На базу".
+			row.Size = UDim2.new(1, -8, 0, 86)
+			local ability = MutantAbilities.Get(m.Type)
+			local abilityLabel = Instance.new("TextLabel")
+			abilityLabel.Position = UDim2.new(0, 66, 0, 56)
+			abilityLabel.Size = UDim2.new(1, -280, 0, 24)
+			abilityLabel.BackgroundTransparency = 1
+			abilityLabel.Font = Enum.Font.Gotham
+			abilityLabel.TextSize = 12
+			abilityLabel.TextWrapped = true
+			abilityLabel.TextXAlignment = Enum.TextXAlignment.Left
+			abilityLabel.TextYAlignment = Enum.TextYAlignment.Top
+			abilityLabel.TextColor3 = (ability and ability.Active) and Color3.fromRGB(255, 210, 90) or Color3.fromRGB(150, 210, 255)
+			abilityLabel.Text = ability and ability.Text or ""
+			abilityLabel.Parent = row
+			for _, c in ipairs(row:GetChildren()) do
+				if c:IsA("TextButton") and c ~= up then
+					c.AnchorPoint = Vector2.new(1, 0)
+					c.Position = UDim2.new(1, -10, 0, 8)
+					c.Size = UDim2.fromOffset(116, 34)
+				end
+			end
+			up.Size = UDim2.fromOffset(78, 70)
+			local take = Instance.new("TextButton")
+			take.AnchorPoint = Vector2.new(1, 1)
+			take.Position = UDim2.new(1, -10, 1, -8)
+			take.Size = UDim2.fromOffset(116, 30)
+			take.Font = Enum.Font.GothamBold
+			take.TextSize = 14
+			take.TextColor3 = Color3.new(1, 1, 1)
+			take.Text = isCompanion and "Оставить" or "С собой"
+			take.BackgroundColor3 = isCompanion and BTN_BACK or BTN_UP
+			take.Parent = row
+			Instance.new("UICorner", take).CornerRadius = UDim.new(0, 8)
+			take.MouseButton1Click:Connect(function()
+				setStatus("...", DIM)
+				companionRemote:FireServer(isCompanion and "Release" or "Take", m.Id)
+			end)
 		end
 	end
 end
@@ -679,6 +725,15 @@ local function toast(text, color)
 		t:Play()
 	end)
 end
+
+player:GetAttributeChangedSignal("CompanionId"):Connect(function()
+	refreshIfOpen("Mutants")
+end)
+companionRemote.OnClientEvent:Connect(function(action, ok, message)
+	if action == "Result" then
+		setStatus(message, ok and GREEN or RED)
+	end
+end)
 
 baseRemote.OnClientEvent:Connect(function(action, a, b, c)
 	if action == "List" then

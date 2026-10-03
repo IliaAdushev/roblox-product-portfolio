@@ -94,6 +94,10 @@ local function migrate(data)
 	if type(data.BaseUpgrades) ~= "table" then
 		data.BaseUpgrades = {}
 	end
+	-- Companion: Id мутанта, которого игрок взял с собой (или нет поля).
+	if type(data.Companion) ~= "string" then
+		data.Companion = nil
+	end
 	return data
 end
 
@@ -417,6 +421,20 @@ local function setBaseLevel(player, level)
 	return true
 end
 
+-- Мутант-спутник (Id из списка мутантов) или nil.
+local function getCompanion(player)
+	local s = sessions[player]
+	return s and s.Data and s.Data.Companion or nil
+end
+
+local function setCompanion(player, mutantId)
+	local s = sessions[player]
+	if not s or not s.Data then return false end
+	s.Data.Companion = mutantId
+	s.Dirty = true
+	return true
+end
+
 -- Купленные улучшения дома текущей стадии (копия {[id] = true}).
 local function getBaseUpgrades(player)
 	local s = sessions[player]
@@ -438,6 +456,10 @@ local function removeMutant(player, mutantId)
 	for i, m in ipairs(s.Data.Mutants) do
 		if m.Id == mutantId then
 			table.remove(s.Data.Mutants, i)
+			-- Продали спутника: он больше не ходит за игроком.
+			if s.Data.Companion == mutantId then
+				s.Data.Companion = nil
+			end
 			s.Dirty = true
 			player:SetAttribute("Mutants", #s.Data.Mutants)
 			return true
@@ -473,6 +495,8 @@ _G.Money = {
 	GetBaseLevel = getBaseLevel,
 	SetBaseLevel = setBaseLevel,
 	GetBaseUpgrades = getBaseUpgrades,
+	GetCompanion = getCompanion,
+	SetCompanion = setCompanion,
 	AddBaseUpgrade = addBaseUpgrade,
 	AddOwnedEquipment = addOwnedEquipment,
 	GetOwnedWeapons = getOwnedWeapons,

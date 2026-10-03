@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EquipmentTypes = require(ReplicatedStorage:WaitForChild("EquipmentTypes"))
+local MutantAbilities = require(ReplicatedStorage:WaitForChild("MutantAbilities"))
 
 local CONFIG = {
 	DefaultWalkSpeed = 32, -- обычная скорость бега (30.09.2026 автор взял свою тестовую скорость за норму)
@@ -39,6 +40,12 @@ local function applyEffects(player)
 			end
 		end
 	end
+	-- Спутник: пассивные бонусы к скорости и перезарядке, плюс короткое ускорение
+	-- в начале погони (атрибут TempSpeedMult ставит CombatManager).
+	local passive = MutantAbilities.Passive(player)
+	speedMult *= 1 + (passive.Speed or 0)
+	speedMult *= player:GetAttribute("TempSpeedMult") or 1
+	cooldownMult *= 1 - (passive.Cooldown or 0)
 	player:SetAttribute("SpeedMultiplier", speedMult)
 	player:SetAttribute("CooldownMultiplier", cooldownMult)
 
@@ -81,9 +88,11 @@ local function onPlayer(player)
 	player:GetAttributeChangedSignal("DataLoaded"):Connect(function()
 		applyEffects(player)
 	end)
-	player:GetAttributeChangedSignal("BaseWalkSpeed"):Connect(function()
-		applyEffects(player)
-	end)
+	for _, attr in ipairs({ "BaseWalkSpeed", "CompanionType", "TempSpeedMult" }) do
+		player:GetAttributeChangedSignal(attr):Connect(function()
+			applyEffects(player)
+		end)
+	end
 	if player.Character then
 		task.spawn(onCharacter, player, player.Character)
 	end
