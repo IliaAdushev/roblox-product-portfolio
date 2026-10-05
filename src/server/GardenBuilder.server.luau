@@ -705,3 +705,8 @@ while grassPlaced < CONFIG.GrassTufts and grassAttempts < CONFIG.GrassTufts * 10
 		tuftAt(grassFolder, Vector3.new(x, groundAt(x, z), z), Y, rng:NextInteger(4, 6), 0.8)
 	end
 end
+
+-- Ничего не должно висеть в воздухе: опускаем овощи и предметы огорода на землю.
+local GroundSnap = require(game:GetService("ReplicatedStorage"):WaitForChild("GroundSnap"))
+local snapped = GroundSnap.SnapChildren(garden, { Grass = true, Decor = true }) + GroundSnap.SnapChildren(decor)
+print("[GardenBuilder] Опущено на землю предметов:", snapped)

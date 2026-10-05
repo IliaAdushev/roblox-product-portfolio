@@ -422,6 +422,11 @@ for i = 1, CONFIG.WallSegments do
 	seg.CanQuery = false
 end
 
+-- Ничего не должно висеть в воздухе: опускаем деревья, кусты, брёвна, камни и грибы на землю.
+local GroundSnap = require(game:GetService("ReplicatedStorage"):WaitForChild("GroundSnap"))
+local snapped = GroundSnap.SnapChildren(treesFolder) + GroundSnap.SnapChildren(decor)
+print("[ForestBuilder] Опущено на землю предметов:", snapped)
+
 local ready = Instance.new("Folder")
 ready.Name = "Ready"
 ready.Parent = forest
