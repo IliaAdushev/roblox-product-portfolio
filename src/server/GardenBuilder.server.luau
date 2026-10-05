@@ -355,9 +355,18 @@ local function buildCarrot(model, P, yaw, lying)
 		rod(model, "Body", a, b, r * 2, tint(base, (i % 2 == 0) and 0.05 or -0.05), Enum.Material.SmoothPlastic, true)
 	end
 
-	local d = R * 1.9
-	blob(model, "Top", Vector3.new(d, d, d), CFrame.new(C), tint(base, 0.08), Enum.Material.SmoothPlastic, true)
-	crownLeaves(model, C + axis * 0.3, rng:NextInteger(5, 7), 5, 9, 6, 10, 2.8, COL.Leaf, COL.Leaf)
+	-- Макушка приплюснутая вдоль оси моркови (шаром она похожа на лампочку).
+	local d = R * 2.05
+	local topCF = CFrame.lookAt(C, C + axis) * CFrame.Angles(-math.pi / 2, 0, 0)
+	blob(model, "Top", Vector3.new(d, d * 0.42, d), topCF, tint(base, 0.08), Enum.Material.SmoothPlastic, true)
+	-- Поперечные бороздки.
+	for i = 1, 5 do
+		local t = 0.15 + i * 0.14
+		local r = tipR + (R - tipR) * (t ^ 0.75)
+		local c = T + axis * (L * t)
+		rod(model, "Groove", c - axis * 0.12, c + axis * 0.12, r * 2 + 0.25 * S, tint(base, -0.22), Enum.Material.SmoothPlastic, false)
+	end
+	crownLeaves(model, C + axis * 0.3, rng:NextInteger(6, 8), 5, 9, 7, 11, 3.0, COL.Leaf, COL.Leaf)
 end
 
 local function buildCorn(model, P, yaw, lying)
@@ -392,6 +401,27 @@ local function buildCorn(model, P, yaw, lying)
 		local dir = Vector3.new(math.cos(ang), rng:NextNumber(0.35, 0.9), math.sin(ang)).Unit
 		blade(model, huskEnd, dir, rng:NextNumber(10, 16) * S, rng:NextNumber(2.4, 3.6) * S, COL.Leaf)
 	end
+	-- Отогнутые листья обёртки вдоль початка: так кукуруза узнаётся сразу.
+	local side = axis:Cross(Vector3.yAxis)
+	if side.Magnitude < 0.1 then
+		side = Vector3.xAxis
+	end
+	side = side.Unit
+	local up2 = axis:Cross(side).Unit
+	for i = 0, 2 do
+		local a = i * PI2 / 3 + rng:NextNumber(-0.3, 0.3)
+		local out = side * math.cos(a) + up2 * math.sin(a)
+		local from = huskEnd - axis * (L * 0.05) + out * (D * 0.45)
+		local to = huskEnd + axis * (L * 0.45) + out * (D * 0.75)
+		local mid = (from + to) / 2
+		blob(model, "HuskLeaf", Vector3.new(D * 0.55, D * 0.12, (to - from).Magnitude), CFrame.lookAt(mid, to),
+			tint(COL.Husk, rng:NextNumber(-0.05, 0.1)), Enum.Material.Grass, false)
+	end
+	-- Кукурузные рыльца на кончике.
+	for _ = 1, 5 do
+		local dir = (axis + Vector3.new(rng:NextNumber(-0.6, 0.6), rng:NextNumber(-0.2, 0.4), rng:NextNumber(-0.6, 0.6))).Unit
+		rod(model, "Silk", C, C + dir * rng:NextNumber(2.5, 4.5) * S, 0.3 * S, Color3.fromRGB(170, 110, 60), Enum.Material.Fabric, false)
+	end
 end
 
 local function buildCabbage(model, P, yaw)
@@ -400,8 +430,11 @@ local function buildCabbage(model, P, yaw)
 	blob(model, "Head", Vector3.new(D, D * 0.9, D), CFrame.new(center) * CFrame.Angles(0, yaw, 0),
 		tint(COL.Cabbage, rng:NextNumber(-0.06, 0.06)), Enum.Material.Grass, true)
 
-	for i = 1, 4 do
-		local ang = i * (math.pi / 2) + rng:NextNumber(-0.4, 0.4)
+	-- Светлая сердцевина сверху.
+	blob(model, "Core", Vector3.new(D * 0.55, D * 0.35, D * 0.55), CFrame.new(center + Y * (D * 0.35)),
+		tint(COL.Cabbage, 0.18), Enum.Material.Grass, false)
+	for i = 1, 6 do
+		local ang = i * (math.pi / 3) + rng:NextNumber(-0.3, 0.3)
 		local offset = Vector3.new(math.sin(ang), 0, math.cos(ang)) * (D * 0.3)
 			+ Y * (-D * 0.12 + (i % 2) * D * 0.1)
 		local cf = CFrame.new(center + offset)
@@ -417,7 +450,13 @@ local function buildBeet(model, P, yaw)
 	local center = P + Y * (D * 0.2)
 	blob(model, "Root", Vector3.new(D, D * 0.95, D), CFrame.new(center) * CFrame.Angles(0, yaw, 0),
 		tint(COL.Beet, rng:NextNumber(-0.1, 0.1)), Enum.Material.SmoothPlastic, true)
-	crownLeaves(model, center + Y * (D * 0.4), rng:NextInteger(4, 6), 3, 6, 6, 10, 2.6, COL.BeetStem, COL.BeetLeaf)
+	-- Хвостик-корешок снизу: свёкла не просто шар.
+	local tailDir = Vector3.new(math.cos(yaw), -0.4, math.sin(yaw)).Unit
+	rod(model, "Tail", center - Y * (D * 0.3), center - Y * (D * 0.3) + tailDir * (D * 0.6), D * 0.18, tint(COL.Beet, -0.1),
+		Enum.Material.SmoothPlastic, false)
+	blob(model, "Shoulder", Vector3.new(D * 0.7, D * 0.3, D * 0.7), CFrame.new(center + Y * (D * 0.38)), tint(COL.Beet, 0.12),
+		Enum.Material.SmoothPlastic, false)
+	crownLeaves(model, center + Y * (D * 0.45), rng:NextInteger(5, 7), 3, 6, 7, 11, 3.0, COL.BeetStem, COL.BeetLeaf)
 end
 
 local function bladeAt(parent, p, dir, h, color)

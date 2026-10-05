@@ -682,11 +682,17 @@ BUILDERS.Mushroom = function(K)
 	mobPart(model, "Body", Enum.PartType.Cylinder, Vector3.new(stemH, 1.5 * K, 1.5 * K),
 		CFrame.new(0, stemY, 0) * CFrame.Angles(0, 0, math.pi / 2), STEM, Enum.Material.SmoothPlastic, true)
 	local capY = legLen + stemH + 0.35 * K
-	mobPart(model, "Cap", Enum.PartType.Ball, Vector3.new(3.2, 1.6, 3.2) * K, CFrame.new(0, capY, 0), CAP)
-	for i = 1, 6 do
-		local a = i * math.pi * 2 / 6
-		mobPart(model, "Spot", Enum.PartType.Ball, Vector3.new(0.45, 0.2, 0.45) * K,
-			CFrame.new(math.cos(a) * 1.0 * K, capY + 0.5 * K, math.sin(a) * 1.0 * K), SPOT, Enum.Material.Neon)
+	-- Большая шляпка-купол, под ней светлые пластинки, на ножке юбочка.
+	mobPart(model, "Cap", Enum.PartType.Ball, Vector3.new(3.6, 2.0, 3.6) * K, CFrame.new(0, capY + 0.2 * K, 0), CAP)
+	mobPart(model, "Gills", Enum.PartType.Cylinder, Vector3.new(0.15 * K, 3.2 * K, 3.2 * K),
+		CFrame.new(0, capY - 0.55 * K, 0) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(205, 175, 190))
+	mobPart(model, "Ring", Enum.PartType.Cylinder, Vector3.new(0.25 * K, 1.75 * K, 1.75 * K),
+		CFrame.new(0, capY - 0.95 * K, 0) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(225, 210, 190))
+	for i = 1, 9 do
+		local a = i * math.pi * 2 / 9 + (i % 2) * 0.3
+		local r = (i % 3 == 0) and 0.45 or 1.15
+		mobPart(model, "Spot", Enum.PartType.Ball, Vector3.new(0.55, 0.22, 0.55) * K,
+			CFrame.new(math.cos(a) * r * K, capY + (r < 1 and 1.15 or 0.85) * K, math.sin(a) * r * K), SPOT, Enum.Material.Neon)
 	end
 	angryFace(model, Vector3.new(0, stemY, -0.76 * K), K)
 
@@ -715,6 +721,23 @@ BUILDERS.Stump = function(K)
 		mobPart(model, "Branch", Enum.PartType.Cylinder, Vector3.new(1.2 * K, 0.3 * K, 0.3 * K),
 			CFrame.new(sx * 0.9 * K, legLen + h + 0.4 * K, 0.3 * K) * CFrame.Angles(0, 0, math.pi / 2 - sx * 0.6), BARK, Enum.Material.Wood)
 	end
+	-- Годовые кольца на срезе, рёбра коры по кругу, рваный край сверху, гриб-трутовик сбоку.
+	for i, r in ipairs({ 1.5, 0.9, 0.4 }) do
+		mobPart(model, "TreeRing", Enum.PartType.Cylinder, Vector3.new(0.12, r * K, r * K),
+			CFrame.new(0, legLen + h + 0.04 + i * 0.01, 0) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(120, 88, 58), Enum.Material.Wood)
+	end
+	for i = 2, 8 do -- спереди (i = 0, 1, 9) рёбер нет: там лицо
+		local a = i * math.pi / 5
+		mobPart(model, "BarkRidge", Enum.PartType.Block, Vector3.new(0.35 * K, h * 0.95, 0.3 * K),
+			CFrame.new(0, bodyY, 0) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -1.12 * K), Color3.fromRGB(64, 44, 30), Enum.Material.Wood)
+	end
+	for i = 0, 5 do
+		local a = i * math.pi / 3 + 0.2
+		mobPart(model, "Splinter", Enum.PartType.Block, Vector3.new(0.4 * K, (0.4 + (i % 3) * 0.25) * K, 0.3 * K),
+			CFrame.new(0, legLen + h + 0.15 * K, 0) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -1.0 * K), BARK, Enum.Material.Wood)
+	end
+	mobPart(model, "Fungus", Enum.PartType.Ball, Vector3.new(1.0, 0.3, 0.7) * K,
+		CFrame.new(1.15 * K, bodyY + 0.3 * K, 0.3 * K), Color3.fromRGB(200, 150, 80))
 	angryFace(model, Vector3.new(0, bodyY + 0.1 * K, -1.16 * K), K, Color3.fromRGB(255, 210, 60))
 
 	local jointList = {}

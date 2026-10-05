@@ -306,6 +306,23 @@ BUILDERS.Scarecrow = function(K)
 		straws(arm, Vector3.new(0, -1.4, 0), Vector3.new(0, -1, 0), 9, 1.8, 0.75)
 	end
 
+	-- Ворона на плече: главная примета босса-пугала.
+	local CROW = Color3.fromRGB(28, 28, 34)
+	local crow = part("Crow", Ball, Vector3.new(0.9, 0.85, 1.4), CROW, Plastic, false)
+	attach(torso, crow, CFrame.new(1.05, 1.85, 0.1) * CFrame.Angles(math.rad(-10), math.rad(-20), 0))
+	local crowHead = part("CrowHead", Ball, Vector3.new(0.65, 0.65, 0.65), CROW, Plastic, false)
+	attach(crow, crowHead, CFrame.new(0, 0.45, -0.6))
+	local beak = part("CrowBeak", Block, Vector3.new(0.18, 0.18, 0.5), Color3.fromRGB(230, 160, 40), Plastic, false)
+	attach(crowHead, beak, CFrame.new(0, -0.05, -0.45) * CFrame.Angles(math.rad(10), 0, math.rad(45)))
+	for _, sx in ipairs({ -1, 1 }) do
+		local ce = part("CrowEye", Ball, Vector3.new(0.14, 0.14, 0.14), Color3.fromRGB(255, 220, 60), Enum.Material.Neon, false)
+		attach(crowHead, ce, CFrame.new(sx * 0.2, 0.1, -0.25))
+		local wing = part("CrowWing", Ball, Vector3.new(0.25, 0.65, 1.2), CROW, Plastic, false)
+		attach(crow, wing, CFrame.new(sx * 0.45, 0.05, 0.05) * CFrame.Angles(0, 0, sx * 0.25))
+	end
+	local tail = part("CrowTail", Ball, Vector3.new(0.5, 0.15, 0.9), CROW, Plastic, false)
+	attach(crow, tail, CFrame.new(0, 0.1, 0.85) * CFrame.Angles(math.rad(-20), 0, 0))
+
 	local rig = {
 		hips = hips,
 		torso = {joint = torsoJ, base = torsoBase},
@@ -451,6 +468,39 @@ BUILDERS.Leshy = function(K)
 		local moss = part("Moss", Ball, Vector3.new(1.0, 0.6, 1.0), COL.Moss, Grass, false)
 		attach(arm, moss, CFrame.new(0, 1.2, 0))
 	end
+
+	-- Рёбра коры на теле, листовая накидка на плечах, грибы, мох на голове и ветвистые рога.
+	for i = 0, 5 do
+		local x = -1.15 + i * 0.46
+		local ridge = part("BarkRidge", Block, Vector3.new(0.22, 3.0, 0.2), tint(COL.Bark, -0.25), Wood, false)
+		attach(torso, ridge, CFrame.new(x, 0, 0.82))
+	end
+	for i = 0, 7 do
+		local a = i * math.pi / 7 - math.pi / 2
+		local leafCol = (i % 2 == 0) and Color3.fromRGB(176, 110, 40) or Color3.fromRGB(90, 140, 50)
+		local lf = part("MantleLeaf", Ball, Vector3.new(1.3, 0.25, 0.9), leafCol, Grass, false)
+		attach(torso, lf, CFrame.new(math.sin(a) * 1.5, 1.55, math.cos(a) * 0.55) * CFrame.Angles(0, a, math.rad(20)))
+	end
+	for i, pos in ipairs({ Vector3.new(1.2, 1.7, 0.2), Vector3.new(1.45, 1.55, -0.3), Vector3.new(-1.3, 1.65, 0.1) }) do
+		local stem = part("MushStem", Cyl, Vector3.new(0.45, 0.22, 0.22), Color3.fromRGB(235, 225, 205), Enum.Material.SmoothPlastic, false)
+		attach(torso, stem, CFrame.new(pos) * CFrame.Angles(0, 0, math.pi / 2))
+		local cap = part("MushCap", Ball, Vector3.new(0.7, 0.35, 0.7), (i == 2) and Color3.fromRGB(200, 60, 50) or Color3.fromRGB(150, 70, 170),
+			Enum.Material.SmoothPlastic, false)
+		attach(torso, cap, CFrame.new(pos + Vector3.new(0, 0.3, 0)))
+	end
+	local headMoss = part("HeadMoss", Ball, Vector3.new(2.0, 0.6, 1.9), COL.Moss, Grass, false)
+	attach(head, headMoss, CFrame.new(0, 1.2, 0.1))
+	for _, sx in ipairs({ -1, 1 }) do
+		for k, info in ipairs({ { 1.55, 2.25, 0.9 }, { 1.0, 2.5, 0.75 } }) do
+			local tine = part("Antler", Cyl, Vector3.new(info[3], 0.2, 0.2), COL.BarkLight, Wood, false)
+			attach(head, tine, CFrame.new(sx * info[1], info[2] + k * 0.15, 0) * CFrame.Angles(0, 0, math.pi / 2 + sx * 0.25))
+		end
+	end
+	local eyeGlow = Instance.new("PointLight")
+	eyeGlow.Color = COL.Eye
+	eyeGlow.Range = 10
+	eyeGlow.Brightness = 1.5
+	eyeGlow.Parent = head
 
 	local rig = {
 		hips = hips,

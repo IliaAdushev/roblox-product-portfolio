@@ -146,6 +146,24 @@ local function pumpkinStem(model, top)
 		LEAF, Mat.Grass)
 end
 
+-- Рёбра коры вокруг ствола (кроме лицевой стороны -Z).
+local function barkRidges(model, centerY, height, radius, color)
+	for i = 1, 7 do
+		local a = math.pi * 0.35 + i * (math.pi * 1.3 / 7)
+		part(model, "BarkRidge", Block, Vector3.new(0.22, height, 0.2),
+			CFrame.new(0, centerY, 0) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -radius), color, Mat.Wood)
+	end
+end
+
+-- Корни, расходящиеся у основания.
+local function roots(model, count, radius, color, size)
+	for i = 1, count do
+		local a = i * math.pi * 2 / count + 0.3
+		part(model, "Root", Ball, Vector3.new(size * 0.5, size * 0.35, size * 1.3),
+			CFrame.new(math.cos(a) * radius, size * 0.15, math.sin(a) * radius) * CFrame.Angles(0, -a + math.pi / 2, 0), color, Mat.Wood)
+	end
+end
+
 local BUILDERS = {}
 
 BUILDERS.Tomato = function(model)
@@ -158,6 +176,7 @@ BUILDERS.Tomato = function(model)
 		part(model, "Leaf", Ball, Vector3.new(0.3, 0.2, 0.9), CFrame.new(c + Vector3.new(math.cos(a) * 0.3, R * 0.9, math.sin(a) * 0.3))
 			* CFrame.Angles(math.rad(70), a, 0), LEAF, Mat.Grass)
 	end
+	part(model, "Stem", Cyl, Vector3.new(0.45, 0.2, 0.2), CFrame.new(c + Vector3.new(0, R * 0.98, 0)) * UPRIGHT, Color3.fromRGB(90, 140, 60), Mat.Wood)
 	flower(model, c + Vector3.new(0.35, R * 0.95, 0.1), 1.2, Color3.fromRGB(255, 255, 255))
 	face(model, c + Vector3.new(0, -0.1, -R * 0.93), 1.1)
 	feet(model, Color3.fromRGB(230, 70, 60), 0.6, 1)
@@ -172,31 +191,56 @@ BUILDERS.Carrot = function(model)
 end
 
 BUILDERS.MiniScarecrow = function(model)
+	-- Мини-пугало: шляпа, мешковина с вышитой улыбкой, клетчатая рубашка с заплатками, солома из рукавов.
 	local BURLAP = Color3.fromRGB(235, 210, 150)
 	local SHIRT = Color3.fromRGB(110, 170, 230)
+	local PLAID = Color3.fromRGB(80, 130, 200)
+	local STRAW = Color3.fromRGB(250, 220, 120)
 	local HAT = Color3.fromRGB(245, 215, 110)
-	part(model, "Pole", Cyl, Vector3.new(1.2, 0.25, 0.25), CFrame.new(0, 0.6, 0) * UPRIGHT, Color3.fromRGB(150, 110, 70), Mat.Wood)
+	local WOODC = Color3.fromRGB(150, 110, 70)
+	part(model, "Pole", Cyl, Vector3.new(1.2, 0.25, 0.25), CFrame.new(0, 0.6, 0) * UPRIGHT, WOODC, Mat.Wood)
 	part(model, "Shirt", Block, Vector3.new(1.5, 1.2, 0.8), CFrame.new(0, 1.7, 0), SHIRT, Mat.Fabric)
-	part(model, "Arms", Cyl, Vector3.new(2.6, 0.22, 0.22), CFrame.new(0, 2.0, 0), Color3.fromRGB(150, 110, 70), Mat.Wood)
+	for _, x in ipairs({ -0.4, 0.3 }) do
+		part(model, "Plaid", Block, Vector3.new(0.12, 1.21, 0.81), CFrame.new(x, 1.7, 0), PLAID, Mat.Fabric)
+	end
+	part(model, "Plaid", Block, Vector3.new(1.51, 0.12, 0.81), CFrame.new(0, 1.9, 0), PLAID, Mat.Fabric)
+	part(model, "Patch", Block, Vector3.new(0.38, 0.38, 0.05), CFrame.new(0.35, 1.5, -0.42), Color3.fromRGB(240, 140, 160), Mat.Fabric)
+	part(model, "Belt", Block, Vector3.new(1.55, 0.18, 0.85), CFrame.new(0, 1.2, 0), Color3.fromRGB(170, 120, 70), Mat.Fabric)
+	part(model, "Arms", Cyl, Vector3.new(2.6, 0.22, 0.22), CFrame.new(0, 2.0, 0), WOODC, Mat.Wood)
 	for _, sx in ipairs({ -1, 1 }) do
-		part(model, "Straw", Ball, Vector3.new(0.4, 0.25, 0.4), CFrame.new(sx * 1.35, 2.0, 0), Color3.fromRGB(250, 220, 120), Mat.Fabric)
+		part(model, "Sleeve", Cyl, Vector3.new(0.7, 0.45, 0.45), CFrame.new(sx * 0.95, 2.0, 0), SHIRT, Mat.Fabric)
+		for k = -1, 1 do
+			part(model, "Straw", Block, Vector3.new(0.5, 0.08, 0.08), CFrame.new(sx * 1.45, 2.0 + k * 0.1, k * 0.08) * CFrame.Angles(0, k * 0.4, k * 0.3),
+				STRAW, Mat.Fabric)
+		end
 	end
 	local head = Vector3.new(0, 2.95, 0)
 	part(model, "Head", Ball, Vector3.new(1.5, 1.4, 1.4), CFrame.new(head), BURLAP, Mat.Fabric)
+	-- Солома из-под шляпы.
+	for i = 1, 8 do
+		local a = i * math.pi * 2 / 8
+		part(model, "Straw", Block, Vector3.new(0.08, 0.45, 0.08), CFrame.new(head + Vector3.new(math.cos(a) * 0.75, 0.25, math.sin(a) * 0.7))
+			* CFrame.Angles(math.sin(a) * 0.5, 0, -math.cos(a) * 0.5), STRAW, Mat.Fabric)
+	end
 	part(model, "HatBrim", Cyl, Vector3.new(0.12, 2.2, 2.2), CFrame.new(head + Vector3.new(0, 0.55, 0)) * UPRIGHT, HAT, Mat.Fabric)
 	part(model, "HatTop", Cyl, Vector3.new(0.6, 1.1, 1.1), CFrame.new(head + Vector3.new(0, 0.85, 0)) * UPRIGHT, HAT, Mat.Fabric)
+	part(model, "HatBand", Cyl, Vector3.new(0.15, 1.13, 1.13), CFrame.new(head + Vector3.new(0, 0.62, 0)) * UPRIGHT, Color3.fromRGB(220, 90, 80), Mat.Fabric)
 	flower(model, head + Vector3.new(0.45, 0.7, -0.4), 1.4, Color3.fromRGB(255, 140, 190))
 	face(model, head + Vector3.new(0, -0.05, -0.66), 0.95)
 end
 
 BUILDERS.Mushroom = function(model)
+	-- Грибочек: фиолетовая шляпка в белых пятнах, светлые пластинки снизу, юбочка на ножке.
 	local STEM = Color3.fromRGB(250, 240, 220)
-	local CAP = Color3.fromRGB(200, 90, 225) -- фиолетовая, как ДНК гриба
+	local CAP = Color3.fromRGB(200, 90, 225)
 	part(model, "Stem", Cyl, Vector3.new(1.4, 1.3, 1.3), CFrame.new(0, 1.0, 0) * UPRIGHT, STEM)
-	part(model, "Cap", Ball, Vector3.new(2.8, 1.5, 2.8), CFrame.new(0, 2.05, 0), CAP)
-	for i = 1, 7 do
-		local a = i * math.pi * 2 / 7
-		part(model, "Dot", Ball, Vector3.new(0.35, 0.2, 0.35), CFrame.new(math.cos(a) * 0.9, 2.45, math.sin(a) * 0.9), WHITE)
+	part(model, "Skirt", Cyl, Vector3.new(0.18, 1.5, 1.5), CFrame.new(0, 1.55, 0) * UPRIGHT, Color3.fromRGB(240, 225, 200))
+	part(model, "Gills", Cyl, Vector3.new(0.12, 2.5, 2.5), CFrame.new(0, 1.72, 0) * UPRIGHT, Color3.fromRGB(235, 200, 225))
+	part(model, "Cap", Ball, Vector3.new(2.9, 1.6, 2.9), CFrame.new(0, 2.05, 0), CAP)
+	for i = 1, 8 do
+		local a = i * math.pi * 2 / 8
+		local r = (i % 2 == 0) and 0.95 or 0.55
+		part(model, "Dot", Ball, Vector3.new(0.38, 0.18, 0.38), CFrame.new(math.cos(a) * r, 2.45 + (r < 0.8 and 0.25 or 0), math.sin(a) * r), WHITE)
 	end
 	part(model, "Leaf", Ball, Vector3.new(0.3, 0.12, 0.7), CFrame.new(0.4, 2.85, 0) * CFrame.Angles(0, 0.6, 0.3), LEAF, Mat.Grass)
 	face(model, Vector3.new(0, 1.0, -0.66), 0.9)
@@ -204,11 +248,16 @@ BUILDERS.Mushroom = function(model)
 end
 
 BUILDERS.Stump = function(model)
+	-- Пенёчек: кора в рёбрах, годовые кольца, корни, мох и росток сверху.
 	local BARK = Color3.fromRGB(175, 125, 80)
 	local RINGS = Color3.fromRGB(230, 200, 150)
 	part(model, "Trunk", Cyl, Vector3.new(1.8, 2.0, 2.0), CFrame.new(0, 1.2, 0) * UPRIGHT, BARK, Mat.Wood)
+	barkRidges(model, 1.2, 1.7, 1.02, Color3.fromRGB(140, 95, 60))
 	part(model, "Top", Cyl, Vector3.new(0.1, 1.85, 1.85), CFrame.new(0, 2.12, 0) * UPRIGHT, RINGS, Mat.Wood)
-	part(model, "Ring", Cyl, Vector3.new(0.11, 1.1, 1.1), CFrame.new(0, 2.13, 0) * UPRIGHT, Color3.fromRGB(200, 160, 110), Mat.Wood)
+	for _, d in ipairs({ 1.35, 0.85, 0.4 }) do
+		part(model, "Ring", Cyl, Vector3.new(0.11, d, d), CFrame.new(0, 2.13, 0) * UPRIGHT, Color3.fromRGB(200, 160, 110), Mat.Wood)
+	end
+	roots(model, 5, 1.0, BARK, 0.9)
 	part(model, "Moss", Ball, Vector3.new(1.2, 0.4, 0.9), CFrame.new(-0.5, 2.15, 0.3), Color3.fromRGB(120, 200, 100), Mat.Grass)
 	part(model, "Sprout", Ball, Vector3.new(0.2, 0.7, 0.2), CFrame.new(0.4, 2.5, 0.1), LEAF, Mat.Grass)
 	part(model, "SproutLeaf", Ball, Vector3.new(0.5, 0.12, 0.3), CFrame.new(0.55, 2.85, 0.1) * CFrame.Angles(0, 0, 0.4), LEAF, Mat.Grass)
@@ -217,24 +266,34 @@ BUILDERS.Stump = function(model)
 end
 
 BUILDERS.MiniLeshy = function(model)
+	-- Мини-леший: моховой комок с рожками-ветками, юбка из листьев, ручки-веточки и грибок на голове.
 	local MOSS = Color3.fromRGB(120, 200, 110)
 	local TWIG = Color3.fromRGB(150, 105, 70)
 	local c = Vector3.new(0, 1.7, 0)
 	part(model, "Body", Ball, Vector3.new(2.3, 2.6, 2.1), CFrame.new(c), MOSS, Mat.Grass)
 	part(model, "Belly", Ball, Vector3.new(1.4, 1.4, 0.4), CFrame.new(c + Vector3.new(0, -0.45, -0.9)), Color3.fromRGB(190, 240, 170))
+	for i = 0, 9 do
+		local a = i * math.pi / 5
+		local col = (i % 2 == 0) and Color3.fromRGB(240, 170, 70) or Color3.fromRGB(90, 170, 70)
+		part(model, "SkirtLeaf", Ball, Vector3.new(0.7, 0.15, 0.5), CFrame.new(c + Vector3.new(math.cos(a) * 1.05, -1.0, math.sin(a) * 0.95))
+			* CFrame.Angles(0, -a, math.rad(-25)), col, Mat.Grass)
+	end
 	for _, sx in ipairs({ -1, 1 }) do
-		-- Веточки-рожки
 		part(model, "Antler", Cyl, Vector3.new(1.1, 0.18, 0.18), CFrame.new(c + Vector3.new(sx * 0.55, 1.55, 0))
 			* CFrame.Angles(0, 0, math.pi / 2 - sx * 0.45), TWIG, Mat.Wood)
 		part(model, "AntlerTip", Cyl, Vector3.new(0.5, 0.14, 0.14), CFrame.new(c + Vector3.new(sx * 0.85, 1.95, 0))
 			* CFrame.Angles(0, 0, sx * 0.3), TWIG, Mat.Wood)
-		part(model, "Arm", Ball, Vector3.new(0.45, 1.1, 0.45), CFrame.new(c + Vector3.new(sx * 1.2, -0.2, 0)) * CFrame.Angles(0, 0, sx * 0.4), MOSS, Mat.Grass)
+		part(model, "AntlerTip", Cyl, Vector3.new(0.4, 0.12, 0.12), CFrame.new(c + Vector3.new(sx * 0.45, 2.0, 0))
+			* CFrame.Angles(0, 0, math.pi / 2 + sx * 0.6), TWIG, Mat.Wood)
+		-- Ручка-веточка с тремя пальчиками.
+		part(model, "Arm", Cyl, Vector3.new(1.0, 0.18, 0.18), CFrame.new(c + Vector3.new(sx * 1.4, -0.1, 0)) * CFrame.Angles(0, 0, -sx * 0.5), TWIG, Mat.Wood)
+		for f = -1, 1 do
+			part(model, "Finger", Cyl, Vector3.new(0.3, 0.09, 0.09), CFrame.new(c + Vector3.new(sx * 1.85, -0.35 + f * 0.08, f * 0.1))
+				* CFrame.Angles(0, f * 0.4, -sx * 0.9), TWIG, Mat.Wood)
+		end
 	end
-	for i = 1, 5 do
-		local a = i * math.pi * 2 / 5
-		part(model, "Crown", Ball, Vector3.new(0.5, 0.15, 0.3), CFrame.new(c + Vector3.new(math.cos(a) * 0.5, 1.25, math.sin(a) * 0.5))
-			* CFrame.Angles(0, a, 0.3), Color3.fromRGB(255, 190, 90), Mat.Grass)
-	end
+	part(model, "HatStem", Cyl, Vector3.new(0.3, 0.2, 0.2), CFrame.new(c + Vector3.new(-0.4, 1.35, 0.2)) * UPRIGHT, Color3.fromRGB(245, 235, 215))
+	part(model, "HatCap", Ball, Vector3.new(0.6, 0.3, 0.6), CFrame.new(c + Vector3.new(-0.4, 1.55, 0.2)), Color3.fromRGB(220, 70, 60))
 	face(model, c + Vector3.new(0, 0.35, -1.0), 1.05)
 	feet(model, TWIG, 0.55, 1)
 end
@@ -267,21 +326,17 @@ end
 
 -- Тыквомидор: красная тыква с дольками и звёздочкой помидора сверху.
 BUILDERS.PumpkinTomato = function(model)
-	local RED = Color3.fromRGB(230, 70, 50)
-	local c = Vector3.new(0, 1.35, 0)
-	part(model, "Body", Ball, Vector3.new(2.6, 2.0, 2.6), CFrame.new(c), RED)
-	for i = 0, 5 do
-		local a = i * math.pi / 3
-		part(model, "Rib", Ball, Vector3.new(0.35, 1.95, 1.15), CFrame.new(c) * CFrame.Angles(0, a, 0) * CFrame.new(1.0, 0, 0),
-			Color3.fromRGB(200, 55, 40))
-	end
+	-- Тыквомидор: красная тыква с глубокими дольками и звёздочкой листьев помидора сверху.
+	local c = Vector3.new(0, 1.3, 0)
+	pumpkinBody(model, c, 3.1, 2.1, Color3.fromRGB(235, 70, 50), Color3.fromRGB(195, 45, 35))
 	for i = 1, 5 do
 		local a = i * math.pi * 2 / 5
-		part(model, "Sepal", Ball, Vector3.new(0.3, 0.2, 0.9), CFrame.new(c + Vector3.new(math.cos(a) * 0.3, 0.95, math.sin(a) * 0.3))
-			* CFrame.Angles(math.rad(70), a, 0), LEAF, Mat.Grass)
+		part(model, "Sepal", Ball, Vector3.new(0.3, 0.15, 1.0), CFrame.new(c + Vector3.new(math.cos(a) * 0.35, 1.0, math.sin(a) * 0.35))
+			* CFrame.Angles(0, -a + math.pi / 2, 0) * CFrame.Angles(math.rad(-15), 0, 0), LEAF, Mat.Grass)
 	end
-	face(model, c + Vector3.new(0, 0, -1.25), 1.1)
-	feet(model, Color3.fromRGB(200, 60, 45), 0.65, 1)
+	part(model, "Stem", Cyl, Vector3.new(0.5, 0.25, 0.25), CFrame.new(c + Vector3.new(0, 1.2, 0)) * UPRIGHT, Color3.fromRGB(90, 140, 60), Mat.Wood)
+	face(model, c + Vector3.new(0, 0, -1.52), 1.1)
+	feet(model, Color3.fromRGB(200, 60, 45), 0.7, 1)
 end
 
 -- Морко-тыква: тело-морковка тыквенного цвета с дольками, хвостик тыквы и ботва.
@@ -346,13 +401,19 @@ end
 
 -- Грибопень: пенёк с фиолетовой шляпкой гриба вместо макушки.
 BUILDERS.MushroomStump = function(model)
+	-- Грибопень: пенёк в коре с корнями, сверху фиолетовая шляпка, сбоку маленький гриб.
 	local BARK = Color3.fromRGB(165, 115, 75)
 	part(model, "Trunk", Cyl, Vector3.new(1.6, 2.0, 2.0), CFrame.new(0, 1.1, 0) * UPRIGHT, BARK, Mat.Wood)
+	barkRidges(model, 1.1, 1.5, 1.02, Color3.fromRGB(130, 88, 55))
+	roots(model, 5, 1.0, BARK, 0.85)
+	part(model, "Gills", Cyl, Vector3.new(0.1, 2.5, 2.5), CFrame.new(0, 1.92, 0) * UPRIGHT, Color3.fromRGB(230, 195, 225))
 	part(model, "Cap", Ball, Vector3.new(2.8, 1.3, 2.8), CFrame.new(0, 2.15, 0), Color3.fromRGB(190, 80, 220))
 	for i = 1, 6 do
 		local a = i * math.pi * 2 / 6
 		part(model, "Dot", Ball, Vector3.new(0.3, 0.18, 0.3), CFrame.new(math.cos(a) * 0.85, 2.55, math.sin(a) * 0.85), WHITE)
 	end
+	part(model, "SideStem", Cyl, Vector3.new(0.5, 0.25, 0.25), CFrame.new(1.05, 0.9, 0.2) * UPRIGHT, Color3.fromRGB(245, 235, 215))
+	part(model, "SideCap", Ball, Vector3.new(0.7, 0.35, 0.7), CFrame.new(1.05, 1.2, 0.2), Color3.fromRGB(200, 80, 60))
 	part(model, "Moss", Ball, Vector3.new(0.9, 0.35, 0.7), CFrame.new(0.6, 0.6, -0.75), Color3.fromRGB(120, 200, 100), Mat.Grass)
 	face(model, Vector3.new(0, 1.2, -1.0), 1.0)
 	feet(model, BARK, 0.6, 1)
@@ -374,24 +435,39 @@ BUILDERS.ForestSpirit = function(model)
 		part(model, "Leaf", Ball, Vector3.new(0.55, 0.14, 0.3), CFrame.new(c + Vector3.new(math.cos(a) * 0.55, 1.05, math.sin(a) * 0.55))
 			* CFrame.Angles(0, -a, 0.35), Color3.fromRGB(80, 200, 90), Mat.Grass)
 	end
+	-- Светлячки вокруг.
+	for i = 1, 5 do
+		local a = i * math.pi * 2 / 5
+		part(model, "Firefly", Ball, Vector3.new(0.22, 0.22, 0.22), CFrame.new(c + Vector3.new(math.cos(a) * 1.6, math.sin(i * 1.7) * 0.6, math.sin(a) * 1.6)),
+			Color3.fromRGB(255, 250, 150), Mat.Neon)
+	end
 	face(model, c + Vector3.new(0, 0, -1.05), 1.0)
 end
 
 -- Древень: доброе дерево-великан, ствол с лицом, пышная крона с золотыми листьями.
 BUILDERS.Ancient = function(model)
+	-- Древень: доброе дерево-великан, ствол в коре с корнями, ветки-руки, пышная многоярусная крона с золотыми листьями.
 	local BARK = Color3.fromRGB(120, 85, 55)
 	part(model, "Trunk", Cyl, Vector3.new(3.2, 2.2, 2.2), CFrame.new(0, 1.9, 0) * UPRIGHT, BARK, Mat.Wood)
-	for i, off in ipairs({ Vector3.new(0, 4.3, 0), Vector3.new(-1.1, 3.9, 0.3), Vector3.new(1.1, 3.9, 0.3), Vector3.new(0, 4.0, 0.9) }) do
-		part(model, "Crown" .. i, Ball, Vector3.new(2.4, 2.0, 2.4), CFrame.new(off), Color3.fromRGB(90, 160, 70), Mat.Grass)
+	barkRidges(model, 1.9, 3.0, 1.12, Color3.fromRGB(90, 62, 40))
+	roots(model, 6, 1.2, BARK, 1.1)
+	part(model, "Moss", Ball, Vector3.new(1.0, 0.5, 0.6), CFrame.new(-0.7, 1.0, -0.85), Color3.fromRGB(110, 180, 80), Mat.Grass)
+	local crowns = {
+		{ Vector3.new(0, 4.4, 0), 2.8 }, { Vector3.new(-1.25, 4.0, 0.2), 2.2 }, { Vector3.new(1.25, 4.0, 0.2), 2.2 },
+		{ Vector3.new(0, 4.1, 1.0), 2.2 }, { Vector3.new(0, 5.3, 0.2), 1.9 }, { Vector3.new(0.7, 4.9, -0.6), 1.5 },
+	}
+	for i, cinfo in ipairs(crowns) do
+		local col = (i % 2 == 0) and Color3.fromRGB(100, 170, 75) or Color3.fromRGB(85, 150, 65)
+		part(model, "Crown" .. i, Ball, Vector3.new(cinfo[2], cinfo[2] * 0.85, cinfo[2]), CFrame.new(cinfo[1]), col, Mat.Grass)
 	end
-	for i = 1, 6 do
-		local a = i * math.pi * 2 / 6
-		part(model, "GoldLeaf", Ball, Vector3.new(0.45, 0.2, 0.45), CFrame.new(math.cos(a) * 1.2, 4.6 + (i % 2) * 0.3, math.sin(a) * 1.2),
-			Color3.fromRGB(255, 205, 60), Mat.Neon)
+	for i = 1, 8 do
+		local a = i * math.pi * 2 / 8
+		part(model, "GoldLeaf", Ball, Vector3.new(0.5, 0.2, 0.4), CFrame.new(math.cos(a) * 1.4, 4.6 + (i % 3) * 0.35, math.sin(a) * 1.4)
+			* CFrame.Angles(0, -a, 0.3), Color3.fromRGB(255, 205, 60), Mat.Neon)
 	end
 	for _, sx in ipairs({ -1, 1 }) do
-		part(model, "Branch", Cyl, Vector3.new(1.3, 0.3, 0.3), CFrame.new(sx * 1.4, 2.4, 0) * CFrame.Angles(0, 0, sx * 0.5), BARK, Mat.Wood)
-		part(model, "Root", Ball, Vector3.new(0.9, 0.45, 1.2), CFrame.new(sx * 0.8, 0.22, -0.2), BARK, Mat.Wood)
+		part(model, "Branch", Cyl, Vector3.new(1.5, 0.32, 0.32), CFrame.new(sx * 1.45, 2.5, 0) * CFrame.Angles(0, 0, sx * 0.5), BARK, Mat.Wood)
+		part(model, "BranchLeaf", Ball, Vector3.new(0.7, 0.45, 0.6), CFrame.new(sx * 2.1, 2.95, 0), Color3.fromRGB(100, 170, 75), Mat.Grass)
 	end
 	face(model, Vector3.new(0, 2.2, -1.1), 1.15)
 end
