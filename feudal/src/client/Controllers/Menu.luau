@@ -32,8 +32,13 @@ local current: Mercenaries.Loadout = {
 }
 local refreshers: { () -> () } = {}
 
+local order = 0
 local function make<T>(className: string, props: { [string]: any }, parent: Instance?): T
 	local inst = Instance.new(className)
+	order += 1
+	if inst:IsA("GuiObject") then
+		inst.LayoutOrder = order
+	end
 	for k, v in props do
 		(inst :: any)[k] = v
 	end
@@ -70,11 +75,18 @@ local function build()
 	gui = make("ScreenGui", { Name = "FeudalMenu", ResetOnSpawn = false, Enabled = false, IgnoreGuiInset = true }, player:WaitForChild("PlayerGui")) :: ScreenGui
 	panel = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(720, 460), BackgroundColor3 = PANEL, BackgroundTransparency = 0.08, BorderSizePixel = 0 }, gui) :: Frame
 	make("UIStroke", { Color = ACCENT, Thickness = 2 }, panel)
+	local scale = make("UIScale", {}, panel) :: UIScale
+	local function fit()
+		local v = workspace.CurrentCamera.ViewportSize
+		scale.Scale = math.min(1, (v.X - 20) / 720, (v.Y - 20) / 460)
+	end
+	fit()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 	make("TextLabel", { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1, Text = "Снаряжение наёмника", FontFace = FONT, TextSize = 24, TextColor3 = ACCENT }, panel)
 
 	-- готовые наёмники
 	local presets = make("Frame", { Position = UDim2.fromOffset(16, 50), Size = UDim2.fromOffset(220, 340), BackgroundTransparency = 1 }, panel) :: Frame
-	make("UIListLayout", { Padding = UDim.new(0, 6) }, presets)
+	make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, presets)
 	make("TextLabel", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, Text = "Готовые", FontFace = FONT, TextSize = 16, TextColor3 = Color3.fromRGB(220, 210, 180) }, presets)
 	for _, p in Mercenaries.Presets do
 		local b = button(p.name, presets, function()
@@ -89,7 +101,7 @@ local function build()
 
 	-- оружие
 	local weapons = make("Frame", { Position = UDim2.fromOffset(252, 50), Size = UDim2.fromOffset(210, 340), BackgroundTransparency = 1 }, panel) :: Frame
-	make("UIListLayout", { Padding = UDim.new(0, 4) }, weapons)
+	make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, weapons)
 	make("TextLabel", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, Text = "Оружие", FontFace = FONT, TextSize = 16, TextColor3 = Color3.fromRGB(220, 210, 180) }, weapons)
 	local list = {}
 	for id, def in Weapons do
@@ -112,7 +124,7 @@ local function build()
 
 	-- броня
 	local armorCol = make("Frame", { Position = UDim2.fromOffset(478, 50), Size = UDim2.fromOffset(226, 340), BackgroundTransparency = 1 }, panel) :: Frame
-	make("UIListLayout", { Padding = UDim.new(0, 4) }, armorCol)
+	make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, armorCol)
 	make("TextLabel", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, Text = "Броня", FontFace = FONT, TextSize = 16, TextColor3 = Color3.fromRGB(220, 210, 180) }, armorCol)
 	local zoneNames = { Head = "Голова", Torso = "Тело", Legs = "Ноги" }
 	for _, zone in Armor.Zones do

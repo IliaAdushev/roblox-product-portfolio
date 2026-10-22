@@ -256,8 +256,16 @@ local function kickFoot(rig: Rig, snap: State.Snapshot, n: number)
 end
 
 -- Прозрачность своего тела от первого лица: голову и шлем скрыть, руки и тело показать.
+local ARM_PARTS = {
+	RightLowerArm = true,
+	LeftLowerArm = true,
+	RightHand = true,
+	LeftHand = true,
+}
+
 local function firstPersonVisibility(rig: Rig)
 	local hideHead = not CameraController.thirdPerson
+	local camPos = workspace.CurrentCamera.CFrame.Position
 	for _, d in rig.model:GetDescendants() do
 		if d:IsA("BasePart") or d:IsA("Decal") then
 			local p = d.Parent
@@ -269,8 +277,14 @@ local function firstPersonVisibility(rig: Rig)
 			local bodyPart = (d:GetAttribute("BodyPart") or d.Name) :: string
 			local isUpperArm = bodyPart == "RightUpperArm" or bodyPart == "LeftUpperArm"
 			local hide = hideHead and (isHead or isUpperArm)
+			local value = if hide then 1 else 0
+			-- предплечья и кисти рядом с камерой плавно исчезают, иначе закрывают экран на замахе
+			if hideHead and not hide and d:IsA("BasePart") and ARM_PARTS[bodyPart] then
+				local dist = (d.Position - camPos).Magnitude
+				value = 1 - math.clamp((dist - 1.0) / 0.7, 0, 1)
+			end
 			local inst: any = d
-			inst.LocalTransparencyModifier = if hide then 1 else 0
+			inst.LocalTransparencyModifier = value
 		end
 	end
 end

@@ -192,6 +192,13 @@ local HELP = [[
 local function buildHelp()
 	helpPanel = make("Frame", { Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(470, 170), BackgroundColor3 = DARK, BackgroundTransparency = 0.35, BorderSizePixel = 0 }, gui)
 	make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingTop = UDim.new(0, 8), PaddingRight = UDim.new(0, 10) }, helpPanel)
+	local scale = make("UIScale", {}, helpPanel) :: UIScale
+	local function fit()
+		local v = workspace.CurrentCamera.ViewportSize
+		scale.Scale = math.clamp(v.X / 1400, 0.55, 1)
+	end
+	fit()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 	text({ Size = UDim2.fromScale(1, 1), Text = HELP, RichText = true, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, FontFace = FONT_REG, TextSize = 12, LineHeight = 1.1 }, helpPanel)
 	task.delay(25, function()
 		helpPanel.Visible = false

@@ -171,6 +171,19 @@ local function moveTo(c: Combatant, pos: Vector3)
 	c.humanoid:MoveTo(pos)
 end
 
+-- Ближайший ли этот дуэлянт к врагу среди живых дуэлянтов.
+function BotBrain.isClosestDuelist(c: Combatant, enemy: Combatant): boolean
+	local mine = (c.root.Position - enemy.root.Position).Magnitude
+	for _, o in Combatant.all() do
+		if o ~= c and not o.dead and o.ai and o.ai.mode == "Duelist" then
+			if (o.root.Position - enemy.root.Position).Magnitude < mine - 0.5 then
+				return false
+			end
+		end
+	end
+	return true
+end
+
 function BotBrain.step(c: Combatant, b: Brain)
 	if c.dead then
 		return
@@ -205,6 +218,16 @@ function BotBrain.step(c: Combatant, b: Brain)
 		return
 	end
 	face(c, b, enemy.root.Position)
+
+	-- дуэль по очереди: с врагом дерётся ближайший дуэлянт, остальные ждут в стороне
+	if mode == "Duelist" and not BotBrain.isClosestDuelist(c, enemy) then
+		local away = (c.root.Position - enemy.root.Position) * Vector3.new(1, 0, 1)
+		if away.Magnitude < 9 then
+			moveTo(c, enemy.root.Position + (if away.Magnitude > 0.1 then away.Unit else Vector3.new(1, 0, 0)) * 10)
+		end
+		defend(c, b, n)
+		return
+	end
 
 	-- защита
 	if defend(c, b, n) then

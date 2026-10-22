@@ -24,9 +24,9 @@ Swing.MaxAngle = 120
 Swing.AimHeight = 1.15 -- линия плеч над HumanoidRootPart (R15)
 Swing.EyeHeight = 1.65 -- глаза над HumanoidRootPart
 
-local PIVOT = Vector3.new(0, -0.2, -0.15) -- центр дуги: грудь
-local GRIP_RADIUS = 1.05 -- руки от центра дуги
-local PHI_START = math.rad(-35) -- клинок отведён назад
+local PIVOT = Vector3.new(0, -0.25, -0.5) -- центр дуги: перед грудью (руки вытянуты, замах виден у края экрана)
+local GRIP_RADIUS = 0.95 -- руки от центра дуги
+local PHI_START = math.rad(28) -- замах: клинок поднят в сторону удара (виден у края экрана)
 local PHI_END = math.rad(165) -- конец проводки
 local STRIKE_PITCH = 0.75 -- удар следует за наклоном взгляда не полностью (тело не гнётся)
 local STAB_PITCH = 0.95
@@ -90,7 +90,7 @@ local function strikeArc(def: WeaponDef, angleDeg: number, phi: number): CFrame
 	local b = d * math.cos(phi) + FORWARD * math.sin(phi)
 	local tangent = -d * math.sin(phi) + FORWARD * math.cos(phi)
 	-- в середине удара руки вытягиваются вперёд
-	local reach = GRIP_RADIUS + 0.35 * math.max(0, math.sin(phi))
+	local reach = GRIP_RADIUS + 0.25 * math.max(0, math.sin(phi))
 	local oneHand = def.hands == "One"
 	local pivot = PIVOT + (if oneHand then Vector3.new(0.25, 0, 0) else Vector3.zero)
 	return pose(pivot + b * reach, b, tangent)
@@ -117,8 +117,8 @@ end
 -- Укол: z 0 = отведено назад, 1 = рука вытянута.
 function Swing.stab(def: WeaponDef, z: number): CFrame
 	local oneHand = def.hands == "One"
-	local back = if oneHand then Vector3.new(0.75, -0.45, 0.35) else Vector3.new(0.45, -0.55, 0.3)
-	local front = Vector3.new(0.15, -0.25, -1.45)
+	local back = if oneHand then Vector3.new(0.7, -0.4, -0.3) else Vector3.new(0.45, -0.45, -0.35)
+	local front = Vector3.new(0.15, -0.25, -1.65)
 	local p = back:Lerp(front, z)
 	local aimPoint = Vector3.new(0, -0.05, -9)
 	local dir = (aimPoint - p).Unit
