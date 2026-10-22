@@ -44,10 +44,19 @@ local function myChar(): Model?
 	return nil
 end
 
--- Угол удара, который получится, если кликнуть сейчас.
-function InputController.currentAngle(): number
+-- Угол удара, который получится, если кликнуть сейчас ("стрелка у прицела" в Mordhau):
+-- задаётся последним заметным движением мыши и держится, пока мышь стоит.
+InputController.aimAngle = 90
+
+local function updateAim()
 	local dx, dy = CameraController.mouseDirection()
-	return Swing.angleFromMouse(dx, -dy, InputController.lastAngle)
+	if dx * dx + dy * dy >= Controls.AngleMinMove * Controls.AngleMinMove then
+		InputController.aimAngle = Swing.angleFromMouse(dx, -dy, InputController.aimAngle)
+	end
+end
+
+function InputController.currentAngle(): number
+	return InputController.aimAngle
 end
 
 local function attack(kind: Swing.Kind)
@@ -55,6 +64,7 @@ local function attack(kind: Swing.Kind)
 	if not char or not InputController.enabled then
 		return
 	end
+	updateAim()
 	local angle = if kind == "Stab" then 0 else InputController.currentAngle()
 	if kind == "Strike" then
 		InputController.lastAngle = angle
@@ -137,6 +147,8 @@ local function onBegan(input: InputObject, processed: boolean)
 		parry()
 	elseif t == Controls.StabButton or k == Controls.StabKey then
 		attack("Stab")
+	elseif k == Controls.FlipSide then
+		InputController.aimAngle = -InputController.aimAngle
 	elseif k == Controls.Feint then
 		feint()
 	elseif k == Controls.Kick then
@@ -175,6 +187,7 @@ local function step(_dt: number)
 	if not char or not humanoid or not root or humanoid.Health <= 0 then
 		return
 	end
+	updateAim()
 	local snap = LocalState.snapshot(char)
 	local tiers = {
 		Head = (char:GetAttribute(State.Attr.ArmorHead) or 0) :: number,

@@ -22,6 +22,8 @@ CameraController.pitch = 0
 CameraController.thirdPerson = false
 CameraController.locked = true -- мышь захвачена (меню открывает курсор)
 CameraController.shake = 0
+-- Камера чуть позади глаз (голова скрыта): руки и оружие не прилипают к экрану
+CameraController.EyeBack = 0.45
 
 local targetYaw = 0
 local targetPitch = 0
@@ -146,7 +148,7 @@ local function step(dt: number)
 		local pos = if hit then hit.Position - offset.Unit * 0.5 else eye + offset
 		camera.CFrame = CFrame.new(pos) * rot * jitter
 	else
-		camera.CFrame = CFrame.new(eye + rot.LookVector * 0.15) * rot * jitter
+		camera.CFrame = CFrame.new(eye - rot.LookVector * CameraController.EyeBack) * rot * jitter
 	end
 	camera.FieldOfView = 72
 end

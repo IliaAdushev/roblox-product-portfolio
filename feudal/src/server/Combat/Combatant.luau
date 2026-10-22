@@ -45,6 +45,7 @@ export type Combatant = {
 	parrySuccess: boolean,
 	lastParrySuccess: number,
 	parryPress: number, -- номер нажатия парирования (для parry-into-parry)
+	parryQueuedAt: number, -- ПКМ нажата, когда парировать было нельзя (буфер)
 	lastSuccessPress: number,
 	riposteUntil: number,
 	activeParryUntil: number, -- парирование продолжает действовать во время рипоста
@@ -137,6 +138,7 @@ function Combatant.new(model: Model, opts: { player: Player?, team: string, weap
 		parrySuccess = false,
 		lastParrySuccess = -10,
 		parryPress = 0,
+		parryQueuedAt = 0,
 		lastSuccessPress = -1,
 		riposteUntil = 0,
 		activeParryUntil = 0,

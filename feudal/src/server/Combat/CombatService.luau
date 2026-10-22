@@ -214,8 +214,11 @@ function CombatService.parry(c: Combatant, clientTime: number?): boolean
 		ok = true
 	end
 	if not ok then
+		-- запомнить нажатие: сработает, как только станет можно
+		c.parryQueuedAt = n
 		return false
 	end
+	c.parryQueuedAt = 0
 	c.comboQueued = nil
 	c.queued = nil
 	c.parrySuccess = false
@@ -346,7 +349,7 @@ local function resolveBlock(a: Combatant, d: Combatant, point: Vector3, chamber:
 		d.lastParrySuccess = n
 		d.lastSuccessPress = d.parryPress
 		d.riposteUntil = n + CombatConfig.RiposteWindow
-		d.incoming = a.angle
+		d.incoming = -a.angle -- удар справа от атакующего приходит защитнику слева
 		Combatant.publish(d)
 	end
 	fx(if chamber then "Chamber" else "Parry", { pos = point, attacker = a.model, defender = d.model })
@@ -434,7 +437,7 @@ end
 
 -- Может ли d сейчас заблокировать удар a (и это чамбер?)
 local function blockMode(a: Combatant, d: Combatant, n: number): (boolean, boolean)
-	if d.phase == "Parry" and n < d.parryT0 + CombatConfig.ParryActive then
+	if d.phase == "Parry" and n < d.parryT0 + CombatConfig.ParryActive + CombatConfig.ParryGrace then
 		return true, false
 	end
 	if n < d.activeParryUntil then
@@ -582,6 +585,16 @@ local function sweep(a: Combatant, t: number, all: { Combatant }, bodies: { Inst
 			local d = Combatant.get(m)
 			if not d or d == a or d.dead or a.hitTargets[d] or not hostile(a, d) then
 				return false
+			end
+			-- защитник парирует и стоит лицом к атакующему: блок, даже если клинок зашёл сбоку
+			local can, chamber = blockMode(a, d, n)
+			if can then
+				local toAttacker = (a.root.Position - d.root.Position) * Vector3.new(1, 0, 1)
+				local look = Combatant.look(d) * Vector3.new(1, 0, 1)
+				if angleBetween(look, toAttacker) <= CombatConfig.ParryFrontAngle then
+					resolveBlock(a, d, res.Position, chamber, n)
+					return true
+				end
 			end
 			resolveHit(a, d, res.Instance :: BasePart, res.Position, n)
 			if a.weapon.stopOnHit then
@@ -773,6 +786,13 @@ local function update(dt: number)
 		while c.phase ~= "Idle" and c.phase ~= "Dead" and n >= c.t0 + c.dur and guard < 4 do
 			guard += 1
 			transition(c, c.t0 + c.dur, list)
+		end
+		if c.parryQueuedAt > 0 and (c.phase == "Idle" or c.phase == "Feint" or (c.phase == "Stun" and n >= c.noParryUntil)) then
+			local at = c.parryQueuedAt
+			c.parryQueuedAt = 0
+			if n - at < CombatConfig.ParryBuffer then
+				CombatService.parry(c, nil)
+			end
 		end
 		if c.phase == "Idle" and c.queued and n >= c.noAttackUntil then
 			local q = c.queued

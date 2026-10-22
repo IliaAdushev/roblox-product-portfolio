@@ -45,6 +45,8 @@ function Feed.start()
 			head = zone == "Head",
 			killerTeam = if killer then killer.team else nil,
 			victimTeam = victim.team,
+			victimUserId = if victim.player then victim.player.UserId else nil,
+			killerUserId = if killer and killer.player then killer.player.UserId else nil,
 		})
 		if victim.player then
 			local _, deaths = stats(victim.player)

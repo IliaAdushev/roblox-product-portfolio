@@ -197,7 +197,7 @@ function BotBrain.step(c: Combatant, b: Brain)
 	if mode == "Walker" then
 		if b.walkA and b.walkB then
 			local target = if b.walkToB then b.walkB else b.walkA
-			if (c.root.Position - target).Magnitude < 2 then
+			if ((c.root.Position - (target :: Vector3)) * Vector3.new(1, 0, 1)).Magnitude < 1.5 then
 				b.walkToB = not b.walkToB
 			end
 			moveTo(c, target :: Vector3)

@@ -26,7 +26,7 @@ Swing.EyeHeight = 1.65 -- глаза над HumanoidRootPart
 
 local PIVOT = Vector3.new(0, -0.25, -0.5) -- центр дуги: перед грудью (руки вытянуты, замах виден у края экрана)
 local GRIP_RADIUS = 0.95 -- руки от центра дуги
-local PHI_START = math.rad(28) -- замах: клинок поднят в сторону удара (виден у края экрана)
+local PHI_START = math.rad(-30) -- замах: клинок заведён назад за плечо (как в Mordhau)
 local PHI_END = math.rad(165) -- конец проводки
 local STRIKE_PITCH = 0.75 -- удар следует за наклоном взгляда не полностью (тело не гнётся)
 local STAB_PITCH = 0.95
@@ -96,6 +96,21 @@ local function strikeArc(def: WeaponDef, angleDeg: number, phi: number): CFrame
 	return pose(pivot + b * reach, b, tangent)
 end
 
+-- Только для своего вида от первого лица: на замахе клинок за плечом не виден, поэтому
+-- доворачиваем позу вперёд вокруг центра дуги на angle (рад). На хитбоксы не влияет:
+-- к середине удара поправка уже ноль.
+function Swing.firstPersonBias(kind: Kind, angleDeg: number, pose: CFrame, angle: number): CFrame
+	if kind == "Stab" or angle == 0 then
+		return pose
+	end
+	local d = Swing.strikeFrom(angleDeg)
+	local axis = Vector3.new(-d.Y, d.X, 0)
+	if axis.Magnitude < 1e-3 then
+		return pose
+	end
+	return CFrame.new(PIVOT) * CFrame.fromAxisAngle(axis.Unit, angle) * CFrame.new(-PIVOT) * pose
+end
+
 -- Замах закончен: оружие отведено, сейчас начнётся release.
 function Swing.cocked(def: WeaponDef, kind: Kind, angleDeg: number): CFrame
 	if kind == "Stab" then
@@ -137,18 +152,40 @@ function Swing.idle(def: WeaponDef): CFrame
 	return pose(Vector3.new(0.35, -0.3, -1.35), Vector3.new(-0.3, 0.85, -0.4), Vector3.new(-1, 0, -0.3))
 end
 
--- Парирование: клинок поперёк перед лицом. side > 0 = удар идёт справа (с точки зрения защитника).
+-- Парирование: клинок поперёк линии удара, сдвинут в ту сторону, откуда удар идёт.
+-- incomingAngle: откуда летит удар с точки зрения защитника (0 сверху, + справа, - слева, ±120 снизу).
 function Swing.parry(def: WeaponDef, incomingAngle: number?): CFrame
 	if def.category == "Fists" then
 		return pose(Vector3.new(0.3, 0.05, -0.9), Vector3.new(0, 1, 0), FORWARD)
 	end
-	local base = pose(Vector3.new(0.45, -0.1, -1.05), Vector3.new(-0.9, 0.42, -0.15), Vector3.new(0, 0.25, -1))
-	if incomingAngle then
-		-- повернуть клинок поперёк линии удара
-		local roll = math.clamp(math.rad(incomingAngle) * 0.45, -0.9, 0.9)
-		return CFrame.new(0, -0.1, -1.05) * CFrame.Angles(0, 0, -roll) * CFrame.new(0, 0.1, 1.05) * base
+	local a = math.rad(math.clamp(incomingAngle or 25, -Swing.MaxAngle, Swing.MaxAngle))
+	local s = Vector3.new(math.sin(a), math.cos(a), 0) -- откуда удар
+	-- клинок перпендикулярно удару, остриё вверх/вбок
+	local perp = if a >= 0 then Vector3.new(-math.cos(a), math.sin(a), 0) else Vector3.new(math.cos(a), -math.sin(a), 0)
+	local len = math.min(Swing.studs(def.length), 3.2)
+	local grip = Vector3.new(0.2, -0.15, -1.15) + s * 0.45 - perp * (len * 0.35)
+	return pose(grip, perp + FORWARD * 0.25, s + FORWARD * 0.3)
+end
+
+-- Поворот корпуса (рад, + = влево) и наклон для красоты: на замахе тело заводится в сторону удара,
+-- на ударе проворачивается через центр. Только картинка, на хитбоксы не влияет.
+function Swing.torsoTwist(kind: Kind, angleDeg: number, phase: string, alpha: number): number
+	if kind == "Stab" then
+		if phase == "Windup" then
+			return -0.25 * alpha
+		elseif phase == "Release" then
+			return -0.25 + 0.45 * alpha
+		end
+		return 0
 	end
-	return base
+	local side = math.sin(math.rad(angleDeg)) -- 1 справа, -1 слева, 0 сверху
+	local amount = 0.55 * side + 0.08
+	if phase == "Windup" then
+		return -amount * alpha
+	elseif phase == "Release" then
+		return -amount + 2 * amount * Swing.easeInOut(alpha)
+	end
+	return 0
 end
 
 -- Точки трассеров вдоль клинка в мире. Какая часть оружия ранит, зависит от типа.
@@ -189,18 +226,20 @@ function Swing.isMirror(kindA: Kind, angleA: number, kindB: Kind, angleB: number
 	return math.abs(angleA - angleB) <= tolerance
 end
 
--- Угол удара по движению мыши (dx вправо, dy вверх). lastSide: какую сторону брать, если движения нет.
+-- Угол удара по движению мыши (dx вправо, dy вверх), как в Mordhau: мышь показывает,
+-- куда пойдёт клинок. Вниз = удар сверху, влево = удар справа налево, вверх = удар снизу.
+-- Если мышь почти не двигалась, остаётся прежний угол.
 function Swing.angleFromMouse(dx: number, dy: number, lastAngle: number): number
 	local mag = math.sqrt(dx * dx + dy * dy)
 	if mag < 3 then
 		return lastAngle
 	end
-	-- угол от "вверх" по часовой стрелке
-	local a = math.deg(math.atan2(dx, dy))
-	if a > Swing.MaxAngle then
-		a = Swing.MaxAngle
-	elseif a < -Swing.MaxAngle then
-		a = -Swing.MaxAngle
+	-- откуда идёт удар = противоположно движению мыши; угол от "вверх" по часовой стрелке
+	local a = math.deg(math.atan2(-dx, -dy))
+	if math.abs(a) > Swing.MaxAngle then
+		-- мышь вверх: удар снизу с той стороны, куда она чуть ушла (или с прежней стороны)
+		local side = if math.abs(dx) > mag * 0.15 then -math.sign(dx) elseif lastAngle < 0 then -1 else 1
+		a = Swing.MaxAngle * side
 	end
 	return a
 end
