@@ -1,0 +1,63 @@
+{
+  "name": "Feudal",
+  "servePort": 34874,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CharacterWalkSpeed": 12,
+        "CharacterJumpPower": 40,
+        "CharacterUseJumpPower": true,
+        "DevComputerMovementMode": "KeyboardMouse"
+      },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        }
+      }
+    },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false,
+        "RespawnTime": 4
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "Brightness": 3,
+        "ClockTime": 14.5,
+        "GeographicLatitude": 35,
+        "EnvironmentDiffuseScale": 1,
+        "EnvironmentSpecularScale": 1,
+        "OutdoorAmbient": [
+          0.5,
+          0.5,
+          0.52
+        ],
+        "Ambient": [
+          0.27,
+          0.27,
+          0.3
+        ],
+        "GlobalShadows": true,
+        "ShadowSoftness": 0.15
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "Gravity": 196.2
+      }
+    }
+  }
+}
