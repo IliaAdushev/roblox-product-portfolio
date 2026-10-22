@@ -123,6 +123,16 @@ local commands: { [string]: (...any) -> any } = {
 		end
 		return false
 	end,
+	-- сменить команду бойца (боты одной команды друг друга не бьют)
+	team = function(name: string, team: string)
+		local c = byName(name)
+		if c then
+			c.team = team
+			c.model:SetAttribute("FTeam", team)
+			return true
+		end
+		return false
+	end,
 	reset = function()
 		Dummies.respawnAll()
 		return true

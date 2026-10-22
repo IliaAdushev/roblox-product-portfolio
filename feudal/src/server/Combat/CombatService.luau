@@ -493,6 +493,7 @@ function CombatService.predictContact(a: Combatant, d: Combatant): number?
 	return nil
 end
 
+local othersScratch: { Instance } = {}
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 local worldParams = RaycastParams.new()
@@ -569,9 +570,15 @@ local function sweep(a: Combatant, t: number, all: { Combatant }, bodies: { Inst
 		end
 	end
 
-	-- 3. Попадания по телам
+	-- 3. Попадания по телам (своё тело не мешает лучам)
 	if #bodies > 0 then
-		rayParams.FilterDescendantsInstances = bodies
+		table.clear(othersScratch)
+		for _, m in bodies do
+			if m ~= a.model then
+				table.insert(othersScratch, m)
+			end
+		end
+		rayParams.FilterDescendantsInstances = othersScratch
 		local function tryRay(from: Vector3, to: Vector3): boolean
 			local dir = to - from
 			if dir.Magnitude < 1e-3 then
@@ -602,8 +609,9 @@ local function sweep(a: Combatant, t: number, all: { Combatant }, bodies: { Inst
 			end
 			return false
 		end
-		-- клинок целиком в текущем положении
-		if tryRay(base, tip) then
+		-- клинок целиком в текущем положении, от рукояти: так ловится и укол вплотную,
+		-- когда остриё уже внутри цели (луч изнутри детали её не видит)
+		if tryRay(grip.Position, tip) then
 			return true
 		end
 		for i = 1, #points do
