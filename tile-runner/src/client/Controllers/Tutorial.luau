@@ -1,0 +1,230 @@
+-- Обучение: подсказки на экране в первом забеге (бег, прыжок, бездна, скорость, туман, стиль)
+-- и при первой встрече с остальным (стена у пропасти, каждая опасность, портал, магазин).
+-- Каждая подсказка показывается один раз за всё время: сервер запоминает (Setting "Hint", id),
+-- список показанных в атрибуте TR_Hints. В настройках «Replay tutorial» показывает всё заново.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local State = require(script.Parent.Parent.State)
+local Ui = require(script.Parent.Parent.Ui)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Config = require(Shared.Config)
+local Net = require(Shared.Net)
+
+local Tutorial = {}
+
+local player = Players.LocalPlayer
+local C = Ui.Colors
+
+-- тексты: key = крупная клавиша слева (или пусто), text = что делать
+local HINTS = {
+	Run = { key = "W", text = "Hold W to run. A / D to move left and right" },
+	AutoRun = { key = "A D", text = "Auto-run is on: you run by yourself. A / D to move sideways" },
+	Jump = { key = "SPACE", text = "Jump over the gaps. Falling into the abyss = game over!" },
+	Speed = { key = "", text = "Every landing makes you faster. There is no speed limit!" },
+	Fog = { key = "", text = "The fog is chasing you and it gets faster. Don't slow down!" },
+	Style = { key = "", text = "Every trick raises your style. Money = distance × style" },
+	Wall = { key = "", text = "Too far to jump! Jump next to the wall to run along it" },
+	Hazard_Locker = { key = "SPACE", text = "A locker is falling! Jump over it, or it stuns you" },
+	Hazard_Fire = { key = "A D", text = "Fire from the gap! Go around it on the other side" },
+	Hazard_Train = { key = "SPACE", text = "Train crossing! Jump over the train" },
+	Portal = { key = "", text = "Glass portal ahead: smash through to a new location!" },
+	Shop = { key = "", text = "Spend your money in the SHOP: double jump, dash, revive..." },
+}
+
+local gui: ScreenGui
+local box: Frame
+local keyLabel: TextLabel
+local textLabel: TextLabel
+
+local shownNow: { [string]: boolean } = {} -- показали в этой игре (пока сервер не ответил)
+local queue: { string } = {}
+local busyUntil = 0
+local shownAt = 0
+
+local function done(id: string): boolean
+	if shownNow[id] then
+		return true
+	end
+	local s = player:GetAttribute("TR_Hints") or ""
+	return string.find(s, "," .. id .. ",", 1, true) ~= nil
+end
+
+-- urgent: то, что вот-вот случится (прыжок, стена, опасность, портал): показываем сразу, перебивая
+local function want(id: string, urgent: boolean?)
+	if done(id) or table.find(queue, id) then
+		return
+	end
+	shownNow[id] = true
+	if urgent then
+		table.insert(queue, 1, id)
+		busyUntil = math.min(busyUntil, shownAt + 1.5) -- текущую даём прочитать хотя бы 1,5 с
+	else
+		table.insert(queue, id)
+	end
+end
+
+local function display(id: string)
+	local h = HINTS[id]
+	Net.event("Setting"):FireServer("Hint", id)
+	keyLabel.Text = h.key
+	keyLabel.Visible = h.key ~= ""
+	textLabel.Position = if h.key ~= "" then UDim2.fromOffset(150, 0) else UDim2.fromOffset(20, 0)
+	textLabel.Size = if h.key ~= "" then UDim2.new(1, -170, 1, 0) else UDim2.new(1, -40, 1, 0)
+	textLabel.Text = h.text
+	box.Visible = true
+	box.GroupTransparency = 1
+	TweenService:Create(box, TweenInfo.new(0.2), { GroupTransparency = 0 }):Play()
+	local s = box:FindFirstChildOfClass("UIScale") or Ui.new("UIScale", { Parent = box })
+	s.Scale = 0.8
+	TweenService:Create(s, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	shownAt = os.clock()
+	busyUntil = os.clock() + 3.6
+	task.delay(3.3, function()
+		if os.clock() >= busyUntil - 0.31 then
+			TweenService:Create(box, TweenInfo.new(0.3), { GroupTransparency = 1 }):Play()
+		end
+	end)
+end
+
+local function pump()
+	if os.clock() < busyUntil or #queue == 0 then
+		if os.clock() >= busyUntil + 0.3 then
+			box.Visible = false
+		end
+		return
+	end
+	display(table.remove(queue, 1) :: string)
+end
+
+-- что сейчас рядом с игроком на дорожке
+local function scanTrack(pp: number)
+	local track = State.track()
+	if not track then
+		return
+	end
+	local now = workspace:GetServerTimeNow()
+	for _, t in track:GetChildren() do
+		local wp0 = t:GetAttribute("WallP0")
+		if wp0 and wp0 - pp < 45 and wp0 - pp > 0 then
+			want("Wall", true)
+		end
+		local kind = t:GetAttribute("HazKind")
+		local t0 = t:GetAttribute("HazT0")
+		if kind and t0 and now - t0 < Config.Hazards.Warn then
+			want("Hazard_" .. kind, true)
+		end
+		if t:FindFirstChild("PortalGlass") then
+			local gp = (t :: any).PortalGlass:GetAttribute("P")
+			if gp and gp - pp < 70 and gp - pp > 0 then
+				want("Portal", true)
+			end
+		end
+	end
+end
+
+local function step()
+	local s = State.get()
+	if State.running() then
+		local pp = State.progress()
+		local jumps = player:GetAttribute("TR_Jumps") or 0
+		if pp > Config.Track.StartTileLen - 22 then
+			want("Jump", true)
+		end
+		if jumps >= 2 then
+			want("Speed")
+		end
+		local gap = pp - State.fogP()
+		if (gap < Config.Fog.WarnDistance and State.elapsed() > 4) or State.elapsed() > 15 then
+			want("Fog")
+		end
+		if jumps >= 6 then
+			want("Style")
+		end
+		scanTrack(pp)
+	elseif s == "lobby" then
+		if
+			(player:GetAttribute("TR_Runs") or 0) >= 1
+			and (player:GetAttribute("TR_Money") or 0) >= 150
+		then
+			want("Shop")
+		end
+	end
+	pump()
+end
+
+function Tutorial.start()
+	gui = Ui.new("ScreenGui", {
+		Name = "TR_Tutorial",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		DisplayOrder = 6,
+		Parent = player:WaitForChild("PlayerGui"),
+	})
+	box = Ui.new("CanvasGroup", {
+		Name = "Hint",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.66),
+		Size = UDim2.fromOffset(640, 84),
+		BackgroundColor3 = C.Panel,
+		BackgroundTransparency = 0.15,
+		Visible = false,
+		Parent = gui,
+	})
+	Ui.corner(box, 14)
+	Ui.stroke(box, 2, C.Gold)
+	keyLabel = Ui.label({
+		Position = UDim2.fromOffset(14, 14),
+		Size = UDim2.fromOffset(120, 56),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = C.Gold,
+		TextColor3 = Color3.fromRGB(25, 25, 30),
+		Text = "",
+		Parent = box,
+	})
+	Ui.corner(keyLabel, 10)
+	Ui.new(
+		"UIPadding",
+		{ PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = keyLabel }
+	)
+	textLabel = Ui.label({
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "",
+		Parent = box,
+	})
+	Ui.new(
+		"UIPadding",
+		{ PaddingTop = UDim.new(0, 18), PaddingBottom = UDim.new(0, 18), Parent = textLabel }
+	)
+
+	-- в начале забега: как бежать
+	player:GetAttributeChangedSignal("TR_State"):Connect(function()
+		if State.get() == "run" then
+			if player:GetAttribute("TR_AutoRun") == true then
+				want("AutoRun")
+			else
+				want("Run")
+			end
+		elseif State.get() == "lobby" then
+			-- подсказки забега, не успевшие показаться, переносим на следующий забег
+			for i = #queue, 1, -1 do
+				if queue[i] ~= "Shop" then
+					shownNow[queue[i]] = nil
+					table.remove(queue, i)
+				end
+			end
+		end
+	end)
+	-- «показать обучение заново» из настроек: сервер очистил TR_Hints
+	player:GetAttributeChangedSignal("TR_Hints"):Connect(function()
+		if player:GetAttribute("TR_Hints") == ",," then
+			table.clear(shownNow)
+		end
+	end)
+	RunService.RenderStepped:Connect(step)
+end
+
+return Tutorial

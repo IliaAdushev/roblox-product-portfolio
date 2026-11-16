@@ -773,10 +773,26 @@ function Runs.start()
 	Net.event("Hit").OnServerEvent:Connect(onHit)
 	Net.event("Ability").OnServerEvent:Connect(onAbility)
 	Net.event("Revive").OnServerEvent:Connect(onRevive)
+	-- настройки (вкл/выкл) и подсказки обучения: ("Hint", id) показана, ("ResetHints") показать заново
+	local BOOL_SETTINGS = { AutoRun = true, SpeedFov = true, WallTilt = true }
 	Net.event("Setting").OnServerEvent:Connect(function(p, name, value)
-		if name == "AutoRun" and typeof(value) == "boolean" then
+		if BOOL_SETTINGS[name] and typeof(value) == "boolean" then
 			PlayerData.update(p, function(d)
-				d.Settings.AutoRun = value
+				d.Settings[name] = value
+			end)
+		elseif name == "Hint" and typeof(value) == "string" and #value <= 24 then
+			PlayerData.update(p, function(d)
+				local n = 0
+				for _ in d.Tutorial do
+					n += 1
+				end
+				if n < 40 then
+					d.Tutorial[value] = true
+				end
+			end)
+		elseif name == "ResetHints" then
+			PlayerData.update(p, function(d)
+				table.clear(d.Tutorial)
 			end)
 		end
 	end)

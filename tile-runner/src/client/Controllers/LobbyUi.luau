@@ -1,4 +1,4 @@
--- Экран лобби: большая кнопка BEGIN внизу, деньги и рекорды слева сверху, настройки (автобег).
+-- Экран лобби: большая кнопка BEGIN внизу, деньги и рекорды слева сверху, автобег и окно настроек.
 -- И экран итогов после смерти: время, дистанция, очки × стиль = деньги, новый рекорд.
 
 local Players = game:GetService("Players")
@@ -22,6 +22,15 @@ local moneyLabel: TextLabel
 local bestLabel: TextLabel
 local autoButton: TextButton
 local results: Frame
+local settings: Frame
+local toggles: { [string]: TextButton } = {}
+
+-- переключатели в окне настроек (сохраняются в сохранении игрока)
+local SETTINGS = {
+	{ id = "AutoRun", title = "Auto-run" },
+	{ id = "SpeedFov", title = "Wider view at high speed" },
+	{ id = "WallTilt", title = "Camera tilt on walls" },
+}
 
 local function button(props: { [string]: any }, color: Color3): TextButton
 	local b = Ui.new("TextButton", {
@@ -54,6 +63,15 @@ local function refreshStats()
 	local on = player:GetAttribute("TR_AutoRun") == true
 	autoButton.Text = "Auto-run: " .. (if on then "ON" else "OFF")
 	autoButton.BackgroundColor3 = if on then C.Green else Color3.fromRGB(150, 155, 170)
+	for _, opt in SETTINGS do
+		local t = toggles[opt.id]
+		if t then
+			local v = player:GetAttribute("TR_Set_" .. opt.id)
+			local isOn = if opt.id == "AutoRun" then v == true else v ~= false
+			t.Text = if isOn then "ON" else "OFF"
+			t.BackgroundColor3 = if isOn then C.Green else Color3.fromRGB(150, 155, 170)
+		end
+	end
 end
 
 local function build()
@@ -128,6 +146,89 @@ local function build()
 		Net.event("Setting"):FireServer("AutoRun", not on)
 	end)
 
+	-- настройки: окно с переключателями
+	local settingsButton = button({
+		Name = "Settings",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -20, 0, 130),
+		Size = UDim2.fromOffset(220, 50),
+		Text = "Settings",
+		Parent = lobbyRoot,
+	}, C.Dim)
+	settingsButton.Activated:Connect(function()
+		settings.Visible = not settings.Visible
+	end)
+	settings = Ui.new("Frame", {
+		Name = "SettingsPanel",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.45),
+		Size = UDim2.fromOffset(460, 360),
+		BackgroundColor3 = C.Panel,
+		Visible = false,
+		ZIndex = 15,
+		Parent = gui,
+	})
+	Ui.corner(settings, 18)
+	Ui.stroke(settings, 3, C.Gold)
+	Ui.label({
+		Position = UDim2.fromOffset(24, 14),
+		Size = UDim2.new(1, -100, 0, 40),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "SETTINGS",
+		TextColor3 = C.Gold,
+		ZIndex = 16,
+		Parent = settings,
+	})
+	local close = button({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -14, 0, 14),
+		Size = UDim2.fromOffset(42, 42),
+		Text = "X",
+		ZIndex = 16,
+		Parent = settings,
+	}, C.Red)
+	close.Activated:Connect(function()
+		settings.Visible = false
+	end)
+	for i, opt in SETTINGS do
+		local y = 70 + (i - 1) * 62
+		Ui.label({
+			Position = UDim2.fromOffset(24, y + 8),
+			Size = UDim2.new(1, -190, 0, 34),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Font = Enum.Font.GothamBold,
+			Text = opt.title,
+			ZIndex = 16,
+			Parent = settings,
+		})
+		local t = button({
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -24, 0, y),
+			Size = UDim2.fromOffset(130, 50),
+			Text = "",
+			ZIndex = 16,
+			Parent = settings,
+		}, C.Dim)
+		t.Activated:Connect(function()
+			local v = player:GetAttribute("TR_Set_" .. opt.id)
+			local on = if opt.id == "AutoRun" then v == true else v ~= false
+			Net.event("Setting"):FireServer(opt.id, not on)
+		end)
+		toggles[opt.id] = t
+	end
+	local replay = button({
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -20),
+		Size = UDim2.fromOffset(280, 52),
+		Text = "Replay tutorial",
+		ZIndex = 16,
+		Parent = settings,
+	}, Color3.fromRGB(110, 200, 255))
+	replay.Activated:Connect(function()
+		Net.event("Setting"):FireServer("ResetHints")
+		settings.Visible = false
+	end)
+
 	Ui.label({
 		Name = "Hint",
 		AnchorPoint = Vector2.new(0.5, 1),
@@ -139,7 +240,16 @@ local function build()
 		Parent = lobbyRoot,
 	})
 
-	for _, a in { "TR_Money", "TR_BestTime", "TR_BestDist", "TR_AutoRun" } do
+	for _, a in
+		{
+			"TR_Money",
+			"TR_BestTime",
+			"TR_BestDist",
+			"TR_AutoRun",
+			"TR_Set_SpeedFov",
+			"TR_Set_WallTilt",
+		}
+	do
 		player:GetAttributeChangedSignal(a):Connect(refreshStats)
 	end
 	refreshStats()

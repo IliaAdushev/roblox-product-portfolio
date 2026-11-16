@@ -2,7 +2,8 @@
 -- Грузим при входе (с повторами), сохраняем при выходе, раз в минуту и при выключении сервера.
 -- Если DataStore недоступен (в Studio выключен доступ к API), игра работает, но не сохраняет.
 -- То, что видит клиент, лежит в атрибутах игрока: TR_Money, TR_BestTime, TR_BestDist, TR_AutoRun,
--- магазин: TR_S_<id> (уровень или сколько штук).
+-- магазин: TR_S_<id> (уровень или сколько штук), настройки TR_Set_<имя>,
+-- показанные подсказки обучения TR_Hints (",Jump,Fog,").
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -16,7 +17,8 @@ local TEMPLATE = {
 	BestTime = 0, -- рекорд: сколько секунд продержался (по нему таблица лидеров)
 	BestDist = 0, -- рекорд дистанции в метрах
 	Runs = 0,
-	Settings = { AutoRun = false },
+	Settings = { AutoRun = false, SpeedFov = true, WallTilt = true },
+	Tutorial = {}, -- какие подсказки обучения уже показаны (id = true)
 	-- магазин: способности 0/1, пассивки = уровень, расходники = сколько штук
 	Shop = { DoubleJump = 0, Dash = 0, StartSpeed = 0, MoneyBoost = 0, Boost = 0, Revive = 0 },
 	Receipts = {}, -- последние покупки за Robux (чтобы не выдать дважды)
@@ -68,6 +70,14 @@ local function publish(p: Player, d: any)
 	p:SetAttribute("TR_BestDist", d.BestDist)
 	p:SetAttribute("TR_Runs", d.Runs)
 	p:SetAttribute("TR_AutoRun", d.Settings.AutoRun)
+	for k, v in d.Settings do
+		p:SetAttribute("TR_Set_" .. k, v)
+	end
+	local hints = {}
+	for id in d.Tutorial do
+		table.insert(hints, id)
+	end
+	p:SetAttribute("TR_Hints", "," .. table.concat(hints, ",") .. ",")
 	for k, v in d.Shop do
 		p:SetAttribute("TR_S_" .. k, v)
 	end

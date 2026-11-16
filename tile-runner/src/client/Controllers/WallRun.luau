@@ -138,7 +138,8 @@ end
 
 -- камера наклоняется от стены, плавно
 local function cameraRoll(dt: number)
-	local target = if active then active.side * math.rad(W.CameraRoll) else 0
+	local tilt = player:GetAttribute("TR_Set_WallTilt") ~= false -- настройка «наклон камеры»
+	local target = if active and tilt then active.side * math.rad(W.CameraRoll) else 0
 	roll += (target - roll) * math.min(1, dt * 10)
 	if math.abs(roll) > 0.001 then
 		local cam = workspace.CurrentCamera
