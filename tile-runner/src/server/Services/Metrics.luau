@@ -3,9 +3,9 @@
 --
 -- Воронка новичка (по разу за жизнь, только у новых игроков):
 --   Loaded (клиент загрузился) > Begin (нажал Begin) > FirstJump > Jump10 > Survive30 (30 с в забеге)
---   > FirstDeath > SecondRun > Survive60 > Survive120
+--   > FirstPortal (прошёл первый портал) > FirstDeath > SecondRun > Survive60 > Survive120
 -- Экономика: валюта Money (доход за забеги, причина Gameplay / Run)
--- События: RunEnd_fall, RunEnd_fog (значение = секунды забега)
+-- События: RunEnd_fall / _fog / _lava / _asphalt (значение = секунды забега), Portal_<локация>
 
 local An = require(script.Parent.Parent.Lib.Analytics)
 
@@ -23,6 +23,7 @@ function Metrics.init(_, services)
 			"FirstJump",
 			"Jump10",
 			"Survive30",
+			"FirstPortal",
 			"FirstDeath",
 			"SecondRun",
 			"Survive60",
@@ -78,8 +79,13 @@ function Metrics.start()
 			An.step(p, "Jump10")
 		end
 	end)
+	Runs.portal:Connect(function(p: Player, loc: string)
+		An.step(p, "FirstPortal")
+		An.event(p, "Portal_" .. loc)
+	end)
 	Runs.ended:Connect(function(p: Player, result)
-		if result.reason ~= "fall" and result.reason ~= "fog" then
+		local deaths = { fall = true, fog = true, lava = true, asphalt = true }
+		if not deaths[result.reason] then
 			return
 		end
 		An.step(p, "FirstDeath")

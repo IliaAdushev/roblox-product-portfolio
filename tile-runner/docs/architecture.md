@@ -3,11 +3,11 @@
 | Папка | Куда в Studio | Что |
 |---|---|---|
 | `src/shared` | ReplicatedStorage.Shared | Config (все числа), Rules (туман, множитель, ранг, деньги), TrackGen (генератор плиток), Net (ремоуты) |
-| `src/server` | ServerScriptService | `Main.server` грузит все `Services/*`; `Lib/Analytics` общий модуль аналитики |
+| `src/server` | ServerScriptService | `Main.server` грузит все `Services/*`; `Lib/Analytics` общий модуль аналитики; `Lib/Locations` как выглядят локации |
 | `src/client` | StarterPlayerScripts | `Main.client` грузит все `Controllers/*`; State и Ui это помощники |
 
 ## Сервер (`Services`)
-- **Runs**: забег целиком. Строит плитки впереди, удаляет за туманом, проверяет смерть (бездна, туман),
+- **Runs**: забег целиком. Решает, когда ставить портал и в какую локацию (`Config.Locations`). Строит плитки впереди, удаляет за туманом, проверяет смерть (бездна, туман),
   засчитывает прыжки (ремоут `Landed`), считает итог и шлёт `Result`.
   Комбо: `Runs.addAction(player, "Wall Run")`, сброс при стане: `Runs.resetCombo(player)`.
 - **PlayerData**: DataStore (деньги, рекорды, настройки), атрибуты `TR_Money`, `TR_BestTime`, `TR_BestDist`, `TR_AutoRun`, leaderstats.
@@ -19,6 +19,7 @@
 - **Camera**: первое лицо в забеге, показывает кисти и ноги, угол обзора растёт со скоростью.
 - **Movement**: автобег, определение приземления на плитку, автопилот для тестов.
 - **Fog**: стена тумана (позиция по той же формуле, что на сервере).
+- **Scenery**: свет и дымка локаций, осколки стекла портала, замедление, крупное название локации.
 - **Hud**: время, метры, скорость, комбо, ранг, отсчёт, красные края при близком тумане.
 - **LobbyUi**: кнопка BEGIN, деньги и рекорды, автобег, экран итогов.
 
@@ -29,4 +30,10 @@
 
 ## Атрибуты игрока (сервер → клиент)
 `TR_State` (lobby / countdown / run), `TR_OriginX/Y/Z`, `TR_T0`, `TR_FogDelay`, `TR_Speed`, `TR_Jumps`,
-`TR_Actions`, `TR_Mult`, `TR_Chain`.
+`TR_Actions`, `TR_Mult`, `TR_Chain`, `TR_Loc` (School / Hell / Parking).
+
+## Локации (`Lib/Locations`)
+Каждая плитка строится вместе с декором на отрезке до следующей плитки (стены, лава, асфальт, машины).
+Декор лежит внутри плитки и удаляется вместе с ней. Новая локация: функция-строитель в `BUILDERS`
+и настройки плиток в `Config.Locations`. Портал: у плитки `portal = true`, на ней `PortalGlass`
+с атрибутом `P`; когда игрок пробегает `P`, сервер шлёт клиенту ремоут `Portal`.

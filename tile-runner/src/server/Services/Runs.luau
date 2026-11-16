@@ -10,6 +10,10 @@
 --   TR_OriginX, TR_OriginZ  где начало дорожки; TR_T0 время старта (workspace:GetServerTimeNow())
 --   TR_FogDelay сдвиг тумана (остановки при возрождении), TR_Speed, TR_Jumps
 --   TR_Actions, TR_Mult, TR_Chain  комбо-строка («Jump + Jump + ...»)
+--   TR_Loc     локация, в которой сейчас игрок (School / Hell / Parking)
+--
+-- Локации: через Config.Locations.PortalSeconds секунд в локации впереди строится стеклянный портал,
+-- за ним плитки уже новой локации. Пролетел стекло: +Portal в комбо, клиенту ремоут Portal (замедление).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -19,6 +23,7 @@ local Config = require(Shared.Config)
 local Rules = require(Shared.Rules)
 local TrackGen = require(Shared.TrackGen)
 local Net = require(Shared.Net)
+local Locations = require(script.Parent.Parent.Lib.Locations)
 
 local Runs = {}
 
@@ -41,6 +46,12 @@ type Run = {
 	fogDelay: number,
 	maxP: number,
 	ended: boolean,
+	seed: number,
+	loc: string, -- где сейчас игрок
+	buildLoc: string, -- в какой локации строятся новые плитки
+	locT: number?, -- когда игрок попал в текущую локацию
+	portal: { p: number, to: string, part: BasePart? }?, -- построенный, но ещё не пройденный портал
+	portals: number,
 }
 
 local runs: { [Player]: Run } = {}
@@ -52,11 +63,8 @@ local landedEvent = Instance.new("BindableEvent")
 Runs.landed = landedEvent.Event -- (player, jumps)
 local startedEvent = Instance.new("BindableEvent")
 Runs.started = startedEvent.Event -- (player)
-
-local TILE_COLORS = {
-	Color3.fromRGB(150, 154, 162),
-	Color3.fromRGB(128, 132, 142),
-}
+local portalEvent = Instance.new("BindableEvent")
+Runs.portal = portalEvent.Event -- (player, newLoc, portalsThisRun)
 
 local function hrpOf(p: Player): BasePart?
 	local c = p.Character
@@ -87,43 +95,44 @@ local function progressOf(run: Run, pos: Vector3): number
 end
 
 local function buildTile(run: Run, tile: TrackGen.Tile)
-	local t = Config.Track
-	local part = Instance.new("Part")
-	part.Name = "Tile" .. tile.i
-	part.Anchored = true
-	part.Size = Vector3.new(tile.width, t.Thickness, tile.len)
-	part.CFrame = CFrame.new(world(run, tile.x, -t.Thickness / 2, tile.p0 + tile.len / 2))
-	part.Color = TILE_COLORS[tile.i % 2 + 1]
-	part.Material = Enum.Material.SmoothPlastic
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	part:SetAttribute("I", tile.i)
-	if t.EdgeStrips and tile.i > 0 then
-		-- светящиеся полоски по переднему и заднему краю: дыру видно издалека
-		for _, sign in { -1, 1 } do
-			local s = Instance.new("Part")
-			s.Name = "Edge"
-			s.Anchored = true
-			s.CanCollide = false
-			s.CanQuery = false
-			s.Size = Vector3.new(tile.width, 0.12, 0.5)
-			s.CFrame = part.CFrame
-				* CFrame.new(0, t.Thickness / 2 + 0.05, sign * (tile.len / 2 - 0.25))
-			s.Color = Color3.fromRGB(255, 205, 40)
-			s.Material = Enum.Material.Neon
-			s.Parent = part
-		end
-	end
-	part.Parent = run.folder
+	local part = Locations.build(run.origin, tile, run.folder, run.seed)
 	run.tiles[tile.i] = { tile = tile, part = part }
 end
 
+-- случайная локация, но не та же, что сейчас
+local function otherLoc(rng: Random, cur: string?): string
+	local list = {}
+	for _, name in Config.Locations.Order do
+		if name ~= cur then
+			table.insert(list, name)
+		end
+	end
+	return list[rng:NextInteger(1, #list)]
+end
+
+-- следующая плитка: обычная в текущей локации или портал в новую.
+-- Портал ставим так, чтобы игрок добежал до него примерно через PortalSeconds в локации.
+local function nextTile(run: Run, playerP: number, now: number): TrackGen.Tile
+	local scale = run.speed / Config.Move.BaseSpeed
+	if run.locT and not run.portal then
+		local inLoc = now - run.locT
+		local ahead = (run.gen.nextP - playerP) / math.max(run.speed, 1)
+		if inLoc + ahead >= Config.Locations.PortalSeconds then
+			local to = otherLoc(run.gen.rng, run.buildLoc)
+			run.buildLoc = to
+			local tile = TrackGen.next(run.gen, scale, TrackGen.optsFor(to, true))
+			run.portal = { p = tile.p0 + 2, to = to }
+			return tile
+		end
+	end
+	return TrackGen.next(run.gen, scale, TrackGen.optsFor(run.buildLoc))
+end
+
 -- достроить дорожку вперёд и убрать то, что далеко за туманом
-local function maintain(run: Run, playerP: number, fogP: number)
+local function maintain(run: Run, playerP: number, fogP: number, now: number)
 	local t = Config.Track
 	while run.gen.nextP < playerP + t.AheadDistance do
-		local scale = run.speed / Config.Move.BaseSpeed
-		buildTile(run, TrackGen.next(run.gen, scale))
+		buildTile(run, nextTile(run, playerP, now))
 	end
 	while true do
 		local e = run.tiles[run.firstAlive]
@@ -208,6 +217,7 @@ local function endRun(run: Run, reason: string)
 		mult = mult,
 		money = money,
 		jumps = run.jumps,
+		portals = run.portals,
 		newBestTime = false,
 		newBestDist = false,
 	}
@@ -254,7 +264,7 @@ function Runs.addMoney(p: Player, amount: number)
 end
 Runs.moneyHook = nil :: ((Player, number) -> ())?
 
-local function begin(p: Player)
+local function begin(p: Player, startLoc: string?)
 	if runs[p] or p:GetAttribute("TR_State") ~= "lobby" then
 		return
 	end
@@ -275,11 +285,14 @@ local function begin(p: Player)
 			return f
 		end)()
 
+	local seed = math.random(1, 2 ^ 30)
+	local rng = Random.new(seed)
+	local loc = if startLoc and Config.Locations[startLoc] then startLoc else otherLoc(rng, nil)
 	local run: Run = {
 		player = p,
 		slot = slot,
 		origin = Vector3.new(t.FirstLaneX + (slot - 1) * t.LaneSpacing, t.Y, 0),
-		gen = TrackGen.new(math.random(1, 2 ^ 30)),
+		gen = TrackGen.new(seed),
 		folder = folder,
 		tiles = {},
 		firstAlive = 0,
@@ -292,14 +305,21 @@ local function begin(p: Player)
 		fogDelay = 0,
 		maxP = 0,
 		ended = false,
+		seed = seed,
+		loc = loc,
+		buildLoc = loc,
+		locT = nil,
+		portal = nil,
+		portals = 0,
 	}
 	runs[p] = run
-	maintain(run, 0, -1e9)
+	maintain(run, 0, -1e9, 0)
 
 	p:SetAttribute("TR_OriginX", run.origin.X)
 	p:SetAttribute("TR_OriginY", run.origin.Y)
 	p:SetAttribute("TR_OriginZ", run.origin.Z)
 	p:SetAttribute("TR_FogDelay", 0)
+	p:SetAttribute("TR_Loc", loc)
 	publishStyle(run)
 	setState(p, "countdown")
 
@@ -316,6 +336,7 @@ local function begin(p: Player)
 			return
 		end
 		run.t0 = workspace:GetServerTimeNow()
+		run.locT = run.t0
 		p:SetAttribute("TR_T0", run.t0)
 		setState(p, "run")
 		local hum = humanoidOf(p)
@@ -380,6 +401,37 @@ local function onLanded(p: Player, index: any)
 	landedEvent:Fire(p, run.jumps)
 end
 
+-- пролетел стекло портала: новая локация, +Portal в комбо, клиенту замедление
+local function crossPortal(run: Run, now: number)
+	local portal = run.portal
+	if not portal then
+		return
+	end
+	local p = run.player
+	run.portal = nil
+	run.loc = portal.to
+	run.locT = now
+	run.portals += 1
+	p:SetAttribute("TR_Loc", portal.to)
+	Runs.addAction(p, "Portal")
+	Net.event("Portal"):FireClient(p, portal.to)
+	portalEvent:Fire(p, portal.to, run.portals)
+	-- стекло разбивает клиент у себя, сервер просто убирает его чуть позже
+	for _, e in run.tiles do
+		if e.tile.portal then
+			local glass = e.part:FindFirstChild("PortalGlass")
+			if glass and glass:GetAttribute("P") == portal.p then
+				task.delay(1.5, function()
+					glass:Destroy()
+				end)
+			end
+		end
+	end
+end
+
+-- чем кончился забег при падении, по локации (текст на экране итогов)
+local DEATH_REASON = { School = "fall", Hell = "lava", Parking = "asphalt" }
+
 local function tick()
 	local now = workspace:GetServerTimeNow()
 	for p, run in runs do
@@ -394,9 +446,14 @@ local function tick()
 		if run.t0 then
 			run.maxP = math.max(run.maxP, pp)
 			local fog = Rules.fogP(now - run.t0, run.fogDelay)
-			maintain(run, pp, fog)
-			if pos.Y < run.origin.Y - Config.Move.FallDeathDepth then
-				endRun(run, "fall")
+			maintain(run, pp, fog, now)
+			if run.portal and pp >= run.portal.p then
+				crossPortal(run, now)
+			end
+			local locCfg = Config.Locations[run.loc]
+			local depth = (locCfg and locCfg.FallDeathDepth) or Config.Move.FallDeathDepth
+			if pos.Y < run.origin.Y - depth then
+				endRun(run, DEATH_REASON[run.loc] or "fall")
 			elseif fog >= pp then
 				endRun(run, "fog")
 			end
@@ -431,7 +488,9 @@ function Runs.init(_, services)
 end
 
 function Runs.start()
-	Net.event("Begin").OnServerEvent:Connect(begin)
+	Net.event("Begin").OnServerEvent:Connect(function(p)
+		begin(p) -- стартовую локацию клиент не выбирает
+	end)
 	Net.event("Landed").OnServerEvent:Connect(onLanded)
 	Net.event("Setting").OnServerEvent:Connect(function(p, name, value)
 		if name == "AutoRun" and typeof(value) == "boolean" then

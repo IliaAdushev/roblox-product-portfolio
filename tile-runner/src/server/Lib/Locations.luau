@@ -1,0 +1,571 @@
+-- Как выглядят локации. Строит одну плитку (то, на чём стоишь) и декор вокруг неё
+-- на отрезке от начала плитки до начала следующей. Всё лежит внутри плитки,
+-- поэтому удаляется вместе с ней, когда уходит за туман.
+--
+-- Правила:
+--   * плитка: Part с именем "Tile<i>" и атрибутом I, по ней клиент понимает, куда приземлился
+--   * декор не мешает: CanCollide/CanQuery выключены (кроме того, во что честно можно упасть)
+--   * дорога всегда одна прямая полоса шириной ±22 stud, всё дальше только декор
+--
+-- Координаты как в Runs: x вбок, y вверх от верха плиток, p вперёд по дорожке.
+
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Config = require(Shared.Config)
+local TrackGen = require(Shared.TrackGen)
+
+local Locations = {}
+
+type Ctx = {
+	origin: Vector3,
+	tile: TrackGen.Tile,
+	part: BasePart, -- сама плитка
+	rng: Random,
+	p1: number, -- где кончается отрезок (начало следующей плитки)
+}
+
+local function at(ctx: Ctx, x: number, y: number, p: number): CFrame
+	return CFrame.new(ctx.origin + Vector3.new(x, y, -p))
+end
+
+-- деталь декора: по умолчанию сквозь неё проходишь и луч её не видит
+local function deco(ctx: Ctx, props: { [string]: any }): BasePart
+	local cls = props.Class or "Part"
+	local part = Instance.new(cls) :: BasePart
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Material = Enum.Material.SmoothPlastic
+	for k, v in props do
+		if k ~= "Class" then
+			(part :: any)[k] = v
+		end
+	end
+	part.Parent = ctx.part
+	return part
+end
+
+local function box(ctx: Ctx, size: Vector3, x: number, y: number, p: number, props)
+	props = props or {}
+	props.Size = size
+	props.CFrame = at(ctx, x, y, p) * (props.Rot or CFrame.identity)
+	props.Rot = nil
+	return deco(ctx, props)
+end
+
+-- светящиеся полоски по краям плитки (как в Ghostrunner): дыру видно издалека
+local function edgeStrips(ctx: Ctx, color: Color3, sides: boolean)
+	local tile, t = ctx.tile, Config.Track
+	if not t.EdgeStrips or tile.i == 0 then
+		return
+	end
+	local part = ctx.part
+	for _, sign in { -1, 1 } do
+		deco(ctx, {
+			Name = "Edge",
+			Size = Vector3.new(tile.width, 0.12, 0.5),
+			CFrame = part.CFrame
+				* CFrame.new(0, t.Thickness / 2 + 0.05, sign * (tile.len / 2 - 0.25)),
+			Color = color,
+			Material = Enum.Material.Neon,
+		})
+		if sides then
+			deco(ctx, {
+				Name = "Edge",
+				Size = Vector3.new(0.35, 0.12, tile.len),
+				CFrame = part.CFrame
+					* CFrame.new(sign * (tile.width / 2 - 0.18), t.Thickness / 2 + 0.05, 0),
+				Color = color,
+				Material = Enum.Material.Neon,
+				Transparency = 0.3,
+			})
+		end
+	end
+end
+
+local function segment(ctx: Ctx): (number, number, number)
+	local p0 = ctx.tile.p0
+	local len = ctx.p1 - p0
+	return p0, len, p0 + len / 2
+end
+
+---------------------------------------------------------------- Школа
+-- Холл американской школы: светлый пол-плитки, ряды шкафчиков по стенам, двери в классы,
+-- потолок с лампами. Под полом тёмная бездна.
+
+local LOCKER_COLORS = {
+	Color3.fromRGB(52, 88, 160),
+	Color3.fromRGB(46, 78, 145),
+}
+local WALL_X = 40
+
+local function school(ctx: Ctx)
+	local tile, rng = ctx.tile, ctx.rng
+	local part = ctx.part
+	part.Color = if tile.i % 2 == 0
+		then Color3.fromRGB(226, 218, 198)
+		else Color3.fromRGB(206, 197, 178)
+	part.Material = Enum.Material.SmoothPlastic
+	edgeStrips(ctx, Color3.fromRGB(255, 205, 40), true)
+
+	local p0, len, pc = segment(ctx)
+	-- тёмная бездна под полом, стены, потолок
+	box(ctx, Vector3.new(WALL_X * 2 + 4, 1, len), 0, -70, pc, { Color = Color3.fromRGB(8, 8, 12) })
+	box(
+		ctx,
+		Vector3.new(WALL_X * 2 + 4, 1, len),
+		0,
+		26,
+		pc,
+		{ Color = Color3.fromRGB(232, 230, 222) }
+	)
+	for _, side in { -1, 1 } do
+		local wx = side * WALL_X
+		box(
+			ctx,
+			Vector3.new(2, 96, len),
+			wx + side,
+			-22,
+			pc,
+			{ Color = Color3.fromRGB(214, 202, 172) }
+		)
+		-- узкий пол вдоль стены, на нём стоят шкафчики
+		box(
+			ctx,
+			Vector3.new(8, 1, len),
+			wx - side * 4,
+			-0.5,
+			pc,
+			{ Color = Color3.fromRGB(150, 140, 120) }
+		)
+		-- полоса над шкафчиками
+		box(
+			ctx,
+			Vector3.new(0.4, 0.8, len),
+			wx - side * 1.2,
+			9.6,
+			pc,
+			{ Color = Color3.fromRGB(120, 32, 40) }
+		)
+		local n = math.max(1, math.floor(len / 3))
+		local w = len / n
+		for k = 0, n - 1 do
+			box(ctx, Vector3.new(1.4, 9, w - 0.25), wx - side * 0.7, 4.5, p0 + w * (k + 0.5), {
+				Color = LOCKER_COLORS[(k + tile.i) % 2 + 1],
+				Material = Enum.Material.Metal,
+			})
+		end
+	end
+	-- дверь в класс через раз, на случайной стороне
+	if tile.i % 2 == 1 and len > 12 then
+		local side = if rng:NextNumber() < 0.5 then -1 else 1
+		local dp = p0 + rng:NextNumber(4, len - 4)
+		local dx = side * (WALL_X - 1.6)
+		box(
+			ctx,
+			Vector3.new(0.6, 12, 6.5),
+			dx,
+			6,
+			dp,
+			{ Color = Color3.fromRGB(120, 78, 44), Material = Enum.Material.Wood }
+		)
+		box(ctx, Vector3.new(0.7, 3, 2.2), dx - side * 0.05, 8.5, dp + 1.2, {
+			Color = Color3.fromRGB(170, 210, 230),
+			Material = Enum.Material.Glass,
+			Transparency = 0.3,
+		})
+		box(ctx, Vector3.new(0.5, 1.6, 4), dx, 13.4, dp, { Color = Color3.fromRGB(30, 110, 60) })
+	end
+	-- лампы на потолке
+	local lamps = math.max(1, math.floor(len / 12))
+	for k = 0, lamps - 1 do
+		local lp = p0 + len / lamps * (k + 0.5)
+		for _, lx in { -14, 14 } do
+			box(ctx, Vector3.new(8, 0.3, 3), lx, 25.4, lp, {
+				Color = Color3.fromRGB(255, 252, 235),
+				Material = Enum.Material.Neon,
+			})
+		end
+	end
+end
+
+---------------------------------------------------------------- Ад
+-- Каменные столбы с плоским верхом растут из лавы. По бокам вулканы, над лавой пламя.
+
+local LAVA_Y = -20
+
+local function volcano(ctx: Ctx, x: number, p: number)
+	local base = LAVA_Y
+	local up = CFrame.Angles(0, 0, math.rad(90))
+	local sizes = { 90, 66, 44, 26 }
+	for k, d in sizes do
+		box(ctx, Vector3.new(22, d, d), x, base + 11 + (k - 1) * 20, p, {
+			Class = "Part",
+			Shape = Enum.PartType.Cylinder,
+			Rot = up,
+			Color = Color3.fromRGB(48 - k * 4, 36 - k * 3, 34 - k * 3),
+			Material = Enum.Material.Basalt,
+		})
+	end
+	local top = box(ctx, Vector3.new(1, 22, 22), x, base + 11 + 3 * 20 + 11, p, {
+		Shape = Enum.PartType.Cylinder,
+		Rot = up,
+		Color = Color3.fromRGB(255, 110, 20),
+		Material = Enum.Material.Neon,
+	})
+	local fire = Instance.new("Fire")
+	fire.Size = 24
+	fire.Heat = 25
+	fire.Color = Color3.fromRGB(255, 120, 30)
+	fire.SecondaryColor = Color3.fromRGB(255, 40, 10)
+	fire.Parent = top
+	local smoke = Instance.new("Smoke")
+	smoke.Color = Color3.fromRGB(60, 40, 40)
+	smoke.Size = 30
+	smoke.RiseVelocity = 12
+	smoke.Opacity = 0.15
+	smoke.Parent = top
+end
+
+local function hell(ctx: Ctx)
+	local tile, rng = ctx.tile, ctx.rng
+	local part = ctx.part
+	local t = Config.Track
+	part.Color = Color3.fromRGB(70, 56, 52)
+	part.Material = Enum.Material.Basalt
+	edgeStrips(ctx, Color3.fromRGB(255, 110, 30), false)
+
+	-- тело столба уходит в лаву
+	local depth = -LAVA_Y + 6
+	deco(ctx, {
+		Name = "Pillar",
+		Size = Vector3.new(tile.width * 0.92, depth, tile.len * 0.92),
+		CFrame = part.CFrame * CFrame.new(0, -t.Thickness / 2 - depth / 2, 0),
+		Color = Color3.fromRGB(52, 42, 40),
+		Material = Enum.Material.Basalt,
+		CanCollide = true,
+	})
+
+	local p0, len, pc = segment(ctx)
+	box(ctx, Vector3.new(180, 1, len), 0, LAVA_Y, pc, {
+		Color = Color3.fromRGB(255, 120, 40),
+		Material = Enum.Material.CrackedLava,
+	})
+	box(ctx, Vector3.new(180, 1, len), 0, LAVA_Y - 0.6, pc, {
+		Color = Color3.fromRGB(255, 70, 0),
+		Material = Enum.Material.Neon,
+	})
+	-- языки пламени из лавы по бокам дороги
+	local side = if rng:NextNumber() < 0.5 then -1 else 1
+	local flame =
+		box(ctx, Vector3.new(2, 1, 2), side * rng:NextNumber(26, 60), LAVA_Y + 1, p0 + len / 2, {
+			Transparency = 1,
+		})
+	local fire = Instance.new("Fire")
+	fire.Size = rng:NextNumber(10, 18)
+	fire.Heat = 20
+	fire.Color = Color3.fromRGB(255, 130, 30)
+	fire.SecondaryColor = Color3.fromRGB(200, 30, 10)
+	fire.Parent = flame
+	if tile.i % 3 == 0 then
+		volcano(ctx, side * -1 * rng:NextNumber(95, 130), pc)
+	end
+end
+
+---------------------------------------------------------------- Парковка
+-- Бежишь по крышам машин и автобусов. Между ними асфальт: коснулся = смерть.
+-- По бокам ряды припаркованных машин, фонари, светофоры, ж/д переезд.
+
+local CAR_COLORS = {
+	Color3.fromRGB(196, 40, 40),
+	Color3.fromRGB(40, 90, 190),
+	Color3.fromRGB(235, 235, 235),
+	Color3.fromRGB(35, 35, 40),
+	Color3.fromRGB(245, 190, 30),
+	Color3.fromRGB(60, 140, 80),
+	Color3.fromRGB(150, 150, 158),
+}
+local ASPHALT_Y = -12.5
+
+-- машина-декор у обочины: простая, без колёс
+local function sideCar(ctx: Ctx, x: number, p: number, color: Color3)
+	box(
+		ctx,
+		Vector3.new(7, 3, 14),
+		x,
+		ASPHALT_Y + 2.5,
+		p,
+		{ Color = color, Material = Enum.Material.Metal }
+	)
+	box(ctx, Vector3.new(6.4, 2.6, 7), x, ASPHALT_Y + 5.3, p + 0.5, {
+		Color = Color3.fromRGB(25, 30, 36),
+		Material = Enum.Material.Glass,
+	})
+	box(
+		ctx,
+		Vector3.new(6.6, 0.4, 7.2),
+		x,
+		ASPHALT_Y + 6.7,
+		p + 0.5,
+		{ Color = color, Material = Enum.Material.Metal }
+	)
+end
+
+local function lamp(ctx: Ctx, x: number, p: number)
+	local side = math.sign(x)
+	box(
+		ctx,
+		Vector3.new(0.8, 34, 0.8),
+		x,
+		ASPHALT_Y + 17,
+		p,
+		{ Color = Color3.fromRGB(70, 72, 78), Material = Enum.Material.Metal }
+	)
+	box(
+		ctx,
+		Vector3.new(6, 0.6, 0.6),
+		x - side * 3,
+		ASPHALT_Y + 34,
+		p,
+		{ Color = Color3.fromRGB(70, 72, 78) }
+	)
+	local bulb = box(ctx, Vector3.new(2.6, 0.5, 1.4), x - side * 5.6, ASPHALT_Y + 33.6, p, {
+		Color = Color3.fromRGB(255, 220, 150),
+		Material = Enum.Material.Neon,
+	})
+	local light = Instance.new("PointLight")
+	light.Range = 30
+	light.Brightness = 1.2
+	light.Color = Color3.fromRGB(255, 200, 140)
+	light.Parent = bulb
+end
+
+local function trafficLight(ctx: Ctx, x: number, p: number)
+	box(
+		ctx,
+		Vector3.new(0.7, 20, 0.7),
+		x,
+		ASPHALT_Y + 10,
+		p,
+		{ Color = Color3.fromRGB(40, 40, 44) }
+	)
+	box(ctx, Vector3.new(1.6, 5, 1.6), x, ASPHALT_Y + 22, p, { Color = Color3.fromRGB(25, 25, 28) })
+	local colors =
+		{ Color3.fromRGB(255, 40, 30), Color3.fromRGB(255, 190, 30), Color3.fromRGB(40, 230, 90) }
+	for k, c in colors do
+		box(ctx, Vector3.new(1, 1, 0.3), x, ASPHALT_Y + 23.6 - (k - 1) * 1.5, p + 0.85, {
+			Color = c,
+			Material = Enum.Material.Neon,
+			Transparency = if k == 3 then 0 else 0.6,
+		})
+	end
+end
+
+local function railCrossing(ctx: Ctx, x: number, p: number)
+	box(
+		ctx,
+		Vector3.new(0.6, 14, 0.6),
+		x,
+		ASPHALT_Y + 7,
+		p,
+		{ Color = Color3.fromRGB(230, 230, 230) }
+	)
+	for _, a in { 35, -35 } do
+		box(ctx, Vector3.new(7, 0.9, 0.3), x, ASPHALT_Y + 13, p, {
+			Color = Color3.fromRGB(230, 230, 230),
+			Rot = CFrame.Angles(0, 0, math.rad(a)),
+		})
+	end
+	for _, dx in { -1.3, 1.3 } do
+		box(ctx, Vector3.new(1, 1, 0.3), x + dx, ASPHALT_Y + 10.2, p + 0.3, {
+			Color = Color3.fromRGB(255, 40, 30),
+			Material = Enum.Material.Neon,
+		})
+	end
+end
+
+local function parking(ctx: Ctx)
+	local tile, rng = ctx.tile, ctx.rng
+	local part = ctx.part
+	local t = Config.Track
+	local color = if tile.portal or tile.i == 0
+		then Color3.fromRGB(150, 155, 165)
+		else CAR_COLORS[rng:NextInteger(1, #CAR_COLORS)]
+	part.Color = color
+	part.Material = Enum.Material.Metal
+	part.Reflectance = 0.05
+
+	-- кузов под крышей: окна, низ, фары, колёса
+	local w, len = tile.width, tile.len
+	local top = -t.Thickness -- низ крыши
+	deco(ctx, {
+		Name = "Windows",
+		Size = Vector3.new(w - 0.6, 2.5, len - 1.2),
+		CFrame = part.CFrame * CFrame.new(0, -t.Thickness / 2 - 1.25, 0),
+		Color = Color3.fromRGB(22, 26, 32),
+		Material = Enum.Material.Glass,
+	})
+	local bodyH = 3.5
+	deco(ctx, {
+		Name = "Body",
+		Size = Vector3.new(w, bodyH, len),
+		CFrame = part.CFrame * CFrame.new(0, -t.Thickness / 2 - 2.5 - bodyH / 2, 0),
+		Color = color,
+		Material = Enum.Material.Metal,
+		CanCollide = true,
+	})
+	local bodyY = top - 2.5 - bodyH / 2
+	for _, dx in { -1, 1 } do
+		local lx = tile.x + dx * (w / 2 - 1.6)
+		box(ctx, Vector3.new(2, 0.9, 0.3), lx, bodyY + 0.6, tile.p0 - 0.1, {
+			Color = Color3.fromRGB(255, 50, 40),
+			Material = Enum.Material.Neon,
+		})
+		box(ctx, Vector3.new(2, 0.9, 0.3), lx, bodyY + 0.6, tile.p0 + len + 0.1, {
+			Color = Color3.fromRGB(255, 250, 220),
+			Material = Enum.Material.Neon,
+		})
+		for _, wp in { tile.p0 + 2.6, tile.p0 + len - 2.6 } do
+			box(ctx, Vector3.new(1.4, 3.4, 3.4), tile.x + dx * (w / 2 - 1.2), ASPHALT_Y + 2.2, wp, {
+				Shape = Enum.PartType.Cylinder,
+				Color = Color3.fromRGB(20, 20, 22),
+			})
+		end
+	end
+
+	local p0, seg, pc = segment(ctx)
+	box(ctx, Vector3.new(140, 1, seg), 0, ASPHALT_Y, pc, {
+		Color = Color3.fromRGB(52, 52, 56),
+		Material = Enum.Material.Asphalt,
+		CanCollide = true,
+	})
+	-- разметка: пунктир по краям дороги
+	for _, side in { -1, 1 } do
+		box(ctx, Vector3.new(0.6, 0.1, math.min(6, seg * 0.5)), side * 30, ASPHALT_Y + 0.55, pc, {
+			Color = Color3.fromRGB(240, 240, 240),
+		})
+	end
+	-- ряды машин у обочины
+	for _, side in { -1, 1 } do
+		if rng:NextNumber() < 0.8 then
+			sideCar(
+				ctx,
+				side * rng:NextNumber(44, 50),
+				p0 + seg / 2,
+				CAR_COLORS[rng:NextInteger(1, #CAR_COLORS)]
+			)
+		end
+	end
+	local side = if tile.i % 2 == 0 then -1 else 1
+	if tile.i % 7 == 3 then
+		railCrossing(ctx, side * 34, p0 + 1)
+	elseif tile.i % 4 == 0 then
+		trafficLight(ctx, side * 34, p0 + 1)
+	elseif tile.i % 2 == 0 then
+		lamp(ctx, side * 36, p0 + 1)
+	end
+end
+
+---------------------------------------------------------------- портал
+
+local LOC_COLORS = {
+	School = Color3.fromRGB(120, 200, 255),
+	Hell = Color3.fromRGB(255, 110, 40),
+	Parking = Color3.fromRGB(255, 220, 90),
+}
+
+-- стеклянная стена поперёк дороги у начала плитки за порталом
+local function portalGlass(ctx: Ctx)
+	local tile = ctx.tile
+	local p = tile.p0 + 2
+	local color = LOC_COLORS[tile.loc] or Color3.new(1, 1, 1)
+	local glass = box(ctx, Vector3.new(60, 28, 0.5), 0, 14, p, {
+		Name = "PortalGlass",
+		Color = Color3.fromRGB(190, 230, 255),
+		Material = Enum.Material.Glass,
+		Transparency = 0.45,
+		Reflectance = 0.25,
+	})
+	glass:SetAttribute("P", p)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Back -- смотрит на игрока (он прибегает со стороны +Z)
+	gui.PixelsPerStud = 20
+	gui.LightInfluence = 0
+	gui.Parent = glass
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 0.4)
+	label.Position = UDim2.fromScale(0, 0.2)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack
+	label.TextScaled = true
+	label.TextColor3 = color
+	label.TextTransparency = 0.15
+	label.Text = (Config.Locations[tile.loc] and Config.Locations[tile.loc].Title) or tile.loc
+	label.Parent = gui
+	for _, side in { -1, 1 } do
+		box(
+			ctx,
+			Vector3.new(1.4, 29, 1.4),
+			side * 30.7,
+			14,
+			p,
+			{ Color = color, Material = Enum.Material.Neon }
+		)
+	end
+	box(
+		ctx,
+		Vector3.new(62.8, 1.4, 1.4),
+		0,
+		28.5,
+		p,
+		{ Color = color, Material = Enum.Material.Neon }
+	)
+end
+
+local BUILDERS = {
+	School = school,
+	Hell = hell,
+	Parking = parking,
+}
+
+-- построить плитку с декором. nextP = где начнётся следующая плитка.
+function Locations.build(
+	origin: Vector3,
+	tile: TrackGen.Tile,
+	folder: Instance,
+	seed: number
+): BasePart
+	local t = Config.Track
+	local part = Instance.new("Part")
+	part.Name = "Tile" .. tile.i
+	part.Anchored = true
+	part.Size = Vector3.new(tile.width, t.Thickness, tile.len)
+	part.CFrame =
+		CFrame.new(origin + Vector3.new(tile.x, -t.Thickness / 2, -(tile.p0 + tile.len / 2)))
+	part.Color = Color3.fromRGB(150, 154, 162)
+	part.Material = Enum.Material.SmoothPlastic
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part:SetAttribute("I", tile.i)
+	part:SetAttribute("Loc", tile.loc)
+
+	local ctx: Ctx = {
+		origin = origin,
+		tile = tile,
+		part = part,
+		rng = Random.new(seed + tile.i * 7919),
+		p1 = tile.p0 + tile.len + tile.gapAfter,
+	}
+	local build = BUILDERS[tile.loc] or school
+	build(ctx)
+	if tile.portal then
+		portalGlass(ctx)
+	end
+	part.Parent = folder
+	return part
+end
+
+return Locations

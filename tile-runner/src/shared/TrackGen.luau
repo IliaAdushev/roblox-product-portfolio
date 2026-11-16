@@ -16,6 +16,17 @@ export type Tile = {
 	width: number,
 	x: number,
 	gapAfter: number,
+	loc: string, -- локация (School / Hell / Parking)
+	portal: boolean, -- за стеклянным порталом: длинная ровная плитка
+}
+
+-- что поменять для локации (пусто = как в Config.Track)
+export type Opts = {
+	loc: string?,
+	portal: boolean?,
+	widthMin: number?,
+	widthMax: number?,
+	maxShift: number?,
 }
 
 export type Gen = {
@@ -39,11 +50,25 @@ function TrackGen.new(seed: number): Gen
 	return { rng = Random.new(seed), index = -1, nextP = 0, lastX = 0 }
 end
 
+-- настройки плиток для локации из Config.Locations
+function TrackGen.optsFor(loc: string, portal: boolean?): Opts
+	local l = Config.Locations[loc] or {}
+	return {
+		loc = loc,
+		portal = portal,
+		widthMin = l.TileWidthMin,
+		widthMax = l.TileWidthMax,
+		maxShift = l.MaxShift,
+	}
+end
+
 -- следующая плитка; scale >= 1 растягивает плитку на скорости
-function TrackGen.next(gen: Gen, scale: number?): Tile
+function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 	local t = Config.Track
+	local o: Opts = opts or {}
 	local rng = gen.rng
 	gen.index += 1
+	local loc = o.loc or "School"
 	local tile: Tile
 	if gen.index == 0 then
 		tile = {
@@ -53,13 +78,29 @@ function TrackGen.next(gen: Gen, scale: number?): Tile
 			width = t.StartTileWidth,
 			x = 0,
 			gapAfter = t.GapMin,
+			loc = loc,
+			portal = false,
+		}
+	elseif o.portal then
+		-- за порталом широкая длинная плитка по центру: замедление проходит без прыжков
+		local width = t.StartTileWidth
+		tile = {
+			i = gen.index,
+			p0 = gen.nextP,
+			len = Config.Locations.PortalTileLen,
+			width = width,
+			x = 0,
+			gapAfter = t.GapMin,
+			loc = loc,
+			portal = true,
 		}
 	else
 		local baseLen = rng:NextNumber(t.TileLenMin, t.TileLenMax)
-		local width = rng:NextNumber(t.TileWidthMin, t.TileWidthMax)
+		local width = rng:NextNumber(o.widthMin or t.TileWidthMin, o.widthMax or t.TileWidthMax)
+		local maxShift = o.maxShift or t.MaxShift
 		local jitter = rng:NextNumber(-t.GapJitter, t.GapJitter)
 		local room = math.max(0, t.RoadHalfWidth - width / 2)
-		local x = math.clamp(gen.lastX + rng:NextNumber(-t.MaxShift, t.MaxShift), -room, room)
+		local x = math.clamp(gen.lastX + rng:NextNumber(-maxShift, maxShift), -room, room)
 		local s = 1
 		if t.ScaleWithSpeed and scale then
 			s = math.clamp(scale, 1, t.ScaleMax)
@@ -71,6 +112,8 @@ function TrackGen.next(gen: Gen, scale: number?): Tile
 			width = width,
 			x = x,
 			gapAfter = TrackGen.gapFor(baseLen, jitter),
+			loc = loc,
+			portal = false,
 		}
 	end
 	gen.nextP = tile.p0 + tile.len + tile.gapAfter

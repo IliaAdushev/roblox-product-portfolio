@@ -67,6 +67,39 @@ Config.Style = {
 	},
 }
 
+-- Локации: сменяются через стеклянный портал, одна и та же дважды подряд не выпадает.
+-- Портал считается по времени в локации, а не по метрам.
+Config.Locations = {
+	Order = { "School", "Hell", "Parking" }, -- старт в случайной из них
+	PortalSeconds = 40, -- сколько секунд бежишь в одной локации до портала
+	PortalTileLen = 34, -- длинная ровная плитка за порталом: тут идёт замедление, прыгать не надо
+	SlowMoSeconds = 0.7, -- сколько длится замедление после стекла
+	SlowMoFactor = 0.35, -- во сколько раз всё медленнее (1 = без замедления)
+
+	-- у каждой локации свои плитки. Чего нет, берётся из Config.Track.
+	School = {
+		Title = "SCHOOL",
+		TileWidthMin = 15,
+		TileWidthMax = 30,
+		MaxShift = 8,
+		FallDeathDepth = 14, -- бездна
+	},
+	Hell = {
+		Title = "HELL",
+		TileWidthMin = 12, -- каменные столбы уже, зато гуляют по ширине дороги сильнее
+		TileWidthMax = 20,
+		MaxShift = 13, -- не дальше, чем успеешь сдвинуться за прыжок
+		FallDeathDepth = 14, -- лава
+	},
+	Parking = {
+		Title = "PARKING",
+		TileWidthMin = 13, -- крыши машин и автобусов
+		TileWidthMax = 20,
+		MaxShift = 8,
+		FallDeathDepth = 8, -- асфальт ближе бездны: коснулся = смерть
+	},
+}
+
 -- Экономика: деньги = очки за дистанцию × множитель стиля
 Config.Economy = {
 	StudsPerMeter = 3.5,

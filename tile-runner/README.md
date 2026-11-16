@@ -27,3 +27,4 @@
 - `selene src` без ошибок, `stylua src` для форматирования.
 - Тесты в Studio через MCP: `game.ServerStorage.TR_Dev:Invoke("auto", true)` + `Invoke("begin")`
   (автопилот сам бежит и прыгает), `Invoke("state")` показывает прыжки, скорость, множитель.
+  `Invoke("begin", "Hell")` старт в нужной локации, `Invoke("portal", 12)` портал через 12 с.

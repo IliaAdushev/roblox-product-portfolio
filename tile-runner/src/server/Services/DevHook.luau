@@ -1,5 +1,7 @@
 -- Только для Studio: команды для тестов через MCP (execute_luau в Server).
 --   game.ServerStorage.TR_Dev:Invoke("begin")             -- первый игрок жмёт Begin
+--   game.ServerStorage.TR_Dev:Invoke("begin", "Hell")     -- старт в нужной локации
+--   game.ServerStorage.TR_Dev:Invoke("portal", 10)        -- портал через 10 с (для теста, до перезапуска)
 --   game.ServerStorage.TR_Dev:Invoke("hop", 3)            -- поставить игрока на плитку 3
 --   game.ServerStorage.TR_Dev:Invoke("auto", true)        -- автопилот (клиент сам бежит и прыгает)
 --   game.ServerStorage.TR_Dev:Invoke("state")             -- атрибуты игрока
@@ -24,7 +26,11 @@ function DevHook.init(_, services)
 			return "no player"
 		end
 		if cmd == "begin" then
-			Runs.begin(p)
+			Runs.begin(p, a)
+			return "ok"
+		elseif cmd == "portal" then
+			local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+			Config.Locations.PortalSeconds = tonumber(a) or 40
 			return "ok"
 		elseif cmd == "hop" then
 			local top = Runs.tileTop(p, a)
