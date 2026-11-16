@@ -18,6 +18,9 @@ export type Tile = {
 	gapAfter: number,
 	loc: string, -- локация (School / Hell / Parking)
 	portal: boolean, -- за стеклянным порталом: длинная ровная плитка
+	-- после плитки пропасть со стеной (бег по стене): сторона -1 / 1 и где лицо стены по x
+	wallSide: number?,
+	wallX: number?,
 }
 
 -- что поменять для локации (пусто = как в Config.Track)
@@ -34,6 +37,9 @@ export type Gen = {
 	index: number,
 	nextP: number,
 	lastX: number,
+	lastChasm: number, -- номер плитки с последней пропастью
+	forceWallX: number?, -- следующая плитка встаёт вплотную к стене (туда прибегаешь со стены)
+	forceSide: number?,
 }
 
 local TrackGen = {}
@@ -47,7 +53,7 @@ function TrackGen.gapFor(len: number, jitter: number): number
 end
 
 function TrackGen.new(seed: number): Gen
-	return { rng = Random.new(seed), index = -1, nextP = 0, lastX = 0 }
+	return { rng = Random.new(seed), index = -1, nextP = 0, lastX = 0, lastChasm = -100 }
 end
 
 -- настройки плиток для локации из Config.Locations
@@ -69,6 +75,10 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 	local rng = gen.rng
 	gen.index += 1
 	local loc = o.loc or "School"
+	local s = 1
+	if t.ScaleWithSpeed and scale then
+		s = math.clamp(scale, 1, t.ScaleMax)
+	end
 	local tile: Tile
 	if gen.index == 0 then
 		tile = {
@@ -101,10 +111,6 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 		local jitter = rng:NextNumber(-t.GapJitter, t.GapJitter)
 		local room = math.max(0, t.RoadHalfWidth - width / 2)
 		local x = math.clamp(gen.lastX + rng:NextNumber(-maxShift, maxShift), -room, room)
-		local s = 1
-		if t.ScaleWithSpeed and scale then
-			s = math.clamp(scale, 1, t.ScaleMax)
-		end
 		tile = {
 			i = gen.index,
 			p0 = gen.nextP,
@@ -115,6 +121,29 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 			loc = loc,
 			portal = false,
 		}
+	end
+	-- прибежал со стены: плитка встаёт вплотную к ней
+	if gen.forceWallX and gen.forceSide then
+		tile.x = gen.forceWallX - gen.forceSide * (tile.width / 2 + 0.5)
+		gen.forceWallX = nil
+		gen.forceSide = nil
+	elseif tile.i > 0 and not tile.portal then
+		-- иногда вместо дыры пропасть со стеной сбоку; стена вплотную к краю плитки,
+		-- так что её начало всегда в зоне обычного прыжка
+		local w = Config.WallRun
+		if
+			tile.i >= w.FirstTile
+			and tile.i - gen.lastChasm >= w.MinTilesBetween
+			and rng:NextNumber() < w.Chance
+		then
+			local side = if rng:NextNumber() < 0.5 then -1 else 1
+			tile.wallSide = side
+			tile.wallX = tile.x + side * (tile.width / 2 + 0.5)
+			tile.gapAfter = w.ChasmLen * s
+			gen.lastChasm = tile.i
+			gen.forceWallX = tile.wallX
+			gen.forceSide = side
+		end
 	end
 	gen.nextP = tile.p0 + tile.len + tile.gapAfter
 	gen.lastX = tile.x

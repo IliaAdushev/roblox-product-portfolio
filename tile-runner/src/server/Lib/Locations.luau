@@ -525,6 +525,115 @@ local function portalGlass(ctx: Ctx)
 	)
 end
 
+---------------------------------------------------------------- стена для бега у пропасти
+
+-- лицо стены (сторона, по которой бежишь) стоит ровно на tile.wallX.
+-- Стена начинается у края плитки и заходит на следующую плитку, чтобы с неё было куда сойти.
+local WALL_BOTTOM, WALL_TOP = -14, 16
+
+local function wallRunWall(ctx: Ctx)
+	local tile = ctx.tile
+	local side, fx = tile.wallSide :: number, tile.wallX :: number
+	local wp0 = tile.p0 + tile.len - 1
+	local wp1 = ctx.p1 + 3
+	local len, pc = wp1 - wp0, (wp0 + wp1) / 2
+	local h = WALL_TOP - WALL_BOTTOM
+	local yc = (WALL_TOP + WALL_BOTTOM) / 2
+	ctx.part:SetAttribute("WallSide", side)
+	ctx.part:SetAttribute("WallX", fx)
+	ctx.part:SetAttribute("WallP0", wp0)
+	ctx.part:SetAttribute("WallP1", wp1)
+
+	local loc = tile.loc
+	local main = box(ctx, Vector3.new(2, h, len), fx + side, yc, pc, {
+		Name = "RunWall",
+		CanCollide = true,
+		Color = if loc == "Hell"
+			then Color3.fromRGB(58, 46, 44)
+			elseif loc == "Parking" then Color3.fromRGB(236, 236, 240)
+			else Color3.fromRGB(214, 202, 172),
+		Material = if loc == "Hell"
+			then Enum.Material.Basalt
+			elseif loc == "Parking" then Enum.Material.Metal
+			else Enum.Material.SmoothPlastic,
+	})
+	local inner = fx - side * 0.06 -- чуть перед лицом стены
+	if loc == "School" then
+		-- ряд шкафчиков на стене
+		local n = math.max(1, math.floor(len / 3))
+		local w = len / n
+		for k = 0, n - 1 do
+			box(ctx, Vector3.new(0.1, 9, w - 0.25), inner, 4.5, wp0 + w * (k + 0.5), {
+				Color = LOCKER_COLORS[k % 2 + 1],
+				Material = Enum.Material.Metal,
+			})
+		end
+		box(
+			ctx,
+			Vector3.new(0.1, 0.8, len),
+			inner,
+			9.6,
+			pc,
+			{ Color = Color3.fromRGB(120, 32, 40) }
+		)
+	elseif loc == "Hell" then
+		-- светящиеся трещины в камне
+		local rng = ctx.rng
+		for _ = 1, math.floor(len / 6) do
+			box(
+				ctx,
+				Vector3.new(0.1, rng:NextNumber(3, 8), 0.4),
+				inner,
+				rng:NextNumber(-8, 12),
+				wp0 + rng:NextNumber(1, len - 1),
+				{
+					Color = Color3.fromRGB(255, 100, 20),
+					Material = Enum.Material.Neon,
+					Rot = CFrame.Angles(math.rad(rng:NextNumber(-40, 40)), 0, 0),
+				}
+			)
+		end
+	else
+		-- борт фургона: полоса, колёса внизу на асфальте
+		box(ctx, Vector3.new(0.1, 2, len), inner, 6, pc, { Color = Color3.fromRGB(40, 90, 190) })
+		box(
+			ctx,
+			Vector3.new(0.1, 0.6, len),
+			inner,
+			3.6,
+			pc,
+			{ Color = Color3.fromRGB(245, 190, 30) }
+		)
+		main.Size = Vector3.new(2, WALL_TOP - (ASPHALT_Y + 4), len)
+		main.CFrame = at(ctx, fx + side, (WALL_TOP + ASPHALT_Y + 4) / 2, pc)
+		for _, wp in { wp0 + 3, wp0 + 7, wp1 - 7, wp1 - 3 } do
+			box(ctx, Vector3.new(1.4, 3.6, 3.6), fx + side * 0.4, ASPHALT_Y + 2.3, wp, {
+				Shape = Enum.PartType.Cylinder,
+				Color = Color3.fromRGB(20, 20, 22),
+			})
+		end
+	end
+	-- подсказка: светящиеся стрелки «беги здесь» на высоте бега
+	local color = Color3.fromRGB(80, 255, 200)
+	for k = 0, math.floor(len / 8) - 1 do
+		local cp = wp0 + 4 + k * 8
+		for _, a in { 35, -35 } do
+			box(
+				ctx,
+				Vector3.new(0.12, 0.5, 2.6),
+				inner - side * 0.02,
+				3 + (if a > 0 then -0.75 else 0.75),
+				cp,
+				{
+					Color = color,
+					Material = Enum.Material.Neon,
+					Rot = CFrame.Angles(math.rad(a), 0, 0),
+				}
+			)
+		end
+	end
+end
+
 local BUILDERS = {
 	School = school,
 	Hell = hell,
@@ -563,6 +672,9 @@ function Locations.build(
 	build(ctx)
 	if tile.portal then
 		portalGlass(ctx)
+	end
+	if tile.wallSide then
+		wallRunWall(ctx)
 	end
 	part.Parent = folder
 	return part

@@ -42,9 +42,9 @@ function Rules.money(points: number, mult: number): number
 	return math.floor(points * mult)
 end
 
--- скорость после n успешных прыжков
-function Rules.speed(jumps: number): number
-	return Config.Move.BaseSpeed + jumps * Config.Move.SpeedPerJump
+-- скорость после n успешных прыжков (+ бонус, например за бег по стене)
+function Rules.speed(jumps: number, bonus: number?): number
+	return Config.Move.BaseSpeed + jumps * Config.Move.SpeedPerJump + (bonus or 0)
 end
 
 function Rules.formatTime(sec: number): string

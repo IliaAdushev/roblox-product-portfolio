@@ -15,7 +15,7 @@ for sub, svc, wrap in MAP:
     if wrap:
         out.append(f'root = folder(root, "{wrap}")')
     for dp, dns, fns in os.walk(base):
-        dns.sort()
+        dns[:] = sorted(d for d in dns if not d.startswith("."))
         rel = os.path.relpath(dp, base)
         parts = [] if rel == '.' else rel.split(os.sep)
         out.append('do local p = root')

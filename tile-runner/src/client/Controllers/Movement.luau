@@ -49,6 +49,15 @@ local function autopilotDir(): Vector3?
 	if not root or not nextTile then
 		return nil
 	end
+	-- впереди пропасть со стеной: бежим вдоль края плитки у стены, дальше стена сама
+	local wallSide = currentTile and currentTile:GetAttribute("WallSide")
+	if wallSide then
+		local wx = State.origin().X
+			+ (currentTile :: BasePart):GetAttribute("WallX")
+			- wallSide * 1.8
+		local d = Vector3.new(wx - root.Position.X, 0, -6)
+		return d.Unit
+	end
 	local target = nextTile.Position + Vector3.new(0, 0, nextTile.Size.Z / 2 - 3)
 	local d = (target - root.Position) * Vector3.new(1, 0, 1)
 	if d.Magnitude < 0.1 then

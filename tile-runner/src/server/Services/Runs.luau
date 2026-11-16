@@ -52,6 +52,8 @@ type Run = {
 	locT: number?, -- когда игрок попал в текущую локацию
 	portal: { p: number, to: string, part: BasePart? }?, -- построенный, но ещё не пройденный портал
 	portals: number,
+	bonus: number, -- прибавка скорости сверх прыжков (бег по стене), сбрасывается станом
+	walls: { [number]: boolean }, -- за какие стены уже дали Wall Run
 }
 
 local runs: { [Player]: Run } = {}
@@ -63,6 +65,8 @@ local landedEvent = Instance.new("BindableEvent")
 Runs.landed = landedEvent.Event -- (player, jumps)
 local startedEvent = Instance.new("BindableEvent")
 Runs.started = startedEvent.Event -- (player)
+local wallRunEvent = Instance.new("BindableEvent")
+Runs.wallRun = wallRunEvent.Event -- (player)
 local portalEvent = Instance.new("BindableEvent")
 Runs.portal = portalEvent.Event -- (player, newLoc, portalsThisRun)
 
@@ -176,6 +180,7 @@ function Runs.resetCombo(p: Player)
 	end
 	run.actions = 0
 	run.jumps = 0
+	run.bonus = 0
 	table.clear(run.chain)
 	run.speed = Config.Move.BaseSpeed
 	local h = humanoidOf(p)
@@ -311,6 +316,8 @@ local function begin(p: Player, startLoc: string?)
 		locT = nil,
 		portal = nil,
 		portals = 0,
+		bonus = 0,
+		walls = {},
 	}
 	runs[p] = run
 	maintain(run, 0, -1e9, 0)
@@ -392,13 +399,51 @@ local function onLanded(p: Player, index: any)
 	-- перескочил больше плиток, чем можно за прыжок: засчитываем, но как один прыжок
 	run.landed = index
 	run.jumps += 1
-	run.speed = Rules.speed(run.jumps)
+	run.speed = Rules.speed(run.jumps, run.bonus)
 	local h = humanoidOf(p)
 	if h then
 		h.WalkSpeed = run.speed
 	end
 	Runs.addAction(p, "Jump")
 	landedEvent:Fire(p, run.jumps)
+end
+
+-- клиент: «пробежал по стене после плитки index». Проверяем, что стена есть
+-- и игрок правда в её конце у стены, а не в пропасти.
+local function onWallRun(p: Player, index: any)
+	local run = runs[p]
+	if not run or run.ended or not run.t0 or typeof(index) ~= "number" then
+		return
+	end
+	index = math.floor(index)
+	local e = run.tiles[index]
+	local hrp = hrpOf(p)
+	if run.walls[index] or not e or not e.tile.wallSide or not hrp then
+		return
+	end
+	local tile = e.tile
+	local pos = hrp.Position
+	local pp = progressOf(run, pos)
+	local wallEnd = tile.p0 + tile.len + tile.gapAfter
+	local margin = 6 + run.speed * 0.15
+	if pp < wallEnd - margin - 6 or pp > wallEnd + margin + 10 then
+		return reject(p, string.format("wall %d p=%.1f end=%.1f", index, pp, wallEnd))
+	end
+	if math.abs(pos.X - run.origin.X - (tile.wallX :: number)) > 12 then
+		return reject(p, string.format("wall %d far from wall", index))
+	end
+	if pos.Y < run.origin.Y - 3 then
+		return reject(p, string.format("wall %d y=%.1f", index, pos.Y))
+	end
+	run.walls[index] = true
+	run.bonus += Config.WallRun.SpeedBoost
+	run.speed = Rules.speed(run.jumps, run.bonus)
+	local h = humanoidOf(p)
+	if h then
+		h.WalkSpeed = run.speed
+	end
+	Runs.addAction(p, "Wall Run")
+	wallRunEvent:Fire(p)
 end
 
 -- пролетел стекло портала: новая локация, +Portal в комбо, клиенту замедление
@@ -492,6 +537,7 @@ function Runs.start()
 		begin(p) -- стартовую локацию клиент не выбирает
 	end)
 	Net.event("Landed").OnServerEvent:Connect(onLanded)
+	Net.event("WallRun").OnServerEvent:Connect(onWallRun)
 	Net.event("Setting").OnServerEvent:Connect(function(p, name, value)
 		if name == "AutoRun" and typeof(value) == "boolean" then
 			PlayerData.update(p, function(d)

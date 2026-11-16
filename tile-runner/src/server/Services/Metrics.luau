@@ -2,7 +2,7 @@
 -- Смотреть: Creator Hub > игра > Analytics > Funnels / Economy / Custom.
 --
 -- Воронка новичка (по разу за жизнь, только у новых игроков):
---   Loaded (клиент загрузился) > Begin (нажал Begin) > FirstJump > Jump10 > Survive30 (30 с в забеге)
+--   Loaded (клиент загрузился) > Begin (нажал Begin) > FirstJump > Jump10 > FirstWallRun > Survive30 (30 с в забеге)
 --   > FirstPortal (прошёл первый портал) > FirstDeath > SecondRun > Survive60 > Survive120
 -- Экономика: валюта Money (доход за забеги, причина Gameplay / Run)
 -- События: RunEnd_fall / _fog / _lava / _asphalt (значение = секунды забега), Portal_<локация>
@@ -22,6 +22,7 @@ function Metrics.init(_, services)
 			"Begin",
 			"FirstJump",
 			"Jump10",
+			"FirstWallRun",
 			"Survive30",
 			"FirstPortal",
 			"FirstDeath",
@@ -78,6 +79,9 @@ function Metrics.start()
 		if jumps >= 10 then
 			An.step(p, "Jump10")
 		end
+	end)
+	Runs.wallRun:Connect(function(p: Player)
+		An.step(p, "FirstWallRun")
 	end)
 	Runs.portal:Connect(function(p: Player, loc: string)
 		An.step(p, "FirstPortal")
