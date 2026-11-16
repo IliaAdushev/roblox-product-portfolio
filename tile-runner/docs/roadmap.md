@@ -76,7 +76,7 @@
 
 ## Что нужно от автора
 - После публикации создать developer product «Revive» (15 Robux) и прислать его ID.
-- Сохранить место в файл (теперь в нём лежат модели `ReplicatedStorage.TR_Models`, без сохранения они пропадут): File › Save to File As › `~/Desktop/Roblox/TileRunner.rbxl`.
+- ✅ Место сохранено (17.11): `~/Documents/TileRunner.rbxl`, в нём модели `ReplicatedStorage.TR_Models`. Дальше просто Cmd+S.
 - Подключить Rojo на порт 34881 (в фоне Claude не может напечатать порт в плагине).
   Важно: не 34872. На 34872 работает Hungry Hole, 16.11 плагин подключился туда и залил её скрипты
   в это место (Claude их убрал).
