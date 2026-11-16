@@ -1,7 +1,8 @@
 -- Сохранения игрока в DataStore: деньги, рекорды, настройки.
 -- Грузим при входе (с повторами), сохраняем при выходе, раз в минуту и при выключении сервера.
 -- Если DataStore недоступен (в Studio выключен доступ к API), игра работает, но не сохраняет.
--- То, что видит клиент, лежит в атрибутах игрока: TR_Money, TR_BestTime, TR_BestDist, TR_AutoRun.
+-- То, что видит клиент, лежит в атрибутах игрока: TR_Money, TR_BestTime, TR_BestDist, TR_AutoRun,
+-- магазин: TR_S_<id> (уровень или сколько штук).
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -16,6 +17,9 @@ local TEMPLATE = {
 	BestDist = 0, -- рекорд дистанции в метрах
 	Runs = 0,
 	Settings = { AutoRun = false },
+	-- магазин: способности 0/1, пассивки = уровень, расходники = сколько штук
+	Shop = { DoubleJump = 0, Dash = 0, StartSpeed = 0, MoneyBoost = 0, Boost = 0, Revive = 0 },
+	Receipts = {}, -- последние покупки за Robux (чтобы не выдать дважды)
 	Onboard = nil, -- шаги аналитики новичка (таблица) или false для старых игроков
 }
 
@@ -36,9 +40,11 @@ local function fill(data: any)
 			data[k] = if typeof(v) == "table" then table.clone(v) else v
 		end
 	end
-	for k, v in TEMPLATE.Settings do
-		if data.Settings[k] == nil then
-			data.Settings[k] = v
+	for _, sub in { "Settings", "Shop" } do
+		for k, v in TEMPLATE[sub] do
+			if data[sub][k] == nil then
+				data[sub][k] = v
+			end
 		end
 	end
 	return data
@@ -62,6 +68,9 @@ local function publish(p: Player, d: any)
 	p:SetAttribute("TR_BestDist", d.BestDist)
 	p:SetAttribute("TR_Runs", d.Runs)
 	p:SetAttribute("TR_AutoRun", d.Settings.AutoRun)
+	for k, v in d.Shop do
+		p:SetAttribute("TR_S_" .. k, v)
+	end
 
 	local ls = p:FindFirstChild("leaderstats")
 	if not ls then

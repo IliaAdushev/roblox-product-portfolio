@@ -135,7 +135,7 @@ local function build()
 		Size = UDim2.fromOffset(600, 26),
 		Font = Enum.Font.GothamBold,
 		TextColor3 = C.Dim,
-		Text = "W run   A/D strafe   Space jump   Don't fall, don't let the fog catch you",
+		Text = "W run   A/D strafe   Space jump   Run along walls over chasms   Jump over hazards",
 		Parent = lobbyRoot,
 	})
 
@@ -210,7 +210,9 @@ local function showResults(r)
 	Ui.label({
 		Position = UDim2.fromOffset(20, 252),
 		Size = UDim2.new(1, -40, 0, 50),
-		Text = "+ $" .. r.money,
+		Text = "+ $" .. r.money .. (if (r.moneyBoost or 0) > 0
+			then string.format("  (+%d%%)", math.floor(r.moneyBoost * 100 + 0.5))
+			else ""),
 		TextColor3 = C.Gold,
 		ZIndex = 11,
 		Parent = results,

@@ -57,6 +57,8 @@ local function findWall(pp: number, lx: number): Wall?
 	return nil
 end
 
+WallRun.lastJumpOff = 0 -- когда прыгнул от стены (чтобы тот же пробел не стал двойным прыжком)
+
 function WallRun.isActive(): boolean
 	return active ~= nil
 end
@@ -129,6 +131,7 @@ local function jumpOff()
 		return
 	end
 	used[wall.index] = true
+	WallRun.lastJumpOff = os.clock()
 	root.AssemblyLinearVelocity = Vector3.new(-wall.side * W.JumpOffSide, W.JumpOffUp, -h.WalkSpeed)
 	detach()
 end

@@ -5,7 +5,7 @@
 --   Loaded (клиент загрузился) > Begin (нажал Begin) > FirstJump > Jump10 > FirstWallRun > Survive30 (30 с в забеге)
 --   > FirstPortal (прошёл первый портал) > FirstDeath > SecondRun > Survive60 > Survive120
 -- Экономика: валюта Money (доход за забеги, причина Gameplay / Run)
--- События: RunEnd_fall / _fog / _lava / _asphalt (значение = секунды забега), Portal_<локация>, Stun_<опасность>
+-- События: RunEnd_fall / _fog / _lava / _asphalt (значение = секунды забега), Portal_<локация>, Stun_<опасность>, Revive, Robux_Revive; траты Money в магазине (Shop, id предмета)
 
 local An = require(script.Parent.Parent.Lib.Analytics)
 
@@ -79,6 +79,9 @@ function Metrics.start()
 		if jumps >= 10 then
 			An.step(p, "Jump10")
 		end
+	end)
+	Runs.revived:Connect(function(p: Player, n: number)
+		An.event(p, "Revive", n)
 	end)
 	Runs.stunned:Connect(function(p: Player, kind: string)
 		An.event(p, "Stun_" .. kind)

@@ -6,7 +6,7 @@
 -- поднимает скорость и множитель стиля, а в конце считает деньги и рекорды.
 --
 -- Что видит клиент (атрибуты игрока):
---   TR_State  "lobby" | "countdown" | "run"
+--   TR_State  "lobby" | "countdown" | "run" | "revive" (умер, думает над возрождением)
 --   TR_OriginX, TR_OriginZ  где начало дорожки; TR_T0 время старта (workspace:GetServerTimeNow())
 --   TR_FogDelay сдвиг тумана (остановки при возрождении), TR_Speed, TR_Jumps
 --   TR_Actions, TR_Mult, TR_Chain  комбо-строка («Jump + Jump + ...»)
@@ -54,11 +54,25 @@ type Run = {
 	portals: number,
 	bonus: number, -- прибавка скорости сверх прыжков (бег по стене), сбрасывается станом
 	walls: { [number]: boolean }, -- за какие стены уже дали Wall Run
-	hazards: { [number]: { p: number, kind: string, t0: number?, hit: boolean? } }, -- опасности по номеру плитки
+	hazards: { [number]: { p: number, kind: string, t0: number?, hit: boolean? } },
+	passive: number, -- прибавка скорости от пассивки Fast Start (остаётся и после стана)
+	moneyBoost: number, -- пассивка Money Boost: +доля денег
+	djTile: number, -- на какой плитке уже был двойной прыжок
+	lastDash: number,
+	boostUsed: boolean,
+	revives: number,
+	pending: { reason: string, at: number, deadline: number, bought: boolean? }?, -- ждём ответа о возрождении -- опасности по номеру плитки
 	stuns: number,
 }
 
 local runs: { [Player]: Run } = {}
+
+local Shop
+
+-- текущая скорость: прыжки + бонусы (стена, ускорение) + пассивка
+local function speedOf(run: Run): number
+	return Rules.speed(run.jumps, run.bonus + run.passive)
+end
 local usedSlots: { [number]: boolean } = {}
 
 local endedEvent = Instance.new("BindableEvent")
@@ -67,6 +81,8 @@ local landedEvent = Instance.new("BindableEvent")
 Runs.landed = landedEvent.Event -- (player, jumps)
 local startedEvent = Instance.new("BindableEvent")
 Runs.started = startedEvent.Event -- (player)
+local reviveEvent = Instance.new("BindableEvent")
+Runs.revived = reviveEvent.Event -- (player, revivesThisRun)
 local stunEvent = Instance.new("BindableEvent")
 Runs.stunned = stunEvent.Event -- (player, hazardKind)
 local wallRunEvent = Instance.new("BindableEvent")
@@ -190,7 +206,7 @@ function Runs.resetCombo(p: Player)
 	run.jumps = 0
 	run.bonus = 0
 	table.clear(run.chain)
-	run.speed = Config.Move.BaseSpeed
+	run.speed = speedOf(run)
 	local h = humanoidOf(p)
 	if h then
 		h.WalkSpeed = run.speed
@@ -212,7 +228,9 @@ local function endRun(run: Run, reason: string)
 	usedSlots[run.slot] = nil
 
 	local now = workspace:GetServerTimeNow()
-	local time = if run.t0 then math.max(0, now - run.t0) else 0
+	-- время на раздумья о возрождении в забег не входит
+	local paused = if run.pending then now - run.pending.at else 0
+	local time = if run.t0 then math.max(0, now - run.t0 - paused) else 0
 	-- дистанция: самая дальняя точка, но не дальше засчитанной плитки (+ запас на её длину)
 	local landedTile = run.tiles[run.landed]
 	local cap = if landedTile then landedTile.tile.p0 + landedTile.tile.len + 10 else 0
@@ -220,7 +238,7 @@ local function endRun(run: Run, reason: string)
 	local meters = Rules.meters(studs)
 	local points = Rules.points(studs)
 	local mult = Rules.mult(run.actions)
-	local money = Rules.money(points, mult)
+	local money = math.floor(Rules.money(points, mult) * (1 + run.moneyBoost))
 
 	local result = {
 		reason = reason,
@@ -231,6 +249,8 @@ local function endRun(run: Run, reason: string)
 		money = money,
 		jumps = run.jumps,
 		portals = run.portals,
+		moneyBoost = run.moneyBoost,
+		revives = run.revives,
 		stuns = run.stuns,
 		newBestTime = false,
 		newBestDist = false,
@@ -250,6 +270,11 @@ local function endRun(run: Run, reason: string)
 		end
 		setState(p, "lobby")
 		p:SetAttribute("TR_T0", nil)
+		p:SetAttribute("TR_ReviveUntil", nil)
+		local root = hrpOf(p)
+		if root then
+			root.Anchored = false
+		end
 		local h = humanoidOf(p)
 		if h then
 			h.WalkSpeed = Config.Move.BaseSpeed
@@ -314,7 +339,7 @@ local function begin(p: Player, startLoc: string?)
 		jumps = 0,
 		actions = 0,
 		chain = {},
-		speed = Config.Move.BaseSpeed,
+		speed = Config.Move.BaseSpeed + Shop.passive(p, "StartSpeed"),
 		t0 = nil,
 		fogDelay = 0,
 		maxP = 0,
@@ -329,6 +354,13 @@ local function begin(p: Player, startLoc: string?)
 		walls = {},
 		hazards = {},
 		stuns = 0,
+		passive = Shop.passive(p, "StartSpeed"),
+		moneyBoost = Shop.passive(p, "MoneyBoost"),
+		djTile = -1,
+		lastDash = -1e9,
+		boostUsed = false,
+		revives = 0,
+		pending = nil,
 	}
 	runs[p] = run
 	maintain(run, 0, -1e9, 0)
@@ -411,7 +443,7 @@ local function onLanded(p: Player, index: any)
 	-- перескочил больше плиток, чем можно за прыжок: засчитываем, но как один прыжок
 	run.landed = index
 	run.jumps += 1
-	run.speed = Rules.speed(run.jumps, run.bonus)
+	run.speed = speedOf(run)
 	local h = humanoidOf(p)
 	if h then
 		h.WalkSpeed = run.speed
@@ -449,7 +481,7 @@ local function onWallRun(p: Player, index: any)
 	end
 	run.walls[index] = true
 	run.bonus += Config.WallRun.SpeedBoost
-	run.speed = Rules.speed(run.jumps, run.bonus)
+	run.speed = speedOf(run)
 	local h = humanoidOf(p)
 	if h then
 		h.WalkSpeed = run.speed
@@ -528,6 +560,143 @@ local function crossPortal(run: Run, now: number)
 	end
 end
 
+---------------------------------------------------------------- возрождение
+-- Умер, но есть Revive (или можно купить за Robux): забег на паузе, игрок стоит на последней плитке,
+-- клиент показывает вопрос. Возродился: таймер забега сдвигается на паузу, туман отодвигается назад
+-- так, будто он стоял ReviveFogSeconds секунд.
+
+local function safeSpot(run: Run): Vector3
+	local e = run.tiles[run.landed] or run.tiles[run.firstAlive]
+	if not e then
+		return world(run, 0, 3, run.maxP)
+	end
+	return world(run, e.tile.x, 3, e.tile.p0 + math.min(e.tile.len / 2, 6))
+end
+
+local function die(run: Run, reason: string)
+	local p = run.player
+	local sh = Config.Shop
+	local canItem = Shop.has(p, "Revive")
+	local canBuy = sh.ReviveProductId ~= 0
+	if run.revives >= sh.MaxRevivesPerRun or not (canItem or canBuy) then
+		return endRun(run, reason)
+	end
+	local now = workspace:GetServerTimeNow()
+	run.pending = { reason = reason, at = now, deadline = now + sh.ReviveSeconds }
+	local hrp = hrpOf(p)
+	if hrp then
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.Anchored = true
+		p.Character:PivotTo(CFrame.new(safeSpot(run)))
+	end
+	p:SetAttribute("TR_ReviveUntil", run.pending.deadline)
+	p:SetAttribute("TR_ReviveReason", reason)
+	setState(p, "revive")
+end
+
+local function revive(run: Run)
+	local pending = run.pending
+	if not pending or run.ended then
+		return
+	end
+	local p = run.player
+	local now = workspace:GetServerTimeNow()
+	run.pending = nil
+	-- пауза не считается во время забега
+	local pause = now - pending.at
+	run.t0 = (run.t0 :: number) + pause
+	if run.locT then
+		run.locT += pause
+	end
+	p:SetAttribute("TR_T0", run.t0)
+	local hrp = hrpOf(p)
+	local spot = safeSpot(run)
+	if hrp then
+		p.Character:PivotTo(CFrame.new(spot))
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.Anchored = false
+	end
+	-- туман встаёт на время: ставим его так далеко, сколько он прошёл бы за ReviveFogSeconds
+	local t = now - (run.t0 :: number)
+	local gap = Rules.fogSpeed(t) * Config.Shop.ReviveFogSeconds + 10
+	local want = progressOf(run, spot) - gap
+	run.fogDelay = math.max(run.fogDelay, Rules.fogP(t, 0) - want)
+	p:SetAttribute("TR_FogDelay", run.fogDelay)
+	run.revives += 1
+	p:SetAttribute("TR_ReviveUntil", nil)
+	local h = humanoidOf(p)
+	if h then
+		h.WalkSpeed = run.speed
+	end
+	setState(p, "run")
+	reviveEvent:Fire(p, run.revives)
+end
+
+-- ответ клиента: "use" (потратить Revive), "buy" (купить за Robux), "no"
+local function onRevive(p: Player, choice: any)
+	local run = runs[p]
+	local pending = run and run.pending
+	if not run or not pending then
+		return
+	end
+	if choice == "use" then
+		if Shop.take(p, "Revive") then
+			revive(run)
+		end
+	elseif choice == "buy" then
+		if not pending.bought and Shop.promptRevive(p) then
+			pending.bought = true
+			pending.deadline += 20 -- время на окно покупки
+			p:SetAttribute("TR_ReviveUntil", pending.deadline)
+		end
+	elseif choice == "no" then
+		endRun(run, pending.reason)
+	end
+end
+
+-- купил Revive за Robux, пока ждал: возрождаем сразу
+function Runs.reviveIfPending(p: Player)
+	local run = runs[p]
+	if run and run.pending and Shop.take(p, "Revive") then
+		revive(run)
+	end
+end
+
+---------------------------------------------------------------- способности из магазина
+-- Двигает персонажа клиент, сервер проверяет, что способность куплена и не чаще, чем можно,
+-- и записывает трюк в комбо.
+
+local function onAbility(p: Player, name: any)
+	local run = runs[p]
+	if not run or run.ended or not run.t0 or run.pending then
+		return
+	end
+	local now = workspace:GetServerTimeNow()
+	local sh = Config.Shop
+	if name == "DoubleJump" then
+		if Shop.has(p, "DoubleJump") and run.djTile ~= run.landed then
+			run.djTile = run.landed
+			Runs.addAction(p, "Double Jump")
+		end
+	elseif name == "Dash" then
+		if Shop.has(p, "Dash") and now - run.lastDash >= sh.DashCooldown - 0.3 then
+			run.lastDash = now
+			Runs.addAction(p, "Dash")
+		end
+	elseif name == "Boost" then
+		if not run.boostUsed and Shop.take(p, "Boost") then
+			run.boostUsed = true
+			run.bonus += sh.BoostSpeed
+			run.speed = speedOf(run)
+			local h = humanoidOf(p)
+			if h then
+				h.WalkSpeed = run.speed
+			end
+			Runs.addAction(p, "Boost")
+		end
+	end
+end
+
 -- чем кончился забег при падении, по локации (текст на экране итогов)
 local DEATH_REASON = { School = "fall", Hell = "lava", Parking = "asphalt" }
 
@@ -538,6 +707,13 @@ local function tick()
 		local h = humanoidOf(p)
 		if not hrp or not h or h.Health <= 0 then
 			endRun(run, "reset")
+			continue
+		end
+		if run.pending then
+			-- ждём ответа о возрождении; время вышло = смерть
+			if now > run.pending.deadline then
+				endRun(run, run.pending.reason)
+			end
 			continue
 		end
 		local pos = hrp.Position
@@ -553,9 +729,9 @@ local function tick()
 			local locCfg = Config.Locations[run.loc]
 			local depth = (locCfg and locCfg.FallDeathDepth) or Config.Move.FallDeathDepth
 			if pos.Y < run.origin.Y - depth then
-				endRun(run, DEATH_REASON[run.loc] or "fall")
+				die(run, DEATH_REASON[run.loc] or "fall")
 			elseif fog >= pp then
-				endRun(run, "fog")
+				die(run, "fog")
 			end
 		end
 	end
@@ -585,6 +761,7 @@ end
 function Runs.init(_, services)
 	PlayerData = services.PlayerData
 	Lobby = services.Lobby
+	Shop = services.Shop
 end
 
 function Runs.start()
@@ -594,6 +771,8 @@ function Runs.start()
 	Net.event("Landed").OnServerEvent:Connect(onLanded)
 	Net.event("WallRun").OnServerEvent:Connect(onWallRun)
 	Net.event("Hit").OnServerEvent:Connect(onHit)
+	Net.event("Ability").OnServerEvent:Connect(onAbility)
+	Net.event("Revive").OnServerEvent:Connect(onRevive)
 	Net.event("Setting").OnServerEvent:Connect(function(p, name, value)
 		if name == "AutoRun" and typeof(value) == "boolean" then
 			PlayerData.update(p, function(d)

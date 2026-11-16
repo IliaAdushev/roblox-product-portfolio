@@ -139,6 +139,70 @@ Config.Hazards = {
 	TrainLength = 64,
 }
 
+-- Магазин в лобби: всё за деньги из забегов. Три типа:
+--   ability    способность навсегда, работает кнопкой
+--   passive    работает сама всегда, есть уровни (prices = цена каждого уровня)
+--   consumable тратится: ускорение (одно за забег) и возрождение
+Config.Shop = {
+	Items = {
+		{
+			id = "DoubleJump",
+			kind = "ability",
+			title = "Double Jump",
+			desc = "Jump again in the air (Space)",
+			price = 600,
+		},
+		{
+			id = "Dash",
+			kind = "ability",
+			title = "Dash",
+			desc = "Burst forward (Q or Shift)",
+			price = 900,
+		},
+		{
+			id = "StartSpeed",
+			kind = "passive",
+			title = "Fast Start",
+			desc = "+2 speed at the start of a run",
+			prices = { 300, 800, 1800 },
+			per = 2,
+		},
+		{
+			id = "MoneyBoost",
+			kind = "passive",
+			title = "Money Boost",
+			desc = "+10% money for every run",
+			prices = { 400, 1000, 2200 },
+			per = 0.1,
+		},
+		{
+			id = "Boost",
+			kind = "consumable",
+			title = "Speed Boost",
+			desc = "+6 speed right now (F), one per run",
+			price = 150,
+		},
+		{
+			id = "Revive",
+			kind = "consumable",
+			title = "Revive",
+			desc = "Get back up after dying, the fog waits",
+			price = 500,
+		},
+	},
+	DoubleJumpPower = 46, -- скорость вверх второго прыжка
+	DashSpeed = 45, -- прибавка к скорости во время рывка
+	DashTime = 0.22,
+	DashCooldown = 2.5,
+	BoostSpeed = 6,
+	ReviveSeconds = 7, -- сколько секунд думать над возрождением после смерти
+	ReviveFogSeconds = 4, -- туман после возрождения «стоит» примерно столько секунд
+	MaxRevivesPerRun = 2,
+	-- возрождение за Robux: ID developer product (создать после публикации, ~15 Robux). 0 = кнопки нет
+	ReviveProductId = 0,
+	ReviveRobux = 15,
+}
+
 -- Экономика: деньги = очки за дистанцию × множитель стиля
 Config.Economy = {
 	StudsPerMeter = 3.5,

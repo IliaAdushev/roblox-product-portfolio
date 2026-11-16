@@ -26,7 +26,7 @@ end
 
 function State.onTrack(): boolean
 	local s = State.get()
-	return s == "run" or s == "countdown"
+	return s == "run" or s == "countdown" or s == "revive"
 end
 
 function State.origin(): Vector3

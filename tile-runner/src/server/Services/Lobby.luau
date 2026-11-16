@@ -113,7 +113,7 @@ local function build()
 	sub.TextColor3 = Color3.fromRGB(220, 220, 230)
 	sub.Parent = gui
 
-	-- места под магазин и таблицу лидеров (появятся на этапах 8 и 9)
+	-- магазин и место под таблицу лидеров (этап 9)
 	for i, name in { "SHOP", "LEADERBOARD" } do
 		local x = if i == 1 then -35 else 35
 		local stand = part({
@@ -128,9 +128,21 @@ local function build()
 		g.Parent = stand
 		local l = title:Clone()
 		l.Size = UDim2.fromScale(1, 1)
-		l.Text = name .. "\nsoon"
-		l.TextColor3 = Color3.fromRGB(180, 180, 190)
+		l.Text = if name == "SHOP" then name else name .. "\nsoon"
+		l.TextColor3 = if name == "SHOP"
+			then Color3.fromRGB(255, 210, 70)
+			else Color3.fromRGB(180, 180, 190)
 		l.Parent = g
+		if name == "SHOP" then
+			-- подойти и нажать E: откроется магазин (окно рисует клиент, ShopUi)
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.Name = "ShopPrompt"
+			prompt.ActionText = "Open shop"
+			prompt.ObjectText = "Shop"
+			prompt.MaxActivationDistance = 14
+			prompt.RequiresLineOfSight = false
+			prompt.Parent = stand
+		end
 	end
 
 	m.Parent = workspace

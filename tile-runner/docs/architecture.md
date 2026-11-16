@@ -12,6 +12,7 @@
   Комбо: `Runs.addAction(player, "Wall Run")`, сброс при стане: `Runs.resetCombo(player)`.
 - **PlayerData**: DataStore (деньги, рекорды, настройки), атрибуты `TR_Money`, `TR_BestTime`, `TR_BestDist`, `TR_AutoRun`, leaderstats.
 - **Lobby**: строит лобби, `Lobby.teleport(player)`.
+- **Shop**: покупки за деньги (ремоут `Buy`), Revive за Robux (`ProcessReceipt`), `Shop.has/take/passive` для забега.
 - **Metrics**: аналитика (воронка новичка, экономика Money).
 - **DevHook**: только Studio, `ServerStorage.TR_Dev:Invoke(cmd, arg)` для тестов через MCP.
 
@@ -19,6 +20,8 @@
 - **Camera**: первое лицо в забеге, показывает кисти и ноги, угол обзора растёт со скоростью.
 - **Movement**: автобег, определение приземления на плитку, автопилот для тестов.
 - **Fog**: стена тумана (позиция по той же формуле, что на сервере).
+- **Abilities**: Double Jump, Dash, Speed Boost в забеге и подсказки клавиш (ремоут `Ability`).
+- **ShopUi**: окно магазина и вопрос «Revive?» после смерти (ремоут `Revive`).
 - **Hazards**: опасности (шкафчик, огонь, поезд) по атрибутам плитки и времени `HazT0`, проверка «задел», откидывание, стан.
 - **WallRun**: бег по стене у пропасти (прилипание, наклон камеры, прыжок от стены), сообщает серверу `WallRun`.
 - **Scenery**: свет и дымка локаций, осколки стекла портала, замедление, крупное название локации.
@@ -31,8 +34,9 @@
 возрождения (туман встаёт на время).
 
 ## Атрибуты игрока (сервер → клиент)
-`TR_State` (lobby / countdown / run), `TR_OriginX/Y/Z`, `TR_T0`, `TR_FogDelay`, `TR_Speed`, `TR_Jumps`,
-`TR_Actions`, `TR_Mult`, `TR_Chain`, `TR_Loc` (School / Hell / Parking).
+`TR_State` (lobby / countdown / run / revive), `TR_OriginX/Y/Z`, `TR_T0`, `TR_FogDelay`, `TR_Speed`, `TR_Jumps`,
+`TR_Actions`, `TR_Mult`, `TR_Chain`, `TR_Loc` (School / Hell / Parking), `TR_StunUntil`,
+`TR_ReviveUntil`, `TR_ReviveReason`, магазин `TR_S_<id>`.
 
 ## Локации (`Lib/Locations`)
 Каждая плитка строится вместе с декором на отрезке до следующей плитки (стены, лава, асфальт, машины).
