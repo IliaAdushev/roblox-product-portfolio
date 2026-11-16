@@ -1,0 +1,53 @@
+-- Только для Studio: команды для тестов через MCP (execute_luau в Server).
+--   game.ServerStorage.TR_Dev:Invoke("begin")             -- первый игрок жмёт Begin
+--   game.ServerStorage.TR_Dev:Invoke("hop", 3)            -- поставить игрока на плитку 3
+--   game.ServerStorage.TR_Dev:Invoke("auto", true)        -- автопилот (клиент сам бежит и прыгает)
+--   game.ServerStorage.TR_Dev:Invoke("state")             -- атрибуты игрока
+--   game.ServerStorage.TR_Dev:Invoke("stop")              -- закончить забег
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+
+local DevHook = {}
+
+function DevHook.init(_, services)
+	if not RunService:IsStudio() then
+		return
+	end
+	local Runs = services.Runs
+	local f = Instance.new("BindableFunction")
+	f.Name = "TR_Dev"
+	f.OnInvoke = function(cmd: string, a: any)
+		local p = Players:GetPlayers()[1]
+		if not p then
+			return "no player"
+		end
+		if cmd == "begin" then
+			Runs.begin(p)
+			return "ok"
+		elseif cmd == "hop" then
+			local top = Runs.tileTop(p, a)
+			if not top then
+				return "no tile " .. tostring(a)
+			end
+			p.Character:PivotTo(CFrame.new(top + Vector3.new(0, 3, 0)))
+			return "ok"
+		elseif cmd == "auto" then
+			p:SetAttribute("TR_DevAuto", a == true)
+			return "ok"
+		elseif cmd == "stop" then
+			Runs.stop(p, "fall")
+			return "ok"
+		elseif cmd == "state" then
+			local out = table.clone(p:GetAttributes())
+			local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+			out.pos = hrp and tostring(hrp.Position)
+			return out
+		end
+		return "unknown"
+	end
+	f.Parent = ServerStorage
+end
+
+return DevHook

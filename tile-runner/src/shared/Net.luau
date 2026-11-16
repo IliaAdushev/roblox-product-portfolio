@@ -1,0 +1,40 @@
+-- Все ремоуты игры в одном месте. Сервер создаёт, клиент ждёт.
+-- Новый ремоут обязательно добавить в список, иначе клиент повиснет на WaitForChild.
+
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local EVENTS = {
+	"Begin", -- клиент → сервер: нажал Begin в лобби
+	"Landed", -- клиент → сервер: приземлился на плитку с номером n
+	"Result", -- сервер → клиент: итог забега (время, дистанция, деньги)
+	"Setting", -- клиент → сервер: поменял настройку (автобег)
+	"An", -- клиент → сервер: шаг аналитики, который видит только клиент
+}
+
+local Net = {}
+
+local folder: Folder
+if RunService:IsServer() then
+	folder = ReplicatedStorage:FindFirstChild("Remotes") :: Folder
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "Remotes"
+		folder.Parent = ReplicatedStorage
+	end
+	for _, name in EVENTS do
+		if not folder:FindFirstChild(name) then
+			local r = Instance.new("RemoteEvent")
+			r.Name = name
+			r.Parent = folder
+		end
+	end
+else
+	folder = ReplicatedStorage:WaitForChild("Remotes") :: Folder
+end
+
+function Net.event(name: string): RemoteEvent
+	return folder:WaitForChild(name) :: RemoteEvent
+end
+
+return Net

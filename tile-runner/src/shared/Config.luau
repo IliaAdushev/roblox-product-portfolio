@@ -1,0 +1,81 @@
+-- Все настраиваемые числа Tile Runner в одном месте. Крути здесь, код трогать не нужно.
+-- 1 stud ≈ 0,28 м, значит 1 м ≈ 3,5 stud. Стартовые числа из дизайн-документа, подгоняются на плейтестах.
+
+local Config = {}
+
+-- Дорожка (плитки и дыры). Длины в stud.
+Config.Track = {
+	Y = 200, -- высота дорожки над миром (под ней бездна)
+	FirstLaneX = 400, -- где начинается дорожка первого игрока (лобби в нуле)
+	LaneSpacing = 400, -- у каждого игрока своя дорожка, сдвинутая вбок
+
+	TileLenMin = 10,
+	TileLenMax = 24,
+	TileWidthMin = 15, -- ширина в 2,5 раза больше, чем в документе (6..12), по просьбе автора
+	TileWidthMax = 30,
+	Thickness = 4,
+
+	-- дыра после плитки: 3.5 + (L - 10) / 14 * 3, плюс случайно ±GapJitter, но не больше GapMax
+	GapMin = 3.5,
+	GapMax = 6.5, -- главное правило: короче прыжка с базовой скоростью (~8 stud)
+	GapJitter = 0.5,
+
+	RoadHalfWidth = 22, -- центр плитки гуляет в этих пределах от оси дороги
+	MaxShift = 8, -- насколько соседние плитки могут сдвигаться вбок друг от друга
+
+	StartTileLen = 40,
+	StartTileWidth = 35,
+
+	-- на скорости плитки растягиваются, чтобы ритм прыжков не ломался (дыры не растут никогда)
+	ScaleWithSpeed = true,
+	ScaleMax = 2.5,
+
+	AheadDistance = 280, -- сколько дорожки держать построенной впереди игрока
+	BehindFog = 30, -- плитки, ушедшие за туман дальше этого, удаляются
+	EdgeStrips = true, -- светящиеся полоски на краях плиток (дыры читаются издалека)
+}
+
+-- Движение
+Config.Move = {
+	BaseSpeed = 16, -- WalkSpeed на старте
+	JumpPower = 50,
+	SpeedPerJump = 0.4, -- прибавка WalkSpeed за каждый успешный прыжок, потолка нет
+	FallDeathDepth = 14, -- ниже верха плиток на столько stud = упал в бездну
+}
+
+-- Туман: догоняет игрока, ускоряется со временем, не останавливается никогда
+Config.Fog = {
+	StartGap = 45, -- на сколько stud туман позади при старте
+	Speed0 = 11, -- скорость тумана в начале (у игрока 16)
+	Accel = 0.12, -- прибавка скорости тумана каждую секунду
+	WarnDistance = 40, -- ближе этого экран краснеет
+}
+
+-- Стиль и комбо (как в Tony Hawk: «очки × множитель», цепочка через «+»)
+Config.Style = {
+	MultPerAction = 0.1, -- каждое действие в цепочке поднимает множитель
+	ChainShown = 6, -- сколько последних действий показывать в строке
+	-- ранг как в Devil May Cry: от серой D до золотой SSS
+	Ranks = {
+		{ name = "D", min = 1, color = Color3.fromRGB(170, 170, 170), title = "Dull" },
+		{ name = "C", min = 1.5, color = Color3.fromRGB(120, 200, 255), title = "Cool" },
+		{ name = "B", min = 2, color = Color3.fromRGB(110, 230, 140), title = "Bravo" },
+		{ name = "A", min = 3, color = Color3.fromRGB(255, 220, 90), title = "Awesome" },
+		{ name = "S", min = 4, color = Color3.fromRGB(255, 160, 60), title = "Stylish" },
+		{ name = "SS", min = 5.5, color = Color3.fromRGB(255, 90, 90), title = "Sensational" },
+		{ name = "SSS", min = 7, color = Color3.fromRGB(255, 200, 40), title = "Smokin' Style" },
+	},
+}
+
+-- Экономика: деньги = очки за дистанцию × множитель стиля
+Config.Economy = {
+	StudsPerMeter = 3.5,
+	PointsPerMeter = 1,
+}
+
+Config.CountdownSeconds = 3
+Config.LobbySpawn = Vector3.new(0, 3, 30)
+Config.DataStoreName = "TileRunner_v1"
+Config.AutosaveSeconds = 60
+
+return Config
