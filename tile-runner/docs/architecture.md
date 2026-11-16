@@ -2,7 +2,7 @@
 
 | Папка | Куда в Studio | Что |
 |---|---|---|
-| `src/shared` | ReplicatedStorage.Shared | Config (все числа), Rules (туман, множитель, ранг, деньги), TrackGen (генератор плиток), Net (ремоуты) |
+| `src/shared` | ReplicatedStorage.Shared | Config (все числа), Rules (туман, множитель, ранг, деньги), TrackGen (генератор плиток), Net (ремоуты), Models (модели из Blender) |
 | `src/server` | ServerScriptService | `Main.server` грузит все `Services/*`; `Lib/Analytics` общий модуль аналитики; `Lib/Locations` как выглядят локации |
 | `src/client` | StarterPlayerScripts | `Main.client` грузит все `Controllers/*`; State, Ui (`Ui.screen` = экран под 1280×720) и Sfx это помощники |
 
@@ -53,3 +53,13 @@
 (координаты дорожки), стена `RunWall` строится в стиле локации.
 Опасность: у плитки `hazard` (Locker / Fire / Train), на Part атрибуты `HazKind`, `HazP`, `HazX`, `HazW`, `HazSide`,
 `HazSafeP`. Runs ставит `HazT0`, когда игрок близко; клиент шлёт `Hit`, сервер делает `Runs.resetCombo` и `TR_StunUntil`.
+
+## Модели из Blender (`Shared/Models`)
+Модели строит код `tools/models/build_models.py` (Blender в фоне) в `tools/models/out/tr_models.glb`
+(+ картинки `sheet_*.png`). В Studio: File › Import → этот glb → Import, потом в Edit запустить
+`tools/models/install.luau` (Claude раздаёт его через порт 34882). Скрипт собирает шаблоны в
+`ReplicatedStorage.TR_Models` (Rojo их не трогает, они живут в самом месте, место надо сохранить).
+Import 3D разворачивает модели на 180° вокруг Y, install.luau это возвращает.
+Правила шаблона: pivot = низ по центру, перед смотрит в -Z (поезд носом в +X), атрибут `Size`,
+детали `Body_*` перекрашиваются. `Models.place(name, cf, parent, {size, scale, color})` вернёт nil,
+если модели нет, и тогда `Lib/Locations` и `Hazards` строят старые блоки.

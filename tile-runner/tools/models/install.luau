@@ -26,6 +26,10 @@ local HEIGHT = {
 	TrainWagon = 3.4,
 }
 
+-- Import 3D разворачивает glb на 180 градусов вокруг Y (проверено 2026-11-17:
+-- фары машины смотрели в +Z, нос поезда в -X). Возвращаем: перед в -Z, нос поезда в +X.
+local FLIP = CFrame.Angles(0, math.pi, 0)
+
 local old = ReplicatedStorage:FindFirstChild("TR_Models")
 local groups: { [string]: { MeshPart } } = {}
 local roots: { [Instance]: boolean } = {}
@@ -70,6 +74,10 @@ for name, parts in groups do
 	end
 	local size = hi - lo
 	local f = HEIGHT[name] / size.Y
+	-- Import 3D уже даёт studs; масштаб чиним, только если единицы явно другие (метры, см)
+	if math.abs(f - 1) < 0.5 then
+		f = 1
+	end
 	local base = Vector3.new((lo.X + hi.X) / 2, lo.Y, (lo.Z + hi.Z) / 2)
 
 	local m = Instance.new("Model")
@@ -81,7 +89,7 @@ for name, parts in groups do
 		p.Name = label
 		local rel = p.CFrame - base
 		p.Size *= f
-		p.CFrame = CFrame.new(rel.Position * f) * rel.Rotation
+		p.CFrame = FLIP * CFrame.new(rel.Position * f) * rel.Rotation
 		if hex then
 			p.Color = Color3.fromHex(hex)
 			local ok, em = pcall(function()
