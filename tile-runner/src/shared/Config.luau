@@ -209,6 +209,14 @@ Config.Economy = {
 	PointsPerMeter = 1,
 }
 
+-- Таблицы лидеров: по времени забега (рекорд), глобальная и среди друзей
+Config.Leaderboard = {
+	StoreName = "TR_BestTime_v1", -- OrderedDataStore
+	ReadTop = 500, -- сколько лучших читаем (друзья ищутся среди них)
+	Shown = 50, -- сколько строк показывать
+	RefreshSeconds = 120,
+}
+
 Config.CountdownSeconds = 3
 Config.LobbySpawn = Vector3.new(0, 3, 30)
 Config.DataStoreName = "TileRunner_v1"

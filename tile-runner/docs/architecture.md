@@ -13,6 +13,7 @@
 - **PlayerData**: DataStore (деньги, рекорды, настройки), атрибуты `TR_Money`, `TR_BestTime`, `TR_BestDist`, `TR_AutoRun`, leaderstats.
 - **Lobby**: строит лобби, `Lobby.teleport(player)`.
 - **Shop**: покупки за деньги (ремоут `Buy`), Revive за Robux (`ProcessReceipt`), `Shop.has/take/passive` для забега.
+- **Leaderboard**: рекорды по времени в OrderedDataStore, глобальная и друзья, ремоут `Board`.
 - **Metrics**: аналитика (воронка новичка, экономика Money).
 - **DevHook**: только Studio, `ServerStorage.TR_Dev:Invoke(cmd, arg)` для тестов через MCP.
 
@@ -21,6 +22,7 @@
 - **Movement**: автобег, определение приземления на плитку, автопилот для тестов.
 - **Fog**: стена тумана (позиция по той же формуле, что на сервере).
 - **Abilities**: Double Jump, Dash, Speed Boost в забеге и подсказки клавиш (ремоут `Ability`).
+- **LeaderboardUi**: табло на стенде LEADERBOARD в лобби (вкладки GLOBAL / FRIENDS).
 - **ShopUi**: окно магазина и вопрос «Revive?» после смерти (ремоут `Revive`).
 - **Hazards**: опасности (шкафчик, огонь, поезд) по атрибутам плитки и времени `HazT0`, проверка «задел», откидывание, стан.
 - **WallRun**: бег по стене у пропасти (прилипание, наклон камеры, прыжок от стены), сообщает серверу `WallRun`.

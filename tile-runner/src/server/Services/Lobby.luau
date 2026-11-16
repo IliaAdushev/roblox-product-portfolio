@@ -113,7 +113,7 @@ local function build()
 	sub.TextColor3 = Color3.fromRGB(220, 220, 230)
 	sub.Parent = gui
 
-	-- магазин и место под таблицу лидеров (этап 9)
+	-- магазин и табло лидеров
 	for i, name in { "SHOP", "LEADERBOARD" } do
 		local x = if i == 1 then -35 else 35
 		local stand = part({
@@ -123,15 +123,19 @@ local function build()
 				* CFrame.Angles(0, if i == 1 then math.rad(30) else math.rad(-30), 0),
 			Color = Color3.fromRGB(45, 48, 58),
 		}, m)
+		if name == "LEADERBOARD" then
+			-- большое табло: таблицы рисует клиент (LeaderboardUi), у каждого свои друзья
+			stand.Size = Vector3.new(26, 22, 1)
+			stand.CFrame = CFrame.new(38, 11.5, -22) * CFrame.Angles(0, math.rad(-28), 0)
+			continue
+		end
 		local g = gui:Clone()
 		g:ClearAllChildren()
 		g.Parent = stand
 		local l = title:Clone()
 		l.Size = UDim2.fromScale(1, 1)
-		l.Text = if name == "SHOP" then name else name .. "\nsoon"
-		l.TextColor3 = if name == "SHOP"
-			then Color3.fromRGB(255, 210, 70)
-			else Color3.fromRGB(180, 180, 190)
+		l.Text = name
+		l.TextColor3 = Color3.fromRGB(255, 210, 70)
 		l.Parent = g
 		if name == "SHOP" then
 			-- подойти и нажать E: откроется магазин (окно рисует клиент, ShopUi)
