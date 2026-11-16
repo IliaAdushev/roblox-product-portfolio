@@ -2,6 +2,7 @@
 --   game.ServerStorage.TR_Dev:Invoke("begin")             -- первый игрок жмёт Begin
 --   game.ServerStorage.TR_Dev:Invoke("begin", "Hell")     -- старт в нужной локации
 --   game.ServerStorage.TR_Dev:Invoke("walls", 1)          -- стены у пропастей как можно чаще (для теста)
+--   game.ServerStorage.TR_Dev:Invoke("hazards", 1)        -- опасности как можно чаще (для теста)
 --   game.ServerStorage.TR_Dev:Invoke("portal", 10)        -- портал через 10 с (для теста, до перезапуска)
 --   game.ServerStorage.TR_Dev:Invoke("hop", 3)            -- поставить игрока на плитку 3
 --   game.ServerStorage.TR_Dev:Invoke("auto", true)        -- автопилот (клиент сам бежит и прыгает)
@@ -33,6 +34,12 @@ function DevHook.init(_, services)
 			local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 			Config.WallRun.Chance = tonumber(a) or 0.12
 			Config.WallRun.MinTilesBetween = if (tonumber(a) or 0) >= 0.5 then 3 else 6
+			return "ok"
+		elseif cmd == "hazards" then
+			local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+			Config.Hazards.Chance = tonumber(a) or 0.1
+			Config.Hazards.MinTilesBetween = if (tonumber(a) or 0) >= 0.5 then 2 else 5
+			Config.Hazards.FirstTile = if (tonumber(a) or 0) >= 0.5 then 2 else 6
 			return "ok"
 		elseif cmd == "portal" then
 			local Config = require(game:GetService("ReplicatedStorage").Shared.Config)

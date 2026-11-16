@@ -21,6 +21,9 @@ export type Tile = {
 	-- после плитки пропасть со стеной (бег по стене): сторона -1 / 1 и где лицо стены по x
 	wallSide: number?,
 	wallX: number?,
+	-- опасность на плитке (Locker / Fire / Train) и её сторона (-1 / 1)
+	hazard: string?,
+	hazSide: number?,
 }
 
 -- что поменять для локации (пусто = как в Config.Track)
@@ -38,6 +41,7 @@ export type Gen = {
 	nextP: number,
 	lastX: number,
 	lastChasm: number, -- номер плитки с последней пропастью
+	lastHazard: number,
 	forceWallX: number?, -- следующая плитка встаёт вплотную к стене (туда прибегаешь со стены)
 	forceSide: number?,
 }
@@ -53,7 +57,14 @@ function TrackGen.gapFor(len: number, jitter: number): number
 end
 
 function TrackGen.new(seed: number): Gen
-	return { rng = Random.new(seed), index = -1, nextP = 0, lastX = 0, lastChasm = -100 }
+	return {
+		rng = Random.new(seed),
+		index = -1,
+		nextP = 0,
+		lastX = 0,
+		lastChasm = -100,
+		lastHazard = -100,
+	}
 end
 
 -- настройки плиток для локации из Config.Locations
@@ -144,6 +155,21 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 			gen.forceWallX = tile.wallX
 			gen.forceSide = side
 		end
+	end
+	-- опасность: не на стартовой, не у портала, не у стены
+	local hz = Config.Hazards
+	if
+		tile.i >= hz.FirstTile
+		and not tile.portal
+		and not tile.wallSide
+		and tile.i - gen.lastChasm > 1
+		and tile.i - gen.lastHazard >= hz.MinTilesBetween
+		and rng:NextNumber() < hz.Chance
+	then
+		tile.hazard = hz.Kinds[loc]
+		tile.hazSide = if rng:NextNumber() < 0.5 then -1 else 1
+		tile.len = math.max(tile.len, hz.MinTileLen * s)
+		gen.lastHazard = tile.i
 	end
 	gen.nextP = tile.p0 + tile.len + tile.gapAfter
 	gen.lastX = tile.x

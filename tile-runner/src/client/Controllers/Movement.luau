@@ -102,11 +102,19 @@ end
 -- Автобег не трогает стандартное управление Roblox (его модуль теперь скрыт):
 -- после него, в самом конце кадра, задаём направление сами.
 local function overrideMove()
-	if not (State.running() and autoRunOn()) then
+	if not State.running() then
 		return
 	end
 	local h = humanoid()
 	if not h then
+		return
+	end
+	-- стан: стоим, даже если держишь W
+	if State.stunned() then
+		h:Move(Vector3.zero, false)
+		return
+	end
+	if not autoRunOn() then
 		return
 	end
 	local auto = autopilotDir()

@@ -54,6 +54,8 @@ type Run = {
 	portals: number,
 	bonus: number, -- прибавка скорости сверх прыжков (бег по стене), сбрасывается станом
 	walls: { [number]: boolean }, -- за какие стены уже дали Wall Run
+	hazards: { [number]: { p: number, kind: string, t0: number?, hit: boolean? } }, -- опасности по номеру плитки
+	stuns: number,
 }
 
 local runs: { [Player]: Run } = {}
@@ -65,6 +67,8 @@ local landedEvent = Instance.new("BindableEvent")
 Runs.landed = landedEvent.Event -- (player, jumps)
 local startedEvent = Instance.new("BindableEvent")
 Runs.started = startedEvent.Event -- (player)
+local stunEvent = Instance.new("BindableEvent")
+Runs.stunned = stunEvent.Event -- (player, hazardKind)
 local wallRunEvent = Instance.new("BindableEvent")
 Runs.wallRun = wallRunEvent.Event -- (player)
 local portalEvent = Instance.new("BindableEvent")
@@ -101,6 +105,9 @@ end
 local function buildTile(run: Run, tile: TrackGen.Tile)
 	local part = Locations.build(run.origin, tile, run.folder, run.seed)
 	run.tiles[tile.i] = { tile = tile, part = part }
+	if tile.hazard then
+		run.hazards[tile.i] = { p = part:GetAttribute("HazP"), kind = tile.hazard }
+	end
 end
 
 -- случайная локация, но не та же, что сейчас
@@ -145,6 +152,7 @@ local function maintain(run: Run, playerP: number, fogP: number, now: number)
 		end
 		e.part:Destroy()
 		run.tiles[run.firstAlive] = nil
+		run.hazards[run.firstAlive] = nil
 		run.firstAlive += 1
 	end
 end
@@ -223,6 +231,7 @@ local function endRun(run: Run, reason: string)
 		money = money,
 		jumps = run.jumps,
 		portals = run.portals,
+		stuns = run.stuns,
 		newBestTime = false,
 		newBestDist = false,
 	}
@@ -318,6 +327,8 @@ local function begin(p: Player, startLoc: string?)
 		portals = 0,
 		bonus = 0,
 		walls = {},
+		hazards = {},
+		stuns = 0,
 	}
 	runs[p] = run
 	maintain(run, 0, -1e9, 0)
@@ -327,6 +338,7 @@ local function begin(p: Player, startLoc: string?)
 	p:SetAttribute("TR_OriginZ", run.origin.Z)
 	p:SetAttribute("TR_FogDelay", 0)
 	p:SetAttribute("TR_Loc", loc)
+	p:SetAttribute("TR_StunUntil", nil)
 	publishStyle(run)
 	setState(p, "countdown")
 
@@ -446,6 +458,48 @@ local function onWallRun(p: Player, index: any)
 	wallRunEvent:Fire(p)
 end
 
+-- опасность срабатывает, когда игрок за (Warn + Lead) секунд до неё по своей скорости.
+-- Время старта пишем в атрибут плитки HazT0: клиент по нему рисует предупреждение и саму опасность.
+local function triggerHazards(run: Run, pp: number, now: number)
+	local hz = Config.Hazards
+	for i, h in run.hazards do
+		if not h.t0 and pp >= h.p - run.speed * (hz.Warn + hz.Lead) then
+			h.t0 = now
+			local e = run.tiles[i]
+			if e then
+				e.part:SetAttribute("HazT0", now)
+			end
+		end
+	end
+end
+
+-- клиент: «задел опасность на плитке index». Проверяем, что она уже сработала и игрок рядом.
+local function onHit(p: Player, index: any)
+	local run = runs[p]
+	if not run or run.ended or not run.t0 or typeof(index) ~= "number" then
+		return
+	end
+	local h = run.hazards[math.floor(index)]
+	local hrp = hrpOf(p)
+	if not h or not h.t0 or h.hit or not hrp then
+		return
+	end
+	local now = workspace:GetServerTimeNow()
+	local hz = Config.Hazards
+	if now < h.t0 + hz.Warn - 0.5 then
+		return reject(p, "hazard too early")
+	end
+	local pp = progressOf(run, hrp.Position)
+	if math.abs(pp - h.p) > 14 + run.speed * 0.25 then
+		return reject(p, string.format("hazard far p=%.1f haz=%.1f", pp, h.p))
+	end
+	h.hit = true
+	run.stuns += 1
+	Runs.resetCombo(p)
+	p:SetAttribute("TR_StunUntil", now + hz.StunSeconds)
+	stunEvent:Fire(p, h.kind)
+end
+
 -- пролетел стекло портала: новая локация, +Portal в комбо, клиенту замедление
 local function crossPortal(run: Run, now: number)
 	local portal = run.portal
@@ -492,6 +546,7 @@ local function tick()
 			run.maxP = math.max(run.maxP, pp)
 			local fog = Rules.fogP(now - run.t0, run.fogDelay)
 			maintain(run, pp, fog, now)
+			triggerHazards(run, pp, now)
 			if run.portal and pp >= run.portal.p then
 				crossPortal(run, now)
 			end
@@ -538,6 +593,7 @@ function Runs.start()
 	end)
 	Net.event("Landed").OnServerEvent:Connect(onLanded)
 	Net.event("WallRun").OnServerEvent:Connect(onWallRun)
+	Net.event("Hit").OnServerEvent:Connect(onHit)
 	Net.event("Setting").OnServerEvent:Connect(function(p, name, value)
 		if name == "AutoRun" and typeof(value) == "boolean" then
 			PlayerData.update(p, function(d)

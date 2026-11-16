@@ -9,8 +9,15 @@ local State = {}
 
 local player = Players.LocalPlayer
 
+-- до какого момента (os.clock) игрок оглушён опасностью: не бежит и не управляется
+State.stunUntil = 0
+
 function State.get(): string
 	return player:GetAttribute("TR_State") or "lobby"
+end
+
+function State.stunned(): boolean
+	return os.clock() < State.stunUntil
 end
 
 function State.running(): boolean

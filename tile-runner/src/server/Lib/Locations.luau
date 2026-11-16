@@ -634,6 +634,66 @@ local function wallRunWall(ctx: Ctx)
 	end
 end
 
+---------------------------------------------------------------- опасности
+-- Здесь только место опасности (атрибуты плитки) и неподвижный декор.
+-- Саму опасность (падение, огонь, поезд) рисует и проверяет клиент: контроллер Hazards.
+--   HazKind, HazP (где по дорожке), HazX (центр по ширине), HazW (ширина зоны),
+--   HazSide (сторона/направление), HazSafeP (куда откидывает при стане)
+
+local function hazardSpot(ctx: Ctx)
+	local tile = ctx.tile
+	local part = ctx.part
+	local kind = tile.hazard :: string
+	local side = tile.hazSide or 1
+	local p, x, w, safeP
+	if kind == "Fire" then
+		-- столб огня из дыры после плитки, сбоку от центра: обходится с другой стороны
+		p = tile.p0 + tile.len + tile.gapAfter / 2
+		x = tile.x + side * tile.width / 4
+		w = Config.Hazards.FireRadius * 2
+		safeP = tile.p0 + tile.len - 3
+	else
+		p = tile.p0 + tile.len * 0.55
+		x = if kind == "Train" then 0 else tile.x
+		w = tile.width + 6
+		safeP = math.max(tile.p0 + 3, p - 8)
+	end
+	part:SetAttribute("HazKind", kind)
+	part:SetAttribute("HazP", p)
+	part:SetAttribute("HazX", x)
+	part:SetAttribute("HazW", w)
+	part:SetAttribute("HazSide", side)
+	part:SetAttribute("HazSafeP", safeP)
+
+	if kind == "Train" then
+		-- переезд: рельсы поперёк крыши и эстакада над асфальтом
+		for _, dp in { -1.6, 1.6 } do
+			box(ctx, Vector3.new(160, 0.3, 0.4), 0, 0.15, p + dp, {
+				Color = Color3.fromRGB(150, 150, 160),
+				Material = Enum.Material.Metal,
+			})
+		end
+		box(ctx, Vector3.new(160, 1.4, 5), 0, -0.8, p, {
+			Color = Color3.fromRGB(80, 70, 60),
+			Material = Enum.Material.Concrete,
+		})
+		for _, sx in { -1, 1 } do
+			box(ctx, Vector3.new(2, -ASPHALT_Y, 2), sx * 50, ASPHALT_Y / 2, p, {
+				Color = Color3.fromRGB(110, 110, 115),
+				Material = Enum.Material.Concrete,
+			})
+		end
+	elseif kind == "Fire" then
+		-- лава под этим местом светится ярче
+		box(ctx, Vector3.new(1, 10, 10), x, LAVA_Y + 0.6, p, {
+			Shape = Enum.PartType.Cylinder,
+			Rot = CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(255, 200, 60),
+			Material = Enum.Material.Neon,
+		})
+	end
+end
+
 local BUILDERS = {
 	School = school,
 	Hell = hell,
@@ -675,6 +735,9 @@ function Locations.build(
 	end
 	if tile.wallSide then
 		wallRunWall(ctx)
+	end
+	if tile.hazard then
+		hazardSpot(ctx)
 	end
 	part.Parent = folder
 	return part

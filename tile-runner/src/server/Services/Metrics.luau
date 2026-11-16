@@ -5,7 +5,7 @@
 --   Loaded (клиент загрузился) > Begin (нажал Begin) > FirstJump > Jump10 > FirstWallRun > Survive30 (30 с в забеге)
 --   > FirstPortal (прошёл первый портал) > FirstDeath > SecondRun > Survive60 > Survive120
 -- Экономика: валюта Money (доход за забеги, причина Gameplay / Run)
--- События: RunEnd_fall / _fog / _lava / _asphalt (значение = секунды забега), Portal_<локация>
+-- События: RunEnd_fall / _fog / _lava / _asphalt (значение = секунды забега), Portal_<локация>, Stun_<опасность>
 
 local An = require(script.Parent.Parent.Lib.Analytics)
 
@@ -79,6 +79,9 @@ function Metrics.start()
 		if jumps >= 10 then
 			An.step(p, "Jump10")
 		end
+	end)
+	Runs.stunned:Connect(function(p: Player, kind: string)
+		An.event(p, "Stun_" .. kind)
 	end)
 	Runs.wallRun:Connect(function(p: Player)
 		An.step(p, "FirstWallRun")
