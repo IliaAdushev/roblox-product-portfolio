@@ -12,6 +12,7 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local TrackGen = require(Shared.TrackGen)
+local Models = require(Shared.Models)
 
 local Locations = {}
 
@@ -46,6 +47,20 @@ local function deco(ctx: Ctx, props: { [string]: any }): BasePart
 	end
 	part.Parent = ctx.part
 	return part
+end
+
+-- модель из Blender: низ по центру в (x, y, p), перед смотрит вдоль dir
+local function model(
+	ctx: Ctx,
+	name: string,
+	x: number,
+	y: number,
+	p: number,
+	dir: Vector3,
+	opts
+): Model?
+	local pos = ctx.origin + Vector3.new(x, y, -p)
+	return Models.place(name, Models.facing(pos, dir), ctx.part, opts)
 end
 
 local function box(ctx: Ctx, size: Vector3, x: number, y: number, p: number, props)
@@ -150,13 +165,33 @@ local function school(ctx: Ctx)
 			pc,
 			{ Color = Color3.fromRGB(120, 32, 40) }
 		)
-		local n = math.max(1, math.floor(len / 3))
-		local w = len / n
-		for k = 0, n - 1 do
-			box(ctx, Vector3.new(1.4, 9, w - 0.25), wx - side * 0.7, 4.5, p0 + w * (k + 0.5), {
-				Color = LOCKER_COLORS[(k + tile.i) % 2 + 1],
-				Material = Enum.Material.Metal,
-			})
+		if Models.has("LockerBank") then
+			-- блоки по 4 шкафчика (12 stud), растянутые ровно по длине отрезка
+			local nb = math.max(1, math.floor(len / 12 + 0.5))
+			local bw = len / nb
+			for k = 0, nb - 1 do
+				model(
+					ctx,
+					"LockerBank",
+					wx - side * 0.7,
+					0,
+					p0 + bw * (k + 0.5),
+					Vector3.new(-side, 0, 0),
+					{
+						size = Vector3.new(bw - 0.1, 9, 1.4),
+						color = LOCKER_COLORS[(k + tile.i) % 2 + 1],
+					}
+				)
+			end
+		else
+			local n = math.max(1, math.floor(len / 3))
+			local w = len / n
+			for k = 0, n - 1 do
+				box(ctx, Vector3.new(1.4, 9, w - 0.25), wx - side * 0.7, 4.5, p0 + w * (k + 0.5), {
+					Color = LOCKER_COLORS[(k + tile.i) % 2 + 1],
+					Material = Enum.Material.Metal,
+				})
+			end
 		end
 	end
 	-- дверь в класс через раз, на случайной стороне
@@ -164,20 +199,30 @@ local function school(ctx: Ctx)
 		local side = if rng:NextNumber() < 0.5 then -1 else 1
 		local dp = p0 + rng:NextNumber(4, len - 4)
 		local dx = side * (WALL_X - 1.6)
-		box(
-			ctx,
-			Vector3.new(0.6, 12, 6.5),
-			dx,
-			6,
-			dp,
-			{ Color = Color3.fromRGB(120, 78, 44), Material = Enum.Material.Wood }
-		)
-		box(ctx, Vector3.new(0.7, 3, 2.2), dx - side * 0.05, 8.5, dp + 1.2, {
-			Color = Color3.fromRGB(170, 210, 230),
-			Material = Enum.Material.Glass,
-			Transparency = 0.3,
-		})
-		box(ctx, Vector3.new(0.5, 1.6, 4), dx, 13.4, dp, { Color = Color3.fromRGB(30, 110, 60) })
+		-- дверь стоит перед шкафчиками (они 1,4 stud от стены)
+		if not model(ctx, "ClassDoor", side * (WALL_X - 1.8), 0, dp, Vector3.new(-side, 0, 0)) then
+			box(
+				ctx,
+				Vector3.new(0.6, 12, 6.5),
+				dx,
+				6,
+				dp,
+				{ Color = Color3.fromRGB(120, 78, 44), Material = Enum.Material.Wood }
+			)
+			box(ctx, Vector3.new(0.7, 3, 2.2), dx - side * 0.05, 8.5, dp + 1.2, {
+				Color = Color3.fromRGB(170, 210, 230),
+				Material = Enum.Material.Glass,
+				Transparency = 0.3,
+			})
+			box(
+				ctx,
+				Vector3.new(0.5, 1.6, 4),
+				dx,
+				13.4,
+				dp,
+				{ Color = Color3.fromRGB(30, 110, 60) }
+			)
+		end
 	end
 	-- лампы на потолке
 	local lamps = math.max(1, math.floor(len / 12))
@@ -197,8 +242,36 @@ end
 
 local LAVA_Y = -20
 
+local function volcanoFire(top: BasePart)
+	local fire = Instance.new("Fire")
+	fire.Size = 24
+	fire.Heat = 25
+	fire.Color = Color3.fromRGB(255, 120, 30)
+	fire.SecondaryColor = Color3.fromRGB(255, 40, 10)
+	fire.Parent = top
+	local smoke = Instance.new("Smoke")
+	smoke.Color = Color3.fromRGB(60, 40, 40)
+	smoke.Size = 30
+	smoke.RiseVelocity = 12
+	smoke.Opacity = 0.15
+	smoke.Parent = top
+end
+
 local function volcano(ctx: Ctx, x: number, p: number)
 	local base = LAVA_Y
+	if
+		model(
+			ctx,
+			"Volcano",
+			x,
+			base,
+			p,
+			Vector3.new(ctx.rng:NextNumber(-1, 1), 0, ctx.rng:NextNumber(-1, 1))
+		)
+	then
+		volcanoFire(box(ctx, Vector3.new(16, 1, 16), x, base + 76, p, { Transparency = 1 }))
+		return
+	end
 	local up = CFrame.Angles(0, 0, math.rad(90))
 	local sizes = { 90, 66, 44, 26 }
 	for k, d in sizes do
@@ -216,18 +289,7 @@ local function volcano(ctx: Ctx, x: number, p: number)
 		Color = Color3.fromRGB(255, 110, 20),
 		Material = Enum.Material.Neon,
 	})
-	local fire = Instance.new("Fire")
-	fire.Size = 24
-	fire.Heat = 25
-	fire.Color = Color3.fromRGB(255, 120, 30)
-	fire.SecondaryColor = Color3.fromRGB(255, 40, 10)
-	fire.Parent = top
-	local smoke = Instance.new("Smoke")
-	smoke.Color = Color3.fromRGB(60, 40, 40)
-	smoke.Size = 30
-	smoke.RiseVelocity = 12
-	smoke.Opacity = 0.15
-	smoke.Parent = top
+	volcanoFire(top)
 end
 
 local function hell(ctx: Ctx)
@@ -270,6 +332,21 @@ local function hell(ctx: Ctx)
 	fire.Color = Color3.fromRGB(255, 130, 30)
 	fire.SecondaryColor = Color3.fromRGB(200, 30, 10)
 	fire.Parent = flame
+	-- острые скалы из лавы по сторонам
+	for _, rs in { -1, 1 } do
+		if rng:NextNumber() < 0.55 then
+			local k = rng:NextNumber(0.7, 1.5)
+			model(
+				ctx,
+				"LavaRock",
+				rs * rng:NextNumber(30, 75),
+				LAVA_Y - 1,
+				p0 + rng:NextNumber(0, len),
+				Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)),
+				{ scale = k }
+			)
+		end
+	end
 	if tile.i % 3 == 0 then
 		volcano(ctx, side * -1 * rng:NextNumber(95, 130), pc)
 	end
@@ -292,6 +369,10 @@ local ASPHALT_Y = -12.5
 
 -- машина-декор у обочины: простая, без колёс
 local function sideCar(ctx: Ctx, x: number, p: number, color: Color3)
+	local dir = if ctx.rng:NextNumber() < 0.5 then Vector3.zAxis else -Vector3.zAxis
+	if model(ctx, "Sedan", x, ASPHALT_Y + 0.5, p, dir, { color = color }) then
+		return
+	end
 	box(
 		ctx,
 		Vector3.new(7, 3, 14),
@@ -316,6 +397,20 @@ end
 
 local function lamp(ctx: Ctx, x: number, p: number)
 	local side = math.sign(x)
+	-- столб у обочины, плафон над дорогой
+	local m = model(ctx, "StreetLamp", x, ASPHALT_Y + 0.5, p, Vector3.new(-side, 0, 0))
+	if m then
+		for _, d in m:GetChildren() do
+			if string.sub(d.Name, 1, 6) == "Light_" then
+				local light = Instance.new("PointLight")
+				light.Range = 30
+				light.Brightness = 1.2
+				light.Color = Color3.fromRGB(255, 200, 140)
+				light.Parent = d
+			end
+		end
+		return
+	end
 	box(
 		ctx,
 		Vector3.new(0.8, 34, 0.8),
@@ -344,6 +439,17 @@ local function lamp(ctx: Ctx, x: number, p: number)
 end
 
 local function trafficLight(ctx: Ctx, x: number, p: number)
+	-- огни смотрят на бегущего (он бежит в -Z)
+	local m = model(ctx, "TrafficLight", x, ASPHALT_Y + 0.5, p, Vector3.zAxis)
+	if m then
+		for _, d in m:GetChildren() do
+			local n = string.sub(d.Name, 1, 4)
+			if (n == "Red_" or string.sub(d.Name, 1, 7) == "Yellow_") and d:IsA("BasePart") then
+				d.Transparency = 0.6 -- горит только зелёный
+			end
+		end
+		return
+	end
 	box(
 		ctx,
 		Vector3.new(0.7, 20, 0.7),
@@ -365,6 +471,9 @@ local function trafficLight(ctx: Ctx, x: number, p: number)
 end
 
 local function railCrossing(ctx: Ctx, x: number, p: number)
+	if model(ctx, "RailCrossing", x, ASPHALT_Y + 0.5, p, Vector3.zAxis) then
+		return
+	end
 	box(
 		ctx,
 		Vector3.new(0.6, 14, 0.6),

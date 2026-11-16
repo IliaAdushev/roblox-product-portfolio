@@ -1,0 +1,92 @@
+{
+ "LockerBank": {
+  "size": [
+   12,
+   9,
+   1.4
+  ],
+  "parts": 5,
+  "tris": 840
+ },
+ "ClassDoor": {
+  "size": [
+   7.6,
+   14.2,
+   0.8
+  ],
+  "parts": 6,
+  "tris": 356
+ },
+ "Volcano": {
+  "size": [
+   90,
+   80,
+   90
+  ],
+  "parts": 2,
+  "tris": 920
+ },
+ "LavaRock": {
+  "size": [
+   16,
+   20,
+   14
+  ],
+  "parts": 2,
+  "tris": 180
+ },
+ "Sedan": {
+  "size": [
+   7.2,
+   6.6,
+   14.6
+  ],
+  "parts": 7,
+  "tris": 692
+ },
+ "StreetLamp": {
+  "size": [
+   1.8,
+   34,
+   7.2
+  ],
+  "parts": 2,
+  "tris": 148
+ },
+ "TrafficLight": {
+  "size": [
+   2.2,
+   24.8,
+   1.9
+  ],
+  "parts": 6,
+  "tris": 288
+ },
+ "RailCrossing": {
+  "size": [
+   7.4,
+   14.5,
+   1.1
+  ],
+  "parts": 4,
+  "tris": 344
+ },
+ "TrainLoco": {
+  "size": [
+   14,
+   3.4,
+   4.45
+  ],
+  "parts": 8,
+  "tris": 464
+ },
+ "TrainWagon": {
+  "size": [
+   16,
+   3.4,
+   4.4
+  ],
+  "parts": 5,
+  "tris": 548
+ }
+}

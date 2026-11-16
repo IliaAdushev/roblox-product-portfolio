@@ -14,6 +14,7 @@ local Sfx = require(script.Parent.Parent.Sfx)
 local Ui = require(script.Parent.Parent.Ui)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
+local Models = require(Shared.Models)
 local Net = require(Shared.Net)
 
 local Hazards = {}
@@ -37,9 +38,13 @@ type Entry = {
 	body: { BasePart },
 	lights: { BasePart },
 	fire: Fire?,
+	models: { Moving }, -- модели из Blender (если есть), иначе body
 	hit: boolean,
 	sounded: boolean, -- звук срабатывания уже был
 }
+
+-- движущаяся модель: держим её за центр, rot = поворот, k = где pivot относительно центра
+type Moving = { m: Model, rot: CFrame, k: CFrame, len: number }
 
 local entries: { [BasePart]: Entry } = {}
 
@@ -63,6 +68,27 @@ end
 local function at(x: number, y: number, p: number): CFrame
 	return CFrame.new(State.origin() + Vector3.new(x, y, -p))
 end
+
+local function addModel(e: Entry, name: string, rot: CFrame, opts, len: number): boolean
+	local m = Models.place(name, rot, e.part, opts)
+	if not m then
+		return false
+	end
+	local center = m:GetBoundingBox()
+	table.insert(e.models, { m = m, rot = rot, k = center:ToObjectSpace(m:GetPivot()), len = len })
+	return true
+end
+
+local function moveModel(mm: Moving, x: number, y: number, p: number)
+	mm.m:PivotTo(at(x, y, p) * mm.rot * mm.k)
+end
+
+local CONTAINER_COLORS = {
+	Color3.fromRGB(70, 75, 85),
+	Color3.fromRGB(40, 90, 150),
+	Color3.fromRGB(150, 60, 40),
+	Color3.fromRGB(60, 120, 70),
+}
 
 -- красная рамка зоны удара (sx поперёк, sp вдоль дорожки) и «!» над ней
 local function warning(e: Entry, sx: number, sp: number, y: number)
@@ -132,11 +158,24 @@ local function build(part: BasePart): Entry
 		body = {},
 		lights = {},
 		fire = nil,
+		models = {},
 		hit = false,
 		sounded = false,
 	}
 	if e.kind == "Locker" then
 		warning(e, e.w, 4.5, 0.1)
+		-- шкафчики из Blender лежат на спине дверцами вверх
+		if
+			addModel(
+				e,
+				"LockerBank",
+				CFrame.Angles(math.pi / 2, 0, 0),
+				{ size = Vector3.new(e.w, 4, HZ.LockerHeight) },
+				e.w
+			)
+		then
+			return e
+		end
 		local body = newPart(part, {
 			Name = "Locker",
 			Size = Vector3.new(e.w, HZ.LockerHeight, 4),
@@ -201,6 +240,21 @@ local function build(part: BasePart): Entry
 		end
 		-- низкий поезд: тепловоз и платформы с контейнерами пониже
 		local cars = { 14, 16, 16, 16 }
+		-- модели из Blender: длина вдоль X, нос в +X, так что едущий в -X разворачиваем
+		local rot = if e.side > 0 then CFrame.identity else CFrame.Angles(0, math.pi, 0)
+		local rng = Random.new(e.index)
+		local okModels = Models.has("TrainLoco") and Models.has("TrainWagon")
+		for k, len in (if okModels then cars else {}) do
+			addModel(e, if k == 1 then "TrainLoco" else "TrainWagon", rot, {
+				size = Vector3.new(len, HZ.TrainHeight, 4.4),
+				color = if k == 1
+					then nil
+					else CONTAINER_COLORS[rng:NextInteger(1, #CONTAINER_COLORS)],
+			}, len)
+		end
+		if okModels then
+			return e
+		end
 		for k, len in cars do
 			local car = newPart(part, {
 				Name = "TrainCar",
@@ -264,6 +318,9 @@ local function update(e: Entry, t: number)
 
 	if e.kind == "Locker" then
 		local b = lockerBottom(t)
+		if e.models[1] then
+			moveModel(e.models[1], e.x, b + HZ.LockerHeight / 2, e.p)
+		end
 		for _, part in e.body do
 			if part.Name == "Locker" then
 				part.CFrame = at(e.x, b + HZ.LockerHeight / 2, e.p)
@@ -287,6 +344,10 @@ local function update(e: Entry, t: number)
 		end
 		local front = trainFront(e, t)
 		local offset = 0
+		for _, mm in e.models do
+			moveModel(mm, front - e.side * (offset + mm.len / 2), HZ.TrainHeight / 2, e.p)
+			offset += mm.len + 0.6
+		end
 		for _, part in e.body do
 			if part.Name == "TrainCar" then
 				local len = part.Size.X
