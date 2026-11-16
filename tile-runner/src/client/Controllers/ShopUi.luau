@@ -20,7 +20,7 @@ local player = Players.LocalPlayer
 local C = Ui.Colors
 local SH = Config.Shop
 
-local gui: ScreenGui
+local gui: Frame
 local shopButton: TextButton
 local panel: Frame
 local dim: Frame -- затемнение под окном магазина
@@ -361,7 +361,7 @@ local function refreshRevive()
 end
 
 function ShopUi.start()
-	gui = Ui.new("ScreenGui", {
+	gui = Ui.screen({
 		Name = "TR_Shop",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,

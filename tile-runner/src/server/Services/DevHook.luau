@@ -4,6 +4,7 @@
 --   game.ServerStorage.TR_Dev:Invoke("walls", 1)          -- стены у пропастей как можно чаще (для теста)
 --   game.ServerStorage.TR_Dev:Invoke("hazards", 1)        -- опасности как можно чаще (для теста)
 --   game.ServerStorage.TR_Dev:Invoke("money", 5000)       -- добавить денег (для теста магазина)
+--   game.ServerStorage.TR_Dev:Invoke("touch", true)       -- показать кнопки телефона на ПК
 --   game.ServerStorage.TR_Dev:Invoke("portal", 10)        -- портал через 10 с (для теста, до перезапуска)
 --   game.ServerStorage.TR_Dev:Invoke("hop", 3)            -- поставить игрока на плитку 3
 --   game.ServerStorage.TR_Dev:Invoke("auto", true)        -- автопилот (клиент сам бежит и прыгает)
@@ -38,6 +39,9 @@ function DevHook.init(_, services)
 			return "ok"
 		elseif cmd == "money" then
 			p:SetAttribute("TR_Money", (p:GetAttribute("TR_Money") or 0) + (tonumber(a) or 1000))
+			return "ok"
+		elseif cmd == "touch" then
+			p:SetAttribute("TR_DevTouch", a == true)
 			return "ok"
 		elseif cmd == "hazards" then
 			local Config = require(game:GetService("ReplicatedStorage").Shared.Config)

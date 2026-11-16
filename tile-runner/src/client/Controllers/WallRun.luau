@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local State = require(script.Parent.Parent.State)
+local Sfx = require(script.Parent.Parent.Sfx)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
@@ -90,6 +91,7 @@ local function step()
 		if wall then
 			active = wall
 			attachedAt = os.clock()
+			Sfx.play("Whoosh", { pitch = 0.8, volume = 0.35 })
 		else
 			return
 		end
@@ -146,6 +148,8 @@ local function cameraRoll(dt: number)
 		cam.CFrame = cam.CFrame * CFrame.Angles(0, 0, roll)
 	end
 end
+
+WallRun.jumpOff = jumpOff -- для сенсорной кнопки прыжка
 
 function WallRun.start()
 	RunService.PreSimulation:Connect(step)

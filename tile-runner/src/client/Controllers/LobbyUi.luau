@@ -16,7 +16,7 @@ local LobbyUi = {}
 local player = Players.LocalPlayer
 local C = Ui.Colors
 
-local gui: ScreenGui
+local gui: Frame
 local lobbyRoot: Frame
 local moneyLabel: TextLabel
 local bestLabel: TextLabel
@@ -28,7 +28,7 @@ local toggles: { [string]: TextButton } = {}
 -- переключатели в окне настроек (сохраняются в сохранении игрока)
 local SETTINGS = {
 	{ id = "AutoRun", title = "Auto-run" },
-	{ id = "SpeedFov", title = "Wider view at high speed" },
+	{ id = "SpeedFov", title = "Speed effects" },
 	{ id = "WallTilt", title = "Camera tilt on walls" },
 }
 
@@ -75,7 +75,7 @@ local function refreshStats()
 end
 
 local function build()
-	gui = Ui.new("ScreenGui", {
+	gui = Ui.screen({
 		Name = "TR_Lobby",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,

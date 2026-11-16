@@ -4,7 +4,7 @@
 |---|---|---|
 | `src/shared` | ReplicatedStorage.Shared | Config (все числа), Rules (туман, множитель, ранг, деньги), TrackGen (генератор плиток), Net (ремоуты) |
 | `src/server` | ServerScriptService | `Main.server` грузит все `Services/*`; `Lib/Analytics` общий модуль аналитики; `Lib/Locations` как выглядят локации |
-| `src/client` | StarterPlayerScripts | `Main.client` грузит все `Controllers/*`; State и Ui это помощники |
+| `src/client` | StarterPlayerScripts | `Main.client` грузит все `Controllers/*`; State, Ui (`Ui.screen` = экран под 1280×720) и Sfx это помощники |
 
 ## Сервер (`Services`)
 - **Runs**: забег целиком. Решает, когда ставить портал и в какую локацию (`Config.Locations`). Строит плитки впереди, удаляет за туманом, проверяет смерть (бездна, туман),
@@ -23,6 +23,9 @@
 - **Fog**: стена тумана (позиция по той же формуле, что на сервере).
 - **Abilities**: Double Jump, Dash, Speed Boost в забеге и подсказки клавиш (ремоут `Ability`).
 - **LeaderboardUi**: табло на стенде LEADERBOARD в лобби (вкладки GLOBAL / FRIENDS).
+- **TouchControls**: кнопки телефона (◀ ▶ JUMP DASH BOOST), `State.touchMode`, `State.touchStrafe`.
+- **SpeedFx**: линии скорости и размытие дали.
+- **Audio**: ветер, портал, стан, монеты, клики (звуки через модуль `Sfx`, список в `Config.Sounds`).
 - **Tutorial**: подсказки обучения (один раз каждая, список в `TR_Hints`, сервер помнит через `Setting "Hint"`).
 - **ShopUi**: окно магазина и вопрос «Revive?» после смерти (ремоут `Revive`).
 - **Hazards**: опасности (шкафчик, огонь, поезд) по атрибутам плитки и времени `HazT0`, проверка «задел», откидывание, стан.

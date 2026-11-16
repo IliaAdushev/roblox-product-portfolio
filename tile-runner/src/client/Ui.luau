@@ -32,6 +32,30 @@ function Ui.new(class: string, props: { [string]: any }?, children: { Instance }
 	return o
 end
 
+-- Экран под «дизайнерский» размер 1280×720: на телефоне всё уменьшается целиком, на ПК как есть.
+-- Возвращает невидимую рамку на весь экран: в неё и кладём интерфейс (вместо ScreenGui).
+local DESIGN = Vector2.new(1280, 720)
+
+function Ui.screen(props: { [string]: any }): Frame
+	local gui = Ui.new("ScreenGui", props)
+	local root = Ui.new("Frame", {
+		Name = "Fit",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Parent = gui,
+	})
+	local scale = Ui.new("UIScale", { Parent = root })
+	local function fit()
+		local v = workspace.CurrentCamera.ViewportSize
+		local s = math.clamp(math.min(v.X / DESIGN.X, v.Y / DESIGN.Y), 0.5, 1)
+		scale.Scale = s
+		root.Size = UDim2.fromScale(1 / s, 1 / s)
+	end
+	fit()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	return root
+end
+
 function Ui.label(props: { [string]: any }): TextLabel
 	local l = Ui.new("TextLabel", {
 		BackgroundTransparency = 1,

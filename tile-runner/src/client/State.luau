@@ -12,6 +12,11 @@ local player = Players.LocalPlayer
 -- до какого момента (os.clock) игрок оглушён опасностью: не бежит и не управляется
 State.stunUntil = 0
 
+-- телефон/планшет без клавиатуры: свои кнопки, автобег всегда (ставит TouchControls)
+State.touchMode = false
+-- сенсорные кнопки стрейфа: -1 влево, 1 вправо, 0 нет
+State.touchStrafe = 0
+
 function State.get(): string
 	return player:GetAttribute("TR_State") or "lobby"
 end

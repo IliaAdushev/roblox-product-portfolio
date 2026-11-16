@@ -10,6 +10,7 @@
 | [docs/concept.md](docs/concept.md) | коротко об игре и принятые решения |
 | [docs/roadmap.md](docs/roadmap.md) | этапы и статусы (делать сверху вниз) |
 | [docs/architecture.md](docs/architecture.md) | как устроен код, где что крутить |
+| [docs/release.md](docs/release.md) | как выпустить игру (шаги для автора) |
 
 ## Запуск
 
@@ -27,4 +28,4 @@
 - `selene src` без ошибок, `stylua src` для форматирования.
 - Тесты в Studio через MCP: `game.ServerStorage.TR_Dev:Invoke("auto", true)` + `Invoke("begin")`
   (автопилот сам бежит и прыгает), `Invoke("state")` показывает прыжки, скорость, множитель.
-  `Invoke("begin", "Hell")` старт в нужной локации, `Invoke("portal", 12)` портал через 12 с, `Invoke("walls", 1)` стены у пропастей часто, `Invoke("hazards", 1)` опасности часто, `Invoke("money", 5000)` денег для магазина.
+  `Invoke("begin", "Hell")` старт в нужной локации, `Invoke("portal", 12)` портал через 12 с, `Invoke("walls", 1)` стены у пропастей часто, `Invoke("hazards", 1)` опасности часто, `Invoke("money", 5000)` денег для магазина, `Invoke("touch", true)` кнопки телефона на ПК.

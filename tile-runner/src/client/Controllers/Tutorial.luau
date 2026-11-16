@@ -34,7 +34,7 @@ local HINTS = {
 	Shop = { key = "", text = "Spend your money in the SHOP: double jump, dash, revive..." },
 }
 
-local gui: ScreenGui
+local gui: Frame
 local box: Frame
 local keyLabel: TextLabel
 local textLabel: TextLabel
@@ -69,7 +69,12 @@ end
 local function display(id: string)
 	local h = HINTS[id]
 	Net.event("Setting"):FireServer("Hint", id)
-	keyLabel.Text = h.key
+	-- на телефоне вместо клавиш названия своих кнопок
+	local key = h.key
+	if State.touchMode then
+		key = ({ SPACE = "JUMP", ["A D"] = "◀ ▶", W = "AUTO" })[key] or key
+	end
+	keyLabel.Text = key
 	keyLabel.Visible = h.key ~= ""
 	textLabel.Position = if h.key ~= "" then UDim2.fromOffset(150, 0) else UDim2.fromOffset(20, 0)
 	textLabel.Size = if h.key ~= "" then UDim2.new(1, -170, 1, 0) else UDim2.new(1, -40, 1, 0)
@@ -156,7 +161,7 @@ local function step()
 end
 
 function Tutorial.start()
-	gui = Ui.new("ScreenGui", {
+	gui = Ui.screen({
 		Name = "TR_Tutorial",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
@@ -203,7 +208,7 @@ function Tutorial.start()
 	-- в начале забега: как бежать
 	player:GetAttributeChangedSignal("TR_State"):Connect(function()
 		if State.get() == "run" then
-			if player:GetAttribute("TR_AutoRun") == true then
+			if player:GetAttribute("TR_AutoRun") == true or State.touchMode then
 				want("AutoRun")
 			else
 				want("Run")

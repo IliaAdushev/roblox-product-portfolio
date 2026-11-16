@@ -217,6 +217,20 @@ Config.Leaderboard = {
 	RefreshSeconds = 120,
 }
 
+-- Звуки (бесплатные из Creator Store, проверены в Studio: грузятся). id, громкость
+Config.Sounds = {
+	Wind = { id = 93035214379043, volume = 0.6 }, -- ветер на скорости (петля)
+	Shatter = { id = 132535085898211, volume = 0.8 }, -- стекло портала
+	Whoosh = { id = 137081214744553, volume = 0.6 }, -- рывок, стена, портал
+	Hit = { id = 126976659766267, volume = 0.8 }, -- стан
+	Metal = { id = 103651465532438, volume = 0.7 }, -- шкафчик упал
+	Fire = { id = 118906143474575, volume = 0.8 }, -- столб огня
+	Horn = { id = 119816544231765, volume = 0.6 }, -- гудок поезда перед переездом
+	RankUp = { id = 112485797063762, volume = 0.5 }, -- новый ранг стиля
+	Coin = { id = 105416725635496, volume = 0.6 }, -- деньги на экране итогов
+	Click = { id = 15675059323, volume = 0.5 }, -- кнопки
+}
+
 Config.CountdownSeconds = 3
 Config.LobbySpawn = Vector3.new(0, 3, 30)
 Config.DataStoreName = "TileRunner_v1"

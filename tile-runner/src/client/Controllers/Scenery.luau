@@ -128,7 +128,7 @@ local banner: TextLabel
 local bannerSub: TextLabel
 
 local function buildBanner()
-	local gui = Ui.new("ScreenGui", {
+	local gui = Ui.screen({
 		Name = "TR_Location",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,

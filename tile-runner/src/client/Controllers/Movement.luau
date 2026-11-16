@@ -30,7 +30,9 @@ local function hrp(): BasePart?
 end
 
 local function autoRunOn(): boolean
-	return player:GetAttribute("TR_AutoRun") == true or player:GetAttribute("TR_DevAuto") == true
+	return player:GetAttribute("TR_AutoRun") == true
+		or player:GetAttribute("TR_DevAuto") == true
+		or State.touchMode
 end
 
 -- плитка с номером i на своей дорожке
@@ -96,7 +98,7 @@ local function strafeInput(): number
 	then
 		x += 1
 	end
-	return x
+	return math.clamp(x + State.touchStrafe, -1, 1)
 end
 
 -- Автобег не трогает стандартное управление Roblox (его модуль теперь скрыт):

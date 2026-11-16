@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local State = require(script.Parent.Parent.State)
+local Sfx = require(script.Parent.Parent.Sfx)
 local Ui = require(script.Parent.Parent.Ui)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
@@ -37,6 +38,7 @@ type Entry = {
 	lights: { BasePart },
 	fire: Fire?,
 	hit: boolean,
+	sounded: boolean, -- звук срабатывания уже был
 }
 
 local entries: { [BasePart]: Entry } = {}
@@ -131,6 +133,7 @@ local function build(part: BasePart): Entry
 		lights = {},
 		fire = nil,
 		hit = false,
+		sounded = false,
 	}
 	if e.kind == "Locker" then
 		warning(e, e.w, 4.5, 0.1)
@@ -234,6 +237,17 @@ local function trainFront(e: Entry, t: number): number
 end
 
 local function update(e: Entry, t: number)
+	-- звуки: гудок поезда сразу (это и есть предупреждение), шкафчик и огонь в момент срабатывания
+	if not e.sounded then
+		local spot = State.origin() + Vector3.new(e.x, 2, -e.p)
+		if e.kind == "Train" then
+			e.sounded = true
+			Sfx.play("Horn", { at = spot + Vector3.new(-e.side * 40, 0, 0) })
+		elseif t >= HZ.Warn + (if e.kind == "Locker" then 0.3 else 0) then
+			e.sounded = true
+			Sfx.play(if e.kind == "Locker" then "Metal" else "Fire", { at = spot })
+		end
+	end
 	-- предупреждение мигает, после срабатывания гаснет
 	local warn = t < HZ.Warn
 	local blink = (math.sin(t * 18) > 0)
@@ -355,7 +369,7 @@ local function check(e: Entry, t: number, root: BasePart)
 end
 
 function Hazards.start()
-	local gui = Ui.new("ScreenGui", {
+	local gui = Ui.screen({
 		Name = "TR_Stun",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,

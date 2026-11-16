@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local State = require(script.Parent.Parent.State)
+local Sfx = require(script.Parent.Parent.Sfx)
 local Ui = require(script.Parent.Parent.Ui)
 local WallRun = require(script.Parent.WallRun)
 local Shared = game:GetService("ReplicatedStorage").Shared
@@ -66,6 +67,7 @@ local function dash()
 	end
 	dashUntil = os.clock() + SH.DashTime
 	dashReady = os.clock() + SH.DashCooldown
+	Sfx.play("Whoosh", { pitch = 1.25 })
 	Net.event("Ability"):FireServer("Dash")
 end
 
@@ -115,7 +117,8 @@ end
 
 local function refreshHints()
 	local running = State.onTrack()
-	hints.Visible = running
+	hints.Visible = running and not State.touchMode -- на телефоне свои кнопки
+
 	if not running then
 		return
 	end
@@ -131,7 +134,7 @@ local function refreshHints()
 end
 
 function Abilities.start()
-	local gui = Ui.new("ScreenGui", {
+	local gui = Ui.screen({
 		Name = "TR_Abilities",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,

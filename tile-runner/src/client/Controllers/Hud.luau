@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 
 local State = require(script.Parent.Parent.State)
 local Ui = require(script.Parent.Parent.Ui)
+local Sfx = require(script.Parent.Parent.Sfx)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local Rules = require(Shared.Rules)
@@ -19,7 +20,7 @@ local Hud = {}
 local player = Players.LocalPlayer
 local C = Ui.Colors
 
-local gui: ScreenGui
+local gui: Frame
 local root: Frame
 local timeLabel: TextLabel
 local distLabel: TextLabel
@@ -33,7 +34,7 @@ local vignette: ImageLabel
 local fogBar: Frame
 
 local function build()
-	gui = Ui.new("ScreenGui", {
+	gui = Ui.screen({
 		Name = "TR_Hud",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
@@ -221,6 +222,9 @@ local function refreshStyle()
 	rankTitle.Text = r.title
 	rankTitle.TextColor3 = r.color
 	if r.name ~= lastRank then
+		if lastRank ~= "" and r.min > Rules.rank(0).min then
+			Sfx.play("RankUp") -- ранг вырос (сбрасывается он только в пусто при стане)
+		end
 		lastRank = r.name
 		pop(rankLabel)
 	end
