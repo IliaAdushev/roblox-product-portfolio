@@ -62,6 +62,12 @@ for _, d in game:GetDescendants() do
 	end
 end
 
+-- нечего ставить (повторный запуск без нового импорта): старые шаблоны не трогаем
+if next(groups) == nil then
+	print("[TR_Models] no imported meshes found, kept existing templates")
+	return
+end
+
 local folder = Instance.new("Folder")
 folder.Name = "TR_Models"
 local report = {}
