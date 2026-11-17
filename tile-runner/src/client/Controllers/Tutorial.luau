@@ -31,7 +31,7 @@ local HINTS = {
 	Hazard_Fire = { key = "A D", text = "Fire from the gap! Go around it on the other side" },
 	Hazard_Train = {
 		key = "A D",
-		text = "Train! It blocks one side: jump the gap on the other side",
+		text = "Train! Jump the gap behind its last car, on the side it came from",
 	},
 	Portal = { key = "", text = "Glass portal ahead: smash through to a new location!" },
 	Shop = { key = "", text = "Spend your money in the SHOP: double jump, dash, revive..." },

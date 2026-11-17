@@ -94,7 +94,7 @@ local function step()
 		if wall then
 			active = wall
 			attachedAt = os.clock()
-			Sfx.play("Whoosh", { pitch = 0.8, volume = 0.35 })
+			Sfx.play("Whoosh", { pitch = 0.8, volume = 0.18 })
 		else
 			return
 		end

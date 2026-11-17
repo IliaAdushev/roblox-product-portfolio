@@ -3,8 +3,11 @@
 -- и время срабатывания HazT0 (время сервера). Дальше по часам сервера:
 --   0 .. Warn          предупреждение: красная рамка и «!» (у поезда мигает светофор)
 --   Warn ..            сама опасность: шкафчик падает и лежит, столб огня
---   Поезд: сразу гудок, въезжает по рельсам на асфальте в дыру после плитки и за TrainArrive
---          встаёт, закрыв сторону -HazSide; через TrainStay уезжает дальше
+--   Поезд: сразу гудок, едет по рельсам на асфальте поперёк всей дороги со стороны HazSide
+--          в сторону -HazSide и не останавливается. Скорость подстраивает под игрока: хвост
+--          проходит середину дыры как раз к его прибегу (сторона HazSide свободна, на -HazSide
+--          ещё вагоны), потом поезд уезжает за край дороги
+-- Пока идёт предупреждение, сверху экрана крупная надпись, что впереди (шкафчики, огонь, поезд).
 -- Задел: сообщаем серверу (он сбросит скорость и комбо), сами откидываемся назад и стоим StunSeconds.
 
 local Players = game:GetService("Players")
@@ -29,8 +32,7 @@ local ROAD = Config.Track.RoadHalfWidth
 local GROUND = Config.Locations.Parking.GroundY + 0.5 + 1.4 -- верх рельсов
 local TRAIN_H = HZ.TrainTop - GROUND
 local TRAIN_Y = GROUND + TRAIN_H / 2
-local TRAIN_STOP = 1 -- нос встаёт чуть дальше центра плитки: закрыта сторона -side
-local TRAIN_RUNUP = ROAD * 2 + 60 -- откуда въезжает (от точки остановки)
+local TRAIN_START = ROAD + 75 -- откуда въезжает нос (от оси дороги, со стороны HazSide)
 local TRAIN_LEN = 0
 for _, len in HZ.TrainCars do
 	TRAIN_LEN += len + 0.6
@@ -54,6 +56,9 @@ type Entry = {
 	models: { Moving }, -- модели из Blender (если есть), иначе body
 	hit: boolean,
 	sounded: boolean, -- звук срабатывания уже был
+	tail: number, -- поезд: где хвост по ширине дороги (нос впереди по ходу, в сторону -side)
+	speed: number, -- поезд: текущая скорость
+	lastT: number?,
 }
 
 -- движущаяся модель: держим её за центр, rot = поворот, k = где pivot относительно центра
@@ -175,6 +180,9 @@ local function build(part: BasePart): Entry
 		models = {},
 		hit = false,
 		sounded = false,
+		tail = 0,
+		speed = 0,
+		lastT = nil,
 	}
 	if e.kind == "Locker" then
 		warning(e, e.w, 4.5, 0.1)
@@ -229,9 +237,11 @@ local function build(part: BasePart): Entry
 		fire.Parent = col
 		e.fire = fire
 	elseif e.kind == "Train" then
-		-- красная рамка над той половиной дыры, где встанет поезд
-		local a0, a1 = e.x - e.side * (e.w / 2 + 3), e.x + e.side * TRAIN_STOP
+		-- красная рамка над той половиной дыры, где к прибегу ещё будут вагоны
+		local a0, a1 = e.x - e.side * (e.w / 2 + 3), e.x - e.side * HZ.TrainClear
 		warning(e, math.abs(a1 - a0), HZ.TrainWidth + 1, 0.12, (a0 + a1) / 2)
+		-- старт: нос за краем дороги со стороны side, едет в сторону -side
+		e.tail = e.side * TRAIN_START + e.side * TRAIN_LEN
 		-- светофор переезда по обе стороны дороги
 		for _, sx in { -1, 1 } do
 			newPart(part, {
@@ -256,7 +266,8 @@ local function build(part: BasePart): Entry
 		end
 		-- высокий поезд: тепловоз и вагоны с двумя контейнерами
 		-- модели из Blender: длина вдоль X, нос в +X, так что едущий в -X разворачиваем
-		local rot = if e.side > 0 then CFrame.identity else CFrame.Angles(0, math.pi, 0)
+		-- (едет в сторону -side)
+		local rot = if e.side < 0 then CFrame.identity else CFrame.Angles(0, math.pi, 0)
 		local rng = Random.new(e.index)
 		local okModels = Models.has("TrainLoco") and Models.has("TrainWagon")
 		for k, len in (if okModels then HZ.TrainCars else {}) do
@@ -300,18 +311,45 @@ local function lockerBottom(t: number): number
 	return 22 * (1 - k * k)
 end
 
--- передний край поезда по ширине дороги: издалека тормозит до остановки у центра плитки,
--- стоит, потом разгоняется и уезжает дальше
-local function trainFront(e: Entry, t: number): number
-	local stop = e.x + e.side * TRAIN_STOP
-	if t < HZ.TrainArrive then
-		local u = 1 - math.max(t, 0) / HZ.TrainArrive
-		return stop - e.side * TRAIN_RUNUP * u * u
-	elseif t < HZ.TrainStay then
-		return stop
+-- где игрок по дорожке и как быстро бежит (для поезда)
+local function runner(): (number?, number)
+	local c = player.Character
+	local root = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return nil, 0
 	end
-	local d = t - HZ.TrainStay
-	return stop + e.side * 0.5 * 30 * d * d
+	local pp = State.origin().Z - root.Position.Z
+	local v = -root.AssemblyLinearVelocity.Z
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	return pp, math.max(v, if h then h.WalkSpeed * 0.8 else 8, 8)
+end
+
+-- поезд едет в сторону -side. Скорость: чтобы хвост дошёл до (середина - side*TrainClear)
+-- как раз к прибегу игрока. Игрок ускорился (рывок) = поезд тоже, плавно
+local function trainStep(e: Entry, dt: number)
+	local target = e.x - e.side * HZ.TrainClear
+	local left = (e.tail - target) * e.side -- сколько хвосту ещё ехать до цели
+	local pp, v = runner()
+	local want = HZ.TrainSpeedMin
+	if pp and pp < e.p and left > 0 then
+		local tRemain = math.max(0.15, (e.p - pp) / v)
+		want = left / tRemain
+	elseif left > 0 then
+		want = e.speed -- игрок уже пробежал или его нет: едем как ехали
+	else
+		want = math.max(e.speed, 60) -- хвост прошёл, разгоняемся и уезжаем
+	end
+	want = math.clamp(want, HZ.TrainSpeedMin, HZ.TrainSpeedMax)
+	if e.speed == 0 then
+		e.speed = want
+	else
+		e.speed += (want - e.speed) * math.min(1, dt * 4)
+	end
+	e.tail -= e.side * e.speed * dt
+end
+
+local function trainFront(e: Entry): number
+	return e.tail - e.side * TRAIN_LEN
 end
 
 local function update(e: Entry, t: number)
@@ -320,7 +358,7 @@ local function update(e: Entry, t: number)
 		local spot = State.origin() + Vector3.new(e.x, 2, -e.p)
 		if e.kind == "Train" then
 			e.sounded = true
-			Sfx.play("Horn", { at = spot + Vector3.new(-e.side * 40, 0, 0) })
+			Sfx.play("Horn", { at = spot + Vector3.new(e.side * 40, 0, 0) })
 		elseif t >= HZ.Warn + (if e.kind == "Locker" then 0.3 else 0) then
 			e.sounded = true
 			Sfx.play(if e.kind == "Locker" then "Metal" else "Fire", { at = spot })
@@ -361,24 +399,29 @@ local function update(e: Entry, t: number)
 			e.fire.Enabled = on
 		end
 	elseif e.kind == "Train" then
-		local lit = t < HZ.TrainStay
+		local dt = if e.lastT then math.clamp(t - e.lastT, 0, 0.1) else 0
+		e.lastT = t
+		trainStep(e, dt)
+		-- огни мигают, пока хвост не ушёл за край дороги
+		local lit = e.tail * e.side > -(ROAD + 10)
 		for k, l in e.lights do
 			local phase = (math.floor(t * 4) + k) % 2 == 0
 			l.Transparency = if lit and phase then 0 else 0.8
 		end
-		local front = trainFront(e, t)
+		-- вагоны от носа назад (нос впереди по ходу, ход в сторону -side)
+		local front = trainFront(e)
 		local offset = 0
 		for _, mm in e.models do
-			moveModel(mm, front - e.side * (offset + mm.len / 2), TRAIN_Y, e.p)
+			moveModel(mm, front + e.side * (offset + mm.len / 2), TRAIN_Y, e.p)
 			offset += mm.len + 0.6
 		end
 		for _, part in e.body do
 			if part.Name == "TrainCar" then
 				local len = part.Size.X
-				part.CFrame = at(front - e.side * (offset + len / 2), TRAIN_Y, e.p)
+				part.CFrame = at(front + e.side * (offset + len / 2), TRAIN_Y, e.p)
 				offset += len + 0.6
 			else
-				part.CFrame = at(front + e.side * 0.1, GROUND + 8, e.p)
+				part.CFrame = at(front - e.side * 0.1, GROUND + 8, e.p)
 			end
 		end
 	end
@@ -387,6 +430,28 @@ end
 ---------------------------------------------------------------- задел или нет
 
 local stunLabel: TextLabel
+local alertLabel: TextLabel
+
+-- надпись сверху экрана, пока опасность впереди ещё предупреждает. Подсказывает, что делать:
+-- игрок бежит в -Z, значит +X у него справа
+local function alertText(e: Entry): string
+	if e.kind == "Locker" then
+		return "! LOCKERS FALLING: JUMP !"
+	elseif e.kind == "Fire" then
+		return if e.side > 0 then "! FIRE: GO LEFT !" else "! FIRE: GO RIGHT !"
+	end
+	return if e.side > 0 then "! TRAIN: GO RIGHT !" else "! TRAIN: GO LEFT !"
+end
+
+local function alertFor(e: Entry, t: number, pp: number?): boolean
+	if e.hit or (pp and pp > e.p + 1) then
+		return false
+	end
+	if e.kind == "Train" then
+		return (e.tail - (e.x - e.side * HZ.TrainClear)) * e.side > 0
+	end
+	return t < HZ.Warn
+end
 
 local function stunFx()
 	stunLabel.Visible = true
@@ -413,7 +478,8 @@ local function hit(e: Entry, root: BasePart, pp: number)
 end
 
 local function check(e: Entry, t: number, root: BasePart)
-	if e.hit or t < HZ.Warn - 0.05 or os.clock() < State.stunUntil then
+	local guard = if e.kind == "Train" then HZ.Warn - 0.45 else HZ.Warn - 0.05
+	if e.hit or t < guard or os.clock() < State.stunUntil then
 		return
 	end
 	local o = State.origin()
@@ -440,8 +506,7 @@ local function check(e: Entry, t: number, root: BasePart)
 			end
 		end
 	elseif e.kind == "Train" then
-		local front = trainFront(e, t)
-		local tail = front - e.side * TRAIN_LEN
+		local front, tail = trainFront(e), e.tail
 		if
 			math.abs(pp - e.p) < HZ.TrainWidth / 2 + 0.9
 			and lx > math.min(front, tail) - 1
@@ -471,9 +536,21 @@ function Hazards.start()
 		Parent = gui,
 	})
 	Ui.stroke(stunLabel, 4)
+	alertLabel = Ui.label({
+		Name = "Alert",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.27),
+		Size = UDim2.fromOffset(640, 56),
+		Text = "",
+		TextColor3 = Color3.fromRGB(255, 70, 50),
+		Visible = false,
+		Parent = gui,
+	})
+	Ui.stroke(alertLabel, 3)
 
 	RunService.RenderStepped:Connect(function()
 		if not State.onTrack() then
+			alertLabel.Visible = false
 			if next(entries) then
 				table.clear(entries)
 			end
@@ -486,6 +563,8 @@ function Hazards.start()
 		local now = workspace:GetServerTimeNow()
 		local c = player.Character
 		local root = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local pp = if root then State.origin().Z - root.Position.Z else nil
+		local alert: Entry? = nil
 		for _, part in track:GetChildren() do
 			if part:IsA("BasePart") and part:GetAttribute("HazT0") then
 				local e = entries[part] or build(part)
@@ -495,7 +574,15 @@ function Hazards.start()
 				if root and State.running() then
 					check(e, t, root)
 				end
+				if alertFor(e, t, pp) and (not alert or e.p < alert.p) then
+					alert = e
+				end
 			end
+		end
+		local showAlert = alert ~= nil and State.running()
+		alertLabel.Visible = showAlert and (math.floor(os.clock() * 6) % 2 == 0)
+		if alert then
+			alertLabel.Text = alertText(alert)
 		end
 		for part in entries do
 			if not part.Parent then
