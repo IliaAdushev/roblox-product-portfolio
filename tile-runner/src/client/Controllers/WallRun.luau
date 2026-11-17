@@ -3,6 +3,9 @@
 --  * на стене бежишь вперёд со своей скоростью и медленно сползаешь, камера наклоняется от стены
 --  * в конце стены маленький подскок на следующую плитку, сервер даёт «Wall Run» и ускорение
 --  * пробел на стене: прыжок от стены (вверх и вбок)
+--  * поза на стене: рука со стороны стены упирается в неё, вторая рука внизу, ноги бегут
+--    по стене и отталкиваются (суставы R15 крутим сами поверх анимации, плавно;
+--    проверено на копии персонажа: рука на стене, вторая внизу, ноги к стене)
 -- Стены отмечены атрибутами плитки перед пропастью: WallSide, WallX, WallP0, WallP1 (координаты дорожки).
 
 local Players = game:GetService("Players")
@@ -149,10 +152,98 @@ local function cameraRoll(dt: number)
 	end
 end
 
+-- поза на стене. Повороты суставов в осях туловища: перед = -Z, верх = +Y, side = сторона стены по X
+local POSE_JOINTS = {
+	"RightShoulder",
+	"LeftShoulder",
+	"RightElbow",
+	"LeftElbow",
+	"RightHip",
+	"LeftHip",
+	"RightKnee",
+	"LeftKnee",
+}
+-- суставы: Motor6D (старые персонажи) или AnimationConstraint (новые), у обоих есть Transform
+local joints: { [string]: any } = {}
+local jointsOf: Model? = nil
+local pose = 0 -- 0 = обычная анимация, 1 = поза на стене
+local poseSide = 1
+
+-- поворот, который направляет висящую вниз руку/ногу (0, -1, 0) вдоль dir
+local function aim(dir: Vector3): CFrame
+	local down = Vector3.new(0, -1, 0)
+	local d = dir.Unit
+	local axis = down:Cross(d)
+	if axis.Magnitude < 1e-4 then
+		return CFrame.identity
+	end
+	return CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(down:Dot(d), -1, 1)))
+end
+
+local function findJoints(c: Model)
+	if jointsOf == c then
+		return
+	end
+	jointsOf = c
+	table.clear(joints)
+	for _, d in c:GetDescendants() do
+		if
+			(d:IsA("Motor6D") or d:IsA("AnimationConstraint")) and table.find(POSE_JOINTS, d.Name)
+		then
+			joints[d.Name] = d
+		end
+	end
+end
+
+local function wallPose(dt: number)
+	local target = if active then 1 else 0
+	if active then
+		poseSide = active.side
+	end
+	pose += (target - pose) * math.min(1, dt * 12)
+	if pose < 0.01 then
+		return
+	end
+	local c = player.Character
+	if not c then
+		return
+	end
+	findJoints(c)
+	if not joints.RightShoulder then
+		return -- не R15
+	end
+	local s = poseSide
+	local wallSide = if s > 0 then "Right" else "Left"
+	local freeSide = if s > 0 then "Left" else "Right"
+	local cycle = os.clock() * 11
+	local want: { [string]: CFrame } = {
+		-- ладонь на стене: рука в сторону стены, чуть вперёд и вверх, локоть почти прямой
+		[wallSide .. "Shoulder"] = aim(Vector3.new(s * 0.9, 0.55, -0.35)),
+		[wallSide .. "Elbow"] = CFrame.Angles(math.rad(18), 0, 0),
+		-- вторая рука внизу перед собой, согнута
+		[freeSide .. "Shoulder"] = aim(Vector3.new(-s * 0.3, -0.95, -0.15)),
+		[freeSide .. "Elbow"] = CFrame.Angles(math.rad(40), 0, 0),
+	}
+	-- ноги к стене, бег по ней: шаг вперёд-назад, колено сгибается, когда нога уходит назад
+	for k, leg in { "Right", "Left" } do
+		local ph = cycle + (k - 1) * math.pi
+		want[leg .. "Hip"] = aim(Vector3.new(s * 0.65, -0.7, -0.45 * math.sin(ph)))
+		want[leg .. "Knee"] = CFrame.Angles(-math.rad(15 + 55 * math.max(0, math.cos(ph))), 0, 0)
+	end
+	for name, cf in want do
+		local m = joints[name]
+		if m then
+			m.Transform = m.Transform:Lerp(cf, pose)
+		end
+	end
+end
+
 WallRun.jumpOff = jumpOff -- для сенсорной кнопки прыжка
 
 function WallRun.start()
 	RunService.PreSimulation:Connect(step)
+	-- после Animator (он пишет Transform раньше), поэтому поза ложится поверх анимации
+	RunService.PreSimulation:Connect(wallPose)
 	RunService:BindToRenderStep("TR_WallRoll", Enum.RenderPriority.Camera.Value + 1, cameraRoll)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then

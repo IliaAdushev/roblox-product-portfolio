@@ -22,8 +22,8 @@ local HEIGHT = {
 	StreetLamp = 34,
 	TrafficLight = 24.8,
 	RailCrossing = 14.5,
-	TrainLoco = 3.4,
-	TrainWagon = 3.4,
+	TrainLoco = 21.5,
+	TrainWagon = 21.5,
 }
 
 -- Import 3D разворачивает glb на 180 градусов вокруг Y (проверено 2026-11-17:

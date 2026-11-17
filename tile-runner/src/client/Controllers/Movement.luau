@@ -60,7 +60,18 @@ local function autopilotDir(): Vector3?
 		local d = Vector3.new(wx - root.Position.X, 0, -6)
 		return d.Unit
 	end
-	local target = nextTile.Position + Vector3.new(0, 0, nextTile.Size.Z / 2 - 3)
+	-- в воздухе: на ближний край следующей плитки, в ближайшую по ширине точку (не в центр)
+	local nhalf = nextTile.Size.X / 2 - 2
+	local nx = math.clamp(root.Position.X, nextTile.Position.X - nhalf, nextTile.Position.X + nhalf)
+	local target = Vector3.new(nx, root.Position.Y, nextTile.Position.Z + nextTile.Size.Z / 2 - 3)
+	local h = humanoid()
+	local cur = currentTile
+	if cur and h and h.FloorMaterial ~= Enum.Material.Air then
+		-- на плитке: к переднему краю, в угол ближе к следующей плитке (она может быть сбоку)
+		local half = cur.Size.X / 2 - 1.5
+		local tx = math.clamp(nextTile.Position.X, cur.Position.X - half, cur.Position.X + half)
+		target = Vector3.new(tx, root.Position.Y, cur.Position.Z - cur.Size.Z / 2)
+	end
 	local d = (target - root.Position) * Vector3.new(1, 0, 1)
 	if d.Magnitude < 0.1 then
 		return FORWARD

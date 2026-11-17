@@ -3,9 +3,11 @@
 --
 -- Порядок для каждой плитки:
 --   1. длина L случайно от TileLenMin до TileLenMax
---   2. дыра после неё = 3.5 + (L - 10) / 14 * 3 (±GapJitter), не больше GapMax
---   3. центр сдвигается вбок не дальше MaxShift от прошлой плитки и не за край дороги
--- На скорости длина плитки растягивается (scale), дыра считается от исходной длины и не растёт.
+--   2. дыра после неё от GapMin до GapMax по длине плитки (±GapJitter)
+--   3. плитка встаёт слева или справа от прошлой, может совсем не перекрываться с ней:
+--      тогда между ними дыра вбок, и прыгать надо наискосок. Дыра вперёд и вбок вместе
+--      не длиннее JumpReach (растёт со скоростью), так что прыжок всегда возможен
+-- На скорости плитка растягивается (scale), дыра растёт вместе с прыжком (GapSpeedShare).
 
 local Config = require(script.Parent.Config)
 
@@ -32,7 +34,6 @@ export type Opts = {
 	portal: boolean?,
 	widthMin: number?,
 	widthMax: number?,
-	maxShift: number?,
 }
 
 export type Gen = {
@@ -44,6 +45,9 @@ export type Gen = {
 	lastHazard: number,
 	forceWallX: number?, -- следующая плитка встаёт вплотную к стене (туда прибегаешь со стены)
 	forceSide: number?,
+	biasSide: number?, -- следующая плитка сдвигается в эту сторону (обход поезда)
+	lastWidth: number,
+	lastGap: number, -- дыра перед следующей плиткой (вперёд)
 }
 
 local TrackGen = {}
@@ -64,6 +68,8 @@ function TrackGen.new(seed: number): Gen
 		lastX = 0,
 		lastChasm = -100,
 		lastHazard = -100,
+		lastWidth = Config.Track.StartTileWidth,
+		lastGap = Config.Track.GapMin,
 	}
 end
 
@@ -75,7 +81,6 @@ function TrackGen.optsFor(loc: string, portal: boolean?): Opts
 		portal = portal,
 		widthMin = l.TileWidthMin,
 		widthMax = l.TileWidthMax,
-		maxShift = l.MaxShift,
 	}
 end
 
@@ -105,12 +110,14 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 	elseif o.portal then
 		-- за порталом широкая длинная плитка по центру: замедление проходит без прыжков
 		local width = t.StartTileWidth
+		-- по центру, но не дальше MaxShift от прошлой плитки (дорога широкая)
+		local px = math.clamp(0, gen.lastX - t.MaxShift, gen.lastX + t.MaxShift)
 		tile = {
 			i = gen.index,
 			p0 = gen.nextP,
 			len = Config.Locations.PortalTileLen,
 			width = width,
-			x = 0,
+			x = px,
 			gapAfter = t.GapMin,
 			loc = loc,
 			portal = true,
@@ -118,17 +125,32 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 	else
 		local baseLen = rng:NextNumber(t.TileLenMin, t.TileLenMax)
 		local width = rng:NextNumber(o.widthMin or t.TileWidthMin, o.widthMax or t.TileWidthMax)
-		local maxShift = o.maxShift or t.MaxShift
 		local jitter = rng:NextNumber(-t.GapJitter, t.GapJitter)
 		local room = math.max(0, t.RoadHalfWidth - width / 2)
-		local x = math.clamp(gen.lastX + rng:NextNumber(-maxShift, maxShift), -room, room)
+		-- сколько можно пролететь вбок: прыжок наискосок, вперёд уже занято дырой lastGap
+		local reach = t.JumpReach * s
+		local sideMax = math.sqrt(math.max(0, reach * reach - gen.lastGap * gen.lastGap))
+		-- край до края вбок: меньше нуля = плитки перекрываются, больше = дыра вбок
+		local edge = rng:NextNumber(-t.SideOverlapMax, sideMax)
+		local shift = (gen.lastWidth + width) / 2 + edge
+		-- куда: чаще на другую сторону дороги, чтобы плитки шли то слева, то справа
+		local dir = if rng:NextNumber() < 0.5 then -1 else 1
+		if math.abs(gen.lastX) > 6 and rng:NextNumber() < t.SwitchSide then
+			dir = -math.sign(gen.lastX)
+		end
+		if gen.biasSide then
+			dir = gen.biasSide -- за поездом плитка уходит на свободную сторону
+			gen.biasSide = nil
+		end
+		local x = math.clamp(gen.lastX + dir * shift, -room, room)
+		local gapScale = 1 + (s - 1) * (t.GapSpeedShare or 0)
 		tile = {
 			i = gen.index,
 			p0 = gen.nextP,
 			len = baseLen * s,
 			width = width,
 			x = x,
-			gapAfter = TrackGen.gapFor(baseLen, jitter),
+			gapAfter = TrackGen.gapFor(baseLen, jitter) * gapScale,
 			loc = loc,
 			portal = false,
 		}
@@ -170,9 +192,22 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 		tile.hazSide = if rng:NextNumber() < 0.5 then -1 else 1
 		tile.len = math.max(tile.len, hz.MinTileLen * s)
 		gen.lastHazard = tile.i
+		if tile.hazard == "Train" then
+			-- поезд встаёт в дыре после плитки и закрывает сторону -hazSide: дыра шире поезда,
+			-- плитка шире, а следующая уходит на свободную сторону
+			tile.gapAfter = math.max(tile.gapAfter, hz.TrainWidth + 1.8)
+			if tile.width < hz.TrainHazWidthMin then
+				tile.width = hz.TrainHazWidthMin
+				local room = math.max(0, t.RoadHalfWidth - tile.width / 2)
+				tile.x = math.clamp(tile.x, -room, room)
+			end
+			gen.biasSide = tile.hazSide
+		end
 	end
 	gen.nextP = tile.p0 + tile.len + tile.gapAfter
 	gen.lastX = tile.x
+	gen.lastWidth = tile.width
+	gen.lastGap = tile.gapAfter
 	return tile
 end
 

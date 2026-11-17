@@ -32,6 +32,7 @@ def cli():
     p.add_argument("--out", required=True)
     p.add_argument("--only", default="")
     p.add_argument("--no-render", action="store_true")
+    p.add_argument("--glb", default="tr_models.glb")
     return p.parse_args(a)
 
 
@@ -195,45 +196,131 @@ def class_door():
     collect("ClassDoor", [7.6, 14.2, 0.8])
 
 
+def _volcano_surface(a: float, z: float) -> float:
+    """radius of the volcano slope at angle a and height z (concave stratovolcano)"""
+    t = min(1.0, max(0.0, z / 72.0))
+    r = 12.0 + 34.0 * (1.0 - t) ** 1.55
+    # broad lumps, then gullies every 72 degrees where the lava runs
+    r *= 1 + 0.06 * math.sin(3 * a + 1.3) + 0.035 * math.sin(7 * a + z * 0.06)
+    r -= 1.6 * max(0.0, math.cos(5 * a)) ** 6 * (0.3 + t)
+    return r
+
+
+def _grid(bm, rings, segs, rnd, amp):
+    """rings = [(z, radius_fn)] bottom to top -> quad band between rings"""
+    rows = []
+    for k, (z, rf) in enumerate(rings):
+        row = []
+        for i in range(segs):
+            a = 2 * math.pi * i / segs
+            r = rf(a) + (rnd.uniform(-amp, amp) if 0 < k < len(rings) - 1 else 0)
+            zz = (z(a) if callable(z) else z) + (rnd.uniform(-amp, amp) * 0.5 if 0 < k < len(rings) - 1 else 0)
+            row.append(bm.verts.new((math.cos(a) * r, math.sin(a) * r, zz)))
+        rows.append(row)
+    for k in range(len(rows) - 1):
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm.faces.new((rows[k][i], rows[k][j], rows[k + 1][j], rows[k + 1][i]))
+    return rows
+
+
+def _bm_object(bm, m):
+    me = bpy.data.meshes.new("vm")
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("vm", me)
+    bpy.context.scene.collection.objects.link(o)
+    return _finish(o, m)
+
+
+def _strip_on_surface(m, ang, z0, z1, w0, w1, lift, seed, steps=14, wiggle=0.07):
+    """a glowing lava flow lying on the slope, from z0 down to z1"""
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    rows = []
+    phase = rnd.uniform(0, 6)
+    for i in range(steps + 1):
+        t = i / steps
+        z = z0 + (z1 - z0) * t
+        a = ang + wiggle * math.sin(z * 0.13 + phase)
+        r = _volcano_surface(a, z) + lift
+        w = (w0 + (w1 - w0) * t) / r
+        rows.append([bm.verts.new((math.cos(a + s_) * r, math.sin(a + s_) * r, z)) for s_ in (-w, 0, w)])
+    for i in range(steps):
+        for c in range(2):
+            bm.faces.new((rows[i][c], rows[i][c + 1], rows[i + 1][c + 1], rows[i + 1][c]))
+    bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.5)
+    return _bm_object(bm, m)
+
+
 def volcano():
-    """big rock cone with a glowing crater, 90 x 80 x 90"""
-    rock = mat("Rock", "2C2220", "Basalt")
+    """stratovolcano 90 x 80 x 90: concave slopes, gullies, jagged crater rim with a
+    lava lake, five lava flows running down the gullies into pools at the base,
+    a small side cone and boulders around the foot"""
+    rock = mat("Rock", "3A2A24", "Basalt")
+    ash = mat("Ash", "1C1614", "Slate")
     lava = mat("Lava", "FF6E14", "Neon")
-    c = cyl(rock, 45, 80, (0, 0, 40), verts=20, r2=11)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.subdivide(number_cuts=3)
-    bpy.ops.object.mode_set(mode="OBJECT")
-    jitter(c, 1.4, 7)
-    for v in c.data.vertices:
-        if v.co.z > 39.5:  # crater: push the top centre down
-            d = math.hypot(v.co.x, v.co.y)
-            if d < 9:
-                v.co.z -= (9 - d) * 0.8
-    cyl(lava, 9.5, 1, (0, 0, 73.5), verts=16)
-    # lava streams: strips lying on the cone surface, from the crater rim down
-    for k, ang in enumerate((0.4, 2.1, 3.9, 5.2)):
-        bm = bmesh.new()
-        rnd = random.Random(50 + k)
-        steps, z0, z1 = 8, 78, 78 - (40 + 12 * (k % 2))
-        rows = []
-        for i in range(steps + 1):
-            t = i / steps
-            z = z0 + (z1 - z0) * t
-            r = 11 + (45 - 11) * (80 - z) / 80 + 2.0
-            a = ang + rnd.uniform(-0.04, 0.04)
-            w = (1.2 + 2.2 * t) / r  # angular half width
-            rows.append([bm.verts.new((math.cos(a + s_) * r, math.sin(a + s_) * r, z)) for s_ in (-w, w)])
-        for i in range(steps):
-            bm.faces.new((rows[i][0], rows[i][1], rows[i + 1][1], rows[i + 1][0]))
-        bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.6)
-        me = bpy.data.meshes.new("stream")
-        bm.to_mesh(me)
-        bm.free()
-        o = bpy.data.objects.new("stream", me)
-        bpy.context.scene.collection.objects.link(o)
-        _finish(o, lava)
-    collect("Volcano", [90, 80, 90])
+    hot = mat("Hot", "FFC23C", "Neon")
+    rnd = random.Random(11)
+    segs = 44
+
+    def ring(z):
+        return (z, lambda a, z=z: _volcano_surface(a, z))
+
+    # lower slopes (warm rock) and the ashy top, as two meshes sharing the z=40 ring
+    lower = bmesh.new()
+    _grid(lower, [ring(z) for z in (0, 4, 9, 15, 22, 30, 40)], segs, rnd, 0.9)
+    _bm_object(lower, rock)
+    rnd2 = random.Random(12)
+
+    def rim_z(a):
+        return 72 + 3.5 + 3.5 * math.sin(4 * a + 0.7) + 1.5 * math.sin(9 * a)
+
+    upper = bmesh.new()
+    _grid(
+        upper,
+        [ring(z) for z in (40, 50, 60, 68)]
+        + [(rim_z, lambda a: 12.5 + 0.8 * math.sin(6 * a)),  # jagged rim
+           (lambda a: rim_z(a) - 2.5, lambda a: 10.0),  # inner wall
+           (68.5, lambda a: 7.5)],  # crater floor edge
+        segs, rnd2, 0.7,
+    )
+    _bm_object(upper, ash)
+    # lava lake in the crater, with a hotter core
+    cyl(lava, 8.2, 1.0, (0, 0, 69.0), verts=24)
+    cyl(hot, 4.0, 1.1, (0.8, -0.6, 69.1), verts=16)
+    # lava flows down the five gullies (cos(5a) peaks), each with a hot core line
+    for k in range(5):
+        a = 2 * math.pi * k / 5
+        z_end = 4 + 10 * ((k * 7) % 3)
+        _strip_on_surface(lava, a, 74, z_end, 1.2, 4.2, 0.35, 40 + k)
+        _strip_on_surface(hot, a, 72, z_end + 12, 0.35, 0.9, 0.55, 40 + k, wiggle=0.07)
+        # pool where the flow ends
+        r = _volcano_surface(a, z_end) + 2.5
+        o = cyl(lava, 4.5 + k % 2 * 1.5, 0.6, (math.cos(a) * r, math.sin(a) * r, max(0.3, z_end - 1.2)), verts=14, r2=3.5)
+        jitter(o, 0.5, 70 + k, keep_bottom=False)
+    # small side cone with its own glow
+    sa, sr = 2.6, 37
+    sc = cyl(rock, 12, 16, (math.cos(sa) * sr, math.sin(sa) * sr, 8), verts=14, r2=4)
+    jitter(sc, 0.8, 90)
+    cyl(lava, 3.2, 0.6, (math.cos(sa) * sr, math.sin(sa) * sr, 16.0), verts=12)
+    # glowing cracks on the upper slopes
+    for k in range(9):
+        a = rnd.uniform(0, 2 * math.pi)
+        z = rnd.uniform(30, 64)
+        _strip_on_surface(lava, a, z + rnd.uniform(4, 8), z, 0.25, 0.4, 0.3, 120 + k, steps=4, wiggle=0.2)
+    # boulders around the foot
+    for k in range(10):
+        a = rnd.uniform(0, 2 * math.pi)
+        r = rnd.uniform(43, 50)
+        size = rnd.uniform(2.0, 4.5)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=size, location=(math.cos(a) * r, math.sin(a) * r, size * 0.45))
+        b = bpy.context.active_object
+        b.scale = (1, rnd.uniform(0.7, 1.2), rnd.uniform(0.6, 0.9))
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        jitter(b, size * 0.18, 200 + k, keep_bottom=False)
+        _finish(b, rock)
+    collect("Volcano", [104, 80, 104])
 
 
 def lava_rock():
@@ -307,44 +394,82 @@ def rail_crossing():
     collect("RailCrossing", [7.4, 14.5, 1.1])
 
 
+TRAIN_W = 5.4  # across the rails (Blender Y)
+TRAIN_H = 21.5  # from the rails up: asphalt -12.5 to 9 above the car roofs, too tall to jump
+
+
 def _bogies(length):
     for sx in (-1, 1):
-        for x in (-length / 2 + 2.4, length / 2 - 2.4):
-            box(DARK(), (3.2, 3.6, 0.7), (x, 0, 0.85))
-            for dx in (-0.8, 0.8):
-                cyl(RUBBER(), 0.55, 0.25, (x + dx, sx * 1.95, 0.55), axis="Y", verts=10)
+        for x in (-length / 2 + 3.2, length / 2 - 3.2):
+            box(DARK(), (4.4, TRAIN_W - 0.6, 1.0), (x, 0, 1.5))
+            for dx in (-1.2, 1.2):
+                cyl(RUBBER(), 1.0, 0.3, (x + dx, sx * (TRAIN_W / 2 - 0.35), 1.0), axis="Y", verts=12)
+                cyl(CHROME(), 0.45, 0.32, (x + dx, sx * (TRAIN_W / 2 - 0.33), 1.0), axis="Y", verts=8)
 
 
 def train_loco():
-    """low locomotive 14 x 3.4 x 4.4, LENGTH ALONG X, nose at +X"""
-    body = mat("Body", "AA281E", "Metal")
-    _bogies(14)
-    box(DARK(), (14, 4.4, 0.5), (0, 0, 1.45))
-    box(body, (10.4, 4.2, 1.7), (-1.7, 0, 2.55), bevel=0.25)
-    nose = box(body, (3.4, 4.2, 1.7), (5.2, 0, 2.55))
-    for v in nose.data.vertices:  # slope the front: top front edge moves back
-        if v.co.z > 0 and v.co.x > 0:
-            v.co.x -= 1.7
+    """big freight locomotive 24 x 21.5 x 5.4, LENGTH ALONG X, nose (cab) at +X"""
+    body = mat("Body", "B4281E", "Metal")
+    stripe = mat("Stripe", "F5C21E")
+    grille = mat("Grille", "3A3E44", "Metal")
+    glass = mat("Glass", "19202A", "Glass")
+    L, W = 24, TRAIN_W
+    _bogies(L)
+    box(DARK(), (L, W, 1.2), (0, 0, 2.6))  # underframe
+    box(DARK(), (9, W - 1.2, 2.4), (0, 0, 1.4))  # fuel tank
+    # long hood
+    box(body, (15, W - 0.8, 14.5), (-4.0, 0, 3.2 + 7.25), bevel=0.3, segs=2)
+    for k in range(6):
+        for sy in (-1, 1):
+            box(grille, (1.6, 0.1, 9), (-10 + k * 2.4, sy * (W / 2 - 0.36), 9.5))
+    # cab, full width and taller, windows on the front and sides
+    box(body, (6.4, W, 17.4), (6.7, 0, 3.2 + 8.7), bevel=0.25, segs=2)
+    box(body, (6.8, W + 0.2, 0.8), (6.7, 0, 20.9), bevel=0.2)  # roof lip
     for sy in (-1, 1):
-        box(mat("Glass", "19202A", "Glass"), (2.4, 0.1, 0.8), (2.4, sy * 2.12, 2.7))
-        box(mat("Grille", "5A1610", "Metal"), (7.0, 0.1, 0.9), (-3.6, sy * 2.12, 2.5))
-    box(mat("Stripe", "F5C21E"), (14.05, 4.45, 0.3), (0, 0, 1.75))
-    box(mat("Head", "FFFAD2", "Neon"), (0.2, 1.4, 0.5), (7.0, 0, 2.0))
-    box(CHROME(), (0.5, 0.5, 0.4), (-6.8, 0, 3.0))
-    collect("TrainLoco", [14, 3.4, 4.45])
+        box(glass, (3.8, 0.1, 3.0), (6.7, sy * (W / 2 + 0.02), 16.0))
+    box(glass, (0.1, W - 1.2, 3.2), (9.92, 0, 16.0))
+    # short nose below the windscreen
+    nose = box(body, (2.6, W - 0.6, 9.5), (11.0, 0, 3.2 + 4.75))
+    for v in nose.data.vertices:
+        if v.co.z > 0 and v.co.x > 0:
+            v.co.x -= 1.2
+    box(stripe, (L + 0.1, W + 0.1, 0.9), (0, 0, 4.4))  # safety stripe
+    box(stripe, (0.15, W - 1.0, 0.6), (12.05, 0, 3.4))
+    box(mat("Head", "FFFAD2", "Neon"), (0.2, 1.6, 0.9), (11.85, 0, 10.0))
+    for sy in (-1, 1):
+        box(mat("Head", "FFFAD2", "Neon"), (0.2, 0.8, 0.8), (12.15, sy * 1.8, 4.2))
+    # roof gear: fans, exhaust stack, horn
+    for x in (-9, -5.5):
+        cyl(grille, 1.3, 0.5, (x, 0, 17.95), verts=14)
+    box(DARK(), (1.4, 1.0, 3.8), (-2.2, 0, 19.6))  # stack
+    cyl(CHROME(), 0.3, 1.4, (8.6, 0, 21.9), axis="X", verts=8)
+    # walkway handrails along the hood
+    for sy in (-1, 1):
+        box(CHROME(), (15.5, 0.12, 0.12), (-4.0, sy * (W / 2 - 0.1), 5.6))
+    collect("TrainLoco", [24, TRAIN_H, W])
 
 
 def train_wagon():
-    """flat wagon with a container, 16 x 3.4 x 4.4, length along X"""
-    _bogies(16)
-    box(DARK(), (16, 4.4, 0.5), (0, 0, 1.45))
-    body = mat("Body", "46505A", "Metal")
-    box(body, (14.6, 4.1, 1.7), (0, 0, 2.55), bevel=0.08)
-    for k in range(13):
-        box(mat("Rib", "323A42", "Metal"), (0.18, 4.2, 1.6), (-6.6 + k * 1.1, 0, 2.55))
-    box(mat("Rail", "6E7378", "Metal"), (16, 0.2, 0.3), (0, 2.2, 1.4))
-    box(mat("Rail", "6E7378", "Metal"), (16, 0.2, 0.3), (0, -2.2, 1.4))
-    collect("TrainWagon", [16, 3.4, 4.4])
+    """well car with two stacked containers, 24 x 21.5 x 5.4, length along X.
+    The lower container is "Body" (the game paints it), the upper one keeps its colour."""
+    L, W = 24, TRAIN_W
+    _bogies(L)
+    box(DARK(), (L, W, 1.4), (0, 0, 2.7))
+    for sy in (-1, 1):
+        box(mat("Rail", "6E7378", "Metal"), (L, 0.25, 0.5), (0, sy * (W / 2 - 0.1), 3.2))
+
+    def container(m, z0, h):
+        box(m, (21, W - 0.2, h), (0, 0, z0 + h / 2), bevel=0.06)
+        for k in range(15):
+            box(mat("Rib", "2A3038", "Metal"), (0.2, W, h - 0.6), (-9.8 + k * 1.4, 0, z0 + h / 2))
+        for sx in (-1, 1):  # corner posts and door bars on the ends
+            box(DARK(), (0.3, W + 0.05, h), (sx * 10.45, 0, z0 + h / 2))
+        for dy in (-1.0, 1.0):
+            box(CHROME(), (0.15, 0.15, h - 1), (10.65, dy, z0 + h / 2))
+
+    container(mat("Body", "46505A", "Metal"), 3.4, 9.0)
+    container(mat("Cont", "E6E2D6", "Metal"), 12.5, 9.0)
+    collect("TrainWagon", [24, TRAIN_H, W])
 
 
 BUILDERS = {
@@ -449,7 +574,7 @@ def main():
         MANIFEST[n].update(report[n])
     print(json.dumps(report, indent=1))
     bpy.ops.export_scene.gltf(
-        filepath=str(out / "tr_models.glb"), export_format="GLB", export_apply=True, export_yup=True
+        filepath=str(out / a.glb), export_format="GLB", export_apply=True, export_yup=True
     )
     (out / "manifest.json").write_text(json.dumps(MANIFEST, indent=1))
     write_blobs(roots, out)

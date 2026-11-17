@@ -29,7 +29,10 @@ local HINTS = {
 	Wall = { key = "", text = "Too far to jump! Jump next to the wall to run along it" },
 	Hazard_Locker = { key = "SPACE", text = "A locker is falling! Jump over it, or it stuns you" },
 	Hazard_Fire = { key = "A D", text = "Fire from the gap! Go around it on the other side" },
-	Hazard_Train = { key = "SPACE", text = "Train crossing! Jump over the train" },
+	Hazard_Train = {
+		key = "A D",
+		text = "Train! It blocks one side: jump the gap on the other side",
+	},
 	Portal = { key = "", text = "Glass portal ahead: smash through to a new location!" },
 	Shop = { key = "", text = "Spend your money in the SHOP: double jump, dash, revive..." },
 }

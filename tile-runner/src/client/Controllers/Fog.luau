@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local State = require(script.Parent.Parent.State)
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 
 local Fog = {}
 
@@ -22,7 +23,7 @@ local function build(): Model
 		p.CanCollide = false
 		p.CanQuery = false
 		p.CastShadow = false
-		p.Size = Vector3.new(140, 160, 6)
+		p.Size = Vector3.new(Config.Track.RoadHalfWidth * 2 + 120, 160, 6)
 		p.Color = Color3.fromRGB(205 - i * 10, 205 - i * 10, 215 - i * 8)
 		p.Material = Enum.Material.SmoothPlastic
 		p.Transparency = 0.15 + i * 0.2

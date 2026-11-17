@@ -2,7 +2,9 @@
 -- Сервер ставит на плитку место опасности (HazKind, HazP, HazX, HazW, HazSide, HazSafeP)
 -- и время срабатывания HazT0 (время сервера). Дальше по часам сервера:
 --   0 .. Warn          предупреждение: красная рамка и «!» (у поезда мигает светофор)
---   Warn ..            сама опасность: шкафчик падает и лежит, столб огня, едет поезд
+--   Warn ..            сама опасность: шкафчик падает и лежит, столб огня
+--   Поезд: сразу гудок, въезжает по рельсам на асфальте в дыру после плитки и за TrainArrive
+--          встаёт, закрыв сторону -HazSide; через TrainStay уезжает дальше
 -- Задел: сообщаем серверу (он сбросит скорость и комбо), сами откидываемся назад и стоим StunSeconds.
 
 local Players = game:GetService("Players")
@@ -22,6 +24,17 @@ local Hazards = {}
 local player = Players.LocalPlayer
 local HZ = Config.Hazards
 local RED = Color3.fromRGB(255, 40, 40)
+local ROAD = Config.Track.RoadHalfWidth
+-- поезд: от асфальта до TrainTop над крышами; центр по высоте, длина состава
+local GROUND = Config.Locations.Parking.GroundY + 0.5 + 1.4 -- верх рельсов
+local TRAIN_H = HZ.TrainTop - GROUND
+local TRAIN_Y = GROUND + TRAIN_H / 2
+local TRAIN_STOP = 1 -- нос встаёт чуть дальше центра плитки: закрыта сторона -side
+local TRAIN_RUNUP = ROAD * 2 + 60 -- откуда въезжает (от точки остановки)
+local TRAIN_LEN = 0
+for _, len in HZ.TrainCars do
+	TRAIN_LEN += len + 0.6
+end
 
 type Entry = {
 	part: BasePart,
@@ -91,7 +104,8 @@ local CONTAINER_COLORS = {
 }
 
 -- красная рамка зоны удара (sx поперёк, sp вдоль дорожки) и «!» над ней
-local function warning(e: Entry, sx: number, sp: number, y: number)
+local function warning(e: Entry, sx: number, sp: number, y: number, cx: number?)
+	local x0 = cx or e.x
 	local t = 0.4
 	local bars = {
 		{ Vector3.new(sx, 0.15, t), 0, sp / 2 },
@@ -105,7 +119,7 @@ local function warning(e: Entry, sx: number, sp: number, y: number)
 			newPart(e.part, {
 				Name = "HazFrame",
 				Size = b[1],
-				CFrame = at(e.x + b[2], y, e.p + b[3]),
+				CFrame = at(x0 + b[2], y, e.p + b[3]),
 				Color = RED,
 				Material = Enum.Material.Neon,
 			})
@@ -114,7 +128,7 @@ local function warning(e: Entry, sx: number, sp: number, y: number)
 	local fill = newPart(e.part, {
 		Name = "HazFill",
 		Size = Vector3.new(sx, 0.1, sp),
-		CFrame = at(e.x, y - 0.02, e.p),
+		CFrame = at(x0, y - 0.02, e.p),
 		Color = RED,
 		Material = Enum.Material.Neon,
 		Transparency = 0.7,
@@ -123,7 +137,7 @@ local function warning(e: Entry, sx: number, sp: number, y: number)
 	local anchor = newPart(e.part, {
 		Name = "HazMark",
 		Size = Vector3.new(1, 1, 1),
-		CFrame = at(e.x, y + 7, e.p),
+		CFrame = at(x0, y + 7, e.p),
 		Transparency = 1,
 	})
 	local gui = Instance.new("BillboardGui")
@@ -215,13 +229,15 @@ local function build(part: BasePart): Entry
 		fire.Parent = col
 		e.fire = fire
 	elseif e.kind == "Train" then
-		warning(e, 60, 5, 0.12)
+		-- красная рамка над той половиной дыры, где встанет поезд
+		local a0, a1 = e.x - e.side * (e.w / 2 + 3), e.x + e.side * TRAIN_STOP
+		warning(e, math.abs(a1 - a0), HZ.TrainWidth + 1, 0.12, (a0 + a1) / 2)
 		-- светофор переезда по обе стороны дороги
 		for _, sx in { -1, 1 } do
 			newPart(part, {
 				Name = "SignalPole",
 				Size = Vector3.new(0.6, 9, 0.6),
-				CFrame = at(sx * 27, 4.5, e.p - 4),
+				CFrame = at(sx * (ROAD + 4), 4.5, e.p - 4),
 				Color = Color3.fromRGB(230, 230, 230),
 			})
 			for _, dx in { -0.9, 0.9 } do
@@ -230,7 +246,7 @@ local function build(part: BasePart): Entry
 					newPart(part, {
 						Name = "SignalLight",
 						Size = Vector3.new(1.2, 1.2, 0.4),
-						CFrame = at(sx * 27 + dx, 8.4, e.p - 4.4),
+						CFrame = at(sx * (ROAD + 4) + dx, 8.4, e.p - 4.4),
 						Color = RED,
 						Material = Enum.Material.Neon,
 						Transparency = 0.8,
@@ -238,15 +254,14 @@ local function build(part: BasePart): Entry
 				)
 			end
 		end
-		-- низкий поезд: тепловоз и платформы с контейнерами пониже
-		local cars = { 14, 16, 16, 16 }
+		-- высокий поезд: тепловоз и вагоны с двумя контейнерами
 		-- модели из Blender: длина вдоль X, нос в +X, так что едущий в -X разворачиваем
 		local rot = if e.side > 0 then CFrame.identity else CFrame.Angles(0, math.pi, 0)
 		local rng = Random.new(e.index)
 		local okModels = Models.has("TrainLoco") and Models.has("TrainWagon")
-		for k, len in (if okModels then cars else {}) do
+		for k, len in (if okModels then HZ.TrainCars else {}) do
 			addModel(e, if k == 1 then "TrainLoco" else "TrainWagon", rot, {
-				size = Vector3.new(len, HZ.TrainHeight, 4.4),
+				size = Vector3.new(len, TRAIN_H, HZ.TrainWidth),
 				color = if k == 1
 					then nil
 					else CONTAINER_COLORS[rng:NextInteger(1, #CONTAINER_COLORS)],
@@ -255,10 +270,10 @@ local function build(part: BasePart): Entry
 		if okModels then
 			return e
 		end
-		for k, len in cars do
+		for k, len in HZ.TrainCars do
 			local car = newPart(part, {
 				Name = "TrainCar",
-				Size = Vector3.new(len, HZ.TrainHeight, 4.4),
+				Size = Vector3.new(len, TRAIN_H, HZ.TrainWidth),
 				Color = if k == 1 then Color3.fromRGB(170, 40, 30) else Color3.fromRGB(70, 75, 85),
 				Material = Enum.Material.Metal,
 			})
@@ -266,7 +281,7 @@ local function build(part: BasePart): Entry
 		end
 		local lamp = newPart(part, {
 			Name = "TrainLamp",
-			Size = Vector3.new(0.3, 1, 1.6),
+			Size = Vector3.new(0.3, 1.4, 2),
 			Color = Color3.fromRGB(255, 250, 210),
 			Material = Enum.Material.Neon,
 		})
@@ -285,9 +300,18 @@ local function lockerBottom(t: number): number
 	return 22 * (1 - k * k)
 end
 
--- передний край поезда по ширине дороги
+-- передний край поезда по ширине дороги: издалека тормозит до остановки у центра плитки,
+-- стоит, потом разгоняется и уезжает дальше
 local function trainFront(e: Entry, t: number): number
-	return e.x - e.side * 35 + e.side * HZ.TrainSpeed * (t - HZ.Warn)
+	local stop = e.x + e.side * TRAIN_STOP
+	if t < HZ.TrainArrive then
+		local u = 1 - math.max(t, 0) / HZ.TrainArrive
+		return stop - e.side * TRAIN_RUNUP * u * u
+	elseif t < HZ.TrainStay then
+		return stop
+	end
+	local d = t - HZ.TrainStay
+	return stop + e.side * 0.5 * 30 * d * d
 end
 
 local function update(e: Entry, t: number)
@@ -337,7 +361,7 @@ local function update(e: Entry, t: number)
 			e.fire.Enabled = on
 		end
 	elseif e.kind == "Train" then
-		local lit = t < HZ.Warn + 2
+		local lit = t < HZ.TrainStay
 		for k, l in e.lights do
 			local phase = (math.floor(t * 4) + k) % 2 == 0
 			l.Transparency = if lit and phase then 0 else 0.8
@@ -345,16 +369,16 @@ local function update(e: Entry, t: number)
 		local front = trainFront(e, t)
 		local offset = 0
 		for _, mm in e.models do
-			moveModel(mm, front - e.side * (offset + mm.len / 2), HZ.TrainHeight / 2, e.p)
+			moveModel(mm, front - e.side * (offset + mm.len / 2), TRAIN_Y, e.p)
 			offset += mm.len + 0.6
 		end
 		for _, part in e.body do
 			if part.Name == "TrainCar" then
 				local len = part.Size.X
-				part.CFrame = at(front - e.side * (offset + len / 2), HZ.TrainHeight / 2, e.p)
+				part.CFrame = at(front - e.side * (offset + len / 2), TRAIN_Y, e.p)
 				offset += len + 0.6
 			else
-				part.CFrame = at(front + e.side * 0.1, HZ.TrainHeight * 0.6, e.p)
+				part.CFrame = at(front + e.side * 0.1, GROUND + 8, e.p)
 			end
 		end
 	end
@@ -417,12 +441,12 @@ local function check(e: Entry, t: number, root: BasePart)
 		end
 	elseif e.kind == "Train" then
 		local front = trainFront(e, t)
-		local tail = front - e.side * HZ.TrainLength
+		local tail = front - e.side * TRAIN_LEN
 		if
-			math.abs(pp - e.p) < 3.2
+			math.abs(pp - e.p) < HZ.TrainWidth / 2 + 0.9
 			and lx > math.min(front, tail) - 1
 			and lx < math.max(front, tail) + 1
-			and feet < HZ.TrainHeight - 0.2
+			and feet < HZ.TrainTop
 		then
 			hit(e, root, pp)
 		end

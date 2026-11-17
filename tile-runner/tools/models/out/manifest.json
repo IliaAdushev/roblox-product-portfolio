@@ -19,12 +19,12 @@
  },
  "Volcano": {
   "size": [
-   90,
+   104,
    80,
-   90
+   104
   ],
-  "parts": 2,
-  "tris": 920
+  "parts": 4,
+  "tris": 2468
  },
  "LavaRock": {
   "size": [
@@ -73,20 +73,20 @@
  },
  "TrainLoco": {
   "size": [
-   14,
-   3.4,
-   4.45
+   24,
+   21.5,
+   5.4
   ],
   "parts": 8,
-  "tris": 464
+  "tris": 1304
  },
  "TrainWagon": {
   "size": [
-   16,
-   3.4,
-   4.4
+   24,
+   21.5,
+   5.4
   ],
-  "parts": 5,
-  "tris": 548
+  "parts": 7,
+  "tris": 1180
  }
 }

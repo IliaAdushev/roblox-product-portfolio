@@ -5,7 +5,7 @@
 -- Правила:
 --   * плитка: Part с именем "Tile<i>" и атрибутом I, по ней клиент понимает, куда приземлился
 --   * декор не мешает: CanCollide/CanQuery выключены (кроме того, во что честно можно упасть)
---   * дорога всегда одна прямая полоса шириной ±22 stud, всё дальше только декор
+--   * дорога всегда одна прямая полоса шириной ±Config.Track.RoadHalfWidth, всё дальше только декор
 --
 -- Координаты как в Runs: x вбок, y вверх от верха плиток, p вперёд по дорожке.
 
@@ -15,6 +15,8 @@ local TrackGen = require(Shared.TrackGen)
 local Models = require(Shared.Models)
 
 local Locations = {}
+
+local ROAD = Config.Track.RoadHalfWidth -- плитки не дальше этого от оси, декор дальше
 
 type Ctx = {
 	origin: Vector3,
@@ -115,7 +117,7 @@ local LOCKER_COLORS = {
 	Color3.fromRGB(52, 88, 160),
 	Color3.fromRGB(46, 78, 145),
 }
-local WALL_X = 40
+local WALL_X = ROAD + 18 -- стены коридора: за самой дальней плиткой ещё есть место
 
 local function school(ctx: Ctx)
 	local tile, rng = ctx.tile, ctx.rng
@@ -228,7 +230,7 @@ local function school(ctx: Ctx)
 	local lamps = math.max(1, math.floor(len / 12))
 	for k = 0, lamps - 1 do
 		local lp = p0 + len / lamps * (k + 0.5)
-		for _, lx in { -14, 14 } do
+		for _, lx in { -ROAD * 0.7, 0, ROAD * 0.7 } do
 			box(ctx, Vector3.new(8, 0.3, 3), lx, 25.4, lp, {
 				Color = Color3.fromRGB(255, 252, 235),
 				Material = Enum.Material.Neon,
@@ -269,7 +271,8 @@ local function volcano(ctx: Ctx, x: number, p: number)
 			Vector3.new(ctx.rng:NextNumber(-1, 1), 0, ctx.rng:NextNumber(-1, 1))
 		)
 	then
-		volcanoFire(box(ctx, Vector3.new(16, 1, 16), x, base + 76, p, { Transparency = 1 }))
+		-- огонь и дым над лавовым озером в кратере
+		volcanoFire(box(ctx, Vector3.new(14, 1, 14), x, base + 70, p, { Transparency = 1 }))
 		return
 	end
 	local up = CFrame.Angles(0, 0, math.rad(90))
@@ -312,20 +315,26 @@ local function hell(ctx: Ctx)
 	})
 
 	local p0, len, pc = segment(ctx)
-	box(ctx, Vector3.new(180, 1, len), 0, LAVA_Y, pc, {
+	box(ctx, Vector3.new(ROAD * 2 + 260, 1, len), 0, LAVA_Y, pc, {
 		Color = Color3.fromRGB(255, 120, 40),
 		Material = Enum.Material.CrackedLava,
 	})
-	box(ctx, Vector3.new(180, 1, len), 0, LAVA_Y - 0.6, pc, {
+	box(ctx, Vector3.new(ROAD * 2 + 260, 1, len), 0, LAVA_Y - 0.6, pc, {
 		Color = Color3.fromRGB(255, 70, 0),
 		Material = Enum.Material.Neon,
 	})
 	-- языки пламени из лавы по бокам дороги
 	local side = if rng:NextNumber() < 0.5 then -1 else 1
-	local flame =
-		box(ctx, Vector3.new(2, 1, 2), side * rng:NextNumber(26, 60), LAVA_Y + 1, p0 + len / 2, {
+	local flame = box(
+		ctx,
+		Vector3.new(2, 1, 2),
+		side * rng:NextNumber(ROAD + 6, ROAD + 40),
+		LAVA_Y + 1,
+		p0 + len / 2,
+		{
 			Transparency = 1,
-		})
+		}
+	)
 	local fire = Instance.new("Fire")
 	fire.Size = rng:NextNumber(10, 18)
 	fire.Heat = 20
@@ -339,7 +348,7 @@ local function hell(ctx: Ctx)
 			model(
 				ctx,
 				"LavaRock",
-				rs * rng:NextNumber(30, 75),
+				rs * rng:NextNumber(ROAD + 14, ROAD + 55),
 				LAVA_Y - 1,
 				p0 + rng:NextNumber(0, len),
 				Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)),
@@ -348,7 +357,7 @@ local function hell(ctx: Ctx)
 		end
 	end
 	if tile.i % 3 == 0 then
-		volcano(ctx, side * -1 * rng:NextNumber(95, 130), pc)
+		volcano(ctx, side * -1 * rng:NextNumber(ROAD + 75, ROAD + 110), pc)
 	end
 end
 
@@ -365,7 +374,7 @@ local CAR_COLORS = {
 	Color3.fromRGB(60, 140, 80),
 	Color3.fromRGB(150, 150, 158),
 }
-local ASPHALT_Y = -12.5
+local ASPHALT_Y = Config.Locations.Parking.GroundY
 
 -- машина-декор у обочины: простая, без колёс
 local function sideCar(ctx: Ctx, x: number, p: number, color: Color3)
@@ -546,23 +555,30 @@ local function parking(ctx: Ctx)
 	end
 
 	local p0, seg, pc = segment(ctx)
-	box(ctx, Vector3.new(140, 1, seg), 0, ASPHALT_Y, pc, {
+	box(ctx, Vector3.new(ROAD * 2 + 120, 1, seg), 0, ASPHALT_Y, pc, {
 		Color = Color3.fromRGB(52, 52, 56),
 		Material = Enum.Material.Asphalt,
 		CanCollide = true,
 	})
 	-- разметка: пунктир по краям дороги
 	for _, side in { -1, 1 } do
-		box(ctx, Vector3.new(0.6, 0.1, math.min(6, seg * 0.5)), side * 30, ASPHALT_Y + 0.55, pc, {
-			Color = Color3.fromRGB(240, 240, 240),
-		})
+		box(
+			ctx,
+			Vector3.new(0.6, 0.1, math.min(6, seg * 0.5)),
+			side * (ROAD + 6),
+			ASPHALT_Y + 0.55,
+			pc,
+			{
+				Color = Color3.fromRGB(240, 240, 240),
+			}
+		)
 	end
 	-- ряды машин у обочины
 	for _, side in { -1, 1 } do
 		if rng:NextNumber() < 0.8 then
 			sideCar(
 				ctx,
-				side * rng:NextNumber(44, 50),
+				side * rng:NextNumber(ROAD + 22, ROAD + 28),
 				p0 + seg / 2,
 				CAR_COLORS[rng:NextInteger(1, #CAR_COLORS)]
 			)
@@ -570,11 +586,11 @@ local function parking(ctx: Ctx)
 	end
 	local side = if tile.i % 2 == 0 then -1 else 1
 	if tile.i % 7 == 3 then
-		railCrossing(ctx, side * 34, p0 + 1)
+		railCrossing(ctx, side * (ROAD + 12), p0 + 1)
 	elseif tile.i % 4 == 0 then
-		trafficLight(ctx, side * 34, p0 + 1)
+		trafficLight(ctx, side * (ROAD + 12), p0 + 1)
 	elseif tile.i % 2 == 0 then
-		lamp(ctx, side * 36, p0 + 1)
+		lamp(ctx, side * (ROAD + 14), p0 + 1)
 	end
 end
 
@@ -591,7 +607,8 @@ local function portalGlass(ctx: Ctx)
 	local tile = ctx.tile
 	local p = tile.p0 + 2
 	local color = LOC_COLORS[tile.loc] or Color3.new(1, 1, 1)
-	local glass = box(ctx, Vector3.new(60, 28, 0.5), 0, 14, p, {
+	local gx = tile.x
+	local glass = box(ctx, Vector3.new(60, 28, 0.5), gx, 14, p, {
 		Name = "PortalGlass",
 		Color = Color3.fromRGB(190, 230, 255),
 		Material = Enum.Material.Glass,
@@ -618,7 +635,7 @@ local function portalGlass(ctx: Ctx)
 		box(
 			ctx,
 			Vector3.new(1.4, 29, 1.4),
-			side * 30.7,
+			gx + side * 30.7,
 			14,
 			p,
 			{ Color = color, Material = Enum.Material.Neon }
@@ -627,7 +644,7 @@ local function portalGlass(ctx: Ctx)
 	box(
 		ctx,
 		Vector3.new(62.8, 1.4, 1.4),
-		0,
+		gx,
 		28.5,
 		p,
 		{ Color = color, Material = Enum.Material.Neon }
@@ -761,6 +778,13 @@ local function hazardSpot(ctx: Ctx)
 		x = tile.x + side * tile.width / 4
 		w = Config.Hazards.FireRadius * 2
 		safeP = tile.p0 + tile.len - 3
+	elseif kind == "Train" then
+		-- поезд едет по рельсам на асфальте в дыре после плитки и встаёт у её центра,
+		-- закрыв сторону -side. Обход: перепрыгнуть дыру со стороны side
+		p = tile.p0 + tile.len + tile.gapAfter / 2
+		x = tile.x
+		w = tile.width
+		safeP = tile.p0 + tile.len - 4
 	else
 		p = tile.p0 + tile.len * 0.55
 		x = if kind == "Train" then 0 else tile.x
@@ -775,22 +799,43 @@ local function hazardSpot(ctx: Ctx)
 	part:SetAttribute("HazSafeP", safeP)
 
 	if kind == "Train" then
-		-- переезд: рельсы поперёк крыши и эстакада над асфальтом
-		for _, dp in { -1.6, 1.6 } do
-			box(ctx, Vector3.new(160, 0.3, 0.4), 0, 0.15, p + dp, {
-				Color = Color3.fromRGB(150, 150, 160),
-				Material = Enum.Material.Metal,
-			})
-		end
-		box(ctx, Vector3.new(160, 1.4, 5), 0, -0.8, p, {
-			Color = Color3.fromRGB(80, 70, 60),
-			Material = Enum.Material.Concrete,
+		-- железная дорога на асфальте поперёк всей дороги: щебень, шпалы, два рельса
+		local hz = Config.Hazards
+		local span = ROAD * 2 + 120
+		local g = ASPHALT_Y + 0.5 -- верх асфальта
+		box(ctx, Vector3.new(span, 0.6, hz.TrainWidth + 2.4), 0, g + 0.3, p, {
+			Name = "Ballast",
+			Color = Color3.fromRGB(96, 90, 84),
+			Material = Enum.Material.Pebble,
 		})
-		for _, sx in { -1, 1 } do
-			box(ctx, Vector3.new(2, -ASPHALT_Y, 2), sx * 50, ASPHALT_Y / 2, p, {
-				Color = Color3.fromRGB(110, 110, 115),
-				Material = Enum.Material.Concrete,
-			})
+		local step = 3
+		for k = 0, math.floor(span / step) - 1 do
+			box(
+				ctx,
+				Vector3.new(1.1, 0.35, hz.TrainWidth + 1.2),
+				-span / 2 + step * (k + 0.5),
+				g + 0.75,
+				p,
+				{
+					Name = "Sleeper",
+					Color = Color3.fromRGB(78, 56, 40),
+					Material = Enum.Material.Wood,
+				}
+			)
+		end
+		for _, dp in { -1, 1 } do
+			box(
+				ctx,
+				Vector3.new(span, 0.5, 0.4),
+				0,
+				g + 1.15,
+				p + dp * (hz.TrainWidth / 2 - 0.35),
+				{
+					Name = "Rail",
+					Color = Color3.fromRGB(165, 165, 172),
+					Material = Enum.Material.Metal,
+				}
+			)
 		end
 	elseif kind == "Fire" then
 		-- лава под этим местом светится ярче
