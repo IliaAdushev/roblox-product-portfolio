@@ -24,6 +24,15 @@ local HEIGHT = {
 	RailCrossing = 14.5,
 	TrainLoco = 21.5,
 	TrainWagon = 21.5,
+	Mountain1 = 90,
+	Mountain2 = 80,
+	Spikes = 18,
+	BuildingA = 47.5,
+	BuildingB = 37.8,
+	Tower = 169,
+	Tree = 13,
+	Hydrant = 2.8,
+	Billboard = 16,
 }
 
 -- Import 3D разворачивает glb на 180 градусов вокруг Y (проверено 2026-11-17:
@@ -109,7 +118,7 @@ for name, parts in groups do
 		p.CanCollide = false
 		p.CanQuery = false
 		p.CanTouch = false
-		p.CastShadow = (name == "Volcano" or name == "LavaRock" or name == "Sedan")
+		p.CastShadow = (name == "Volcano" or name == "LavaRock" or name == "Sedan" or name == "Tree")
 		p.CollisionFidelity = Enum.CollisionFidelity.Box
 		if lbl == "Glass" then
 			p.Transparency = 0.25

@@ -24,6 +24,7 @@ type Ctx = {
 	part: BasePart, -- сама плитка
 	rng: Random,
 	p1: number, -- где кончается отрезок (начало следующей плитки)
+	folder: Instance, -- папка дорожки: там уже лежат прошлые плитки
 }
 
 local function at(ctx: Ctx, x: number, y: number, p: number): CFrame
@@ -110,6 +111,19 @@ local function ridge(ctx: Ctx, x: number, y: number, p: number, size: Vector3, s
 	props.Size = size -- (вдоль дорожки, высота, вглубь)
 	props.CFrame = at(ctx, x, y + size.Y / 2, p) * CFrame.Angles(0, side * math.rad(90), 0)
 	return deco(ctx, props)
+end
+
+-- точки сетки с шагом step (со сдвигом offset), попавшие в отрезок [p0, p0 + len).
+-- Отрезки идут встык, поэтому каждая точка достаётся ровно одной плитке: горы и дома
+-- стоят ровным рядом, без дыр и без двойных
+local function cells(p0: number, len: number, step: number, offset: number): { number }
+	local out = {}
+	local k = math.ceil((p0 - offset) / step)
+	while offset + k * step < p0 + len do
+		table.insert(out, offset + k * step)
+		k += 1
+	end
+	return out
 end
 
 local function segment(ctx: Ctx): (number, number, number)
@@ -534,6 +548,45 @@ local function volcano(ctx: Ctx, x: number, p: number)
 	volcanoFire(top)
 end
 
+-- горы из блоков, если моделей нет: клин к дороге и стена за ним, два ряда
+local function blockRidges(ctx: Ctx, s: number, p0: number, len: number, pc: number)
+	local rng = ctx.rng
+	local rockA, rockB = Color3.fromRGB(46, 34, 32), Color3.fromRGB(30, 22, 22)
+	local h1 = rng:NextNumber(45, 85)
+	ridge(ctx, s * (ROAD + 150), LAVA_Y - 2, pc, Vector3.new(len + 14, h1, 60), s, {
+		Color = rockA,
+		Material = Enum.Material.Basalt,
+	})
+	box(ctx, Vector3.new(50, h1, len + 14), s * (ROAD + 205), LAVA_Y - 2 + h1 / 2, pc, {
+		Color = rockA,
+		Material = Enum.Material.Basalt,
+	})
+	local h2 = rng:NextNumber(90, 170)
+	ridge(ctx, s * (ROAD + 250), LAVA_Y - 2, pc, Vector3.new(len + 20, h2, 80), s, {
+		Color = rockB,
+		Material = Enum.Material.Basalt,
+	})
+	box(ctx, Vector3.new(80, h2, len + 20), s * (ROAD + 330), LAVA_Y - 2 + h2 / 2, pc, {
+		Color = rockB,
+		Material = Enum.Material.Basalt,
+	})
+	if rng:NextNumber() < 0.3 then
+		local ang = math.atan(h1 / 60)
+		box(
+			ctx,
+			Vector3.new(math.sqrt(h1 * h1 + 3600), 0.6, rng:NextNumber(3, 6)),
+			s * (ROAD + 150),
+			LAVA_Y - 2 + h1 / 2 + 0.6,
+			p0 + len / 2,
+			{
+				Color = Color3.fromRGB(255, 120, 20),
+				Material = Enum.Material.Neon,
+				Rot = CFrame.Angles(0, 0, s * ang),
+			}
+		)
+	end
+end
+
 local function hell(ctx: Ctx)
 	local tile, rng = ctx.tile, ctx.rng
 	local part = ctx.part
@@ -599,80 +652,71 @@ local function hell(ctx: Ctx)
 		volcano(ctx, side * -1 * rng:NextNumber(ROAD + 75, ROAD + 110), pc)
 	end
 
-	-- горы по краям: за вулканами больше нет пустоты. Ближний хребет пониже, дальний выше,
-	-- куски чуть длиннее отрезка, чтобы между ними не было щелей
-	local rockA, rockB = Color3.fromRGB(46, 34, 32), Color3.fromRGB(30, 22, 22)
+	-- горы по краям (модели из Blender, без них блоки) и чёрные шипы у дороги
 	for _, s in { -1, 1 } do
-		local h1 = rng:NextNumber(45, 85)
-		ridge(ctx, s * (ROAD + 150), LAVA_Y - 2, pc, Vector3.new(len + 14, h1, 60), s, {
-			Color = rockA,
-			Material = Enum.Material.Basalt,
-		})
-		box(ctx, Vector3.new(50, h1, len + 14), s * (ROAD + 205), LAVA_Y - 2 + h1 / 2, pc, {
-			Color = rockA,
-			Material = Enum.Material.Basalt,
-		})
-		local h2 = rng:NextNumber(90, 170)
-		ridge(
-			ctx,
-			s * (ROAD + 250),
-			LAVA_Y - 2,
-			pc + rng:NextNumber(-4, 4),
-			Vector3.new(len + 20, h2, 80),
-			s,
-			{
-				Color = rockB,
-				Material = Enum.Material.Basalt,
-			}
-		)
-		box(ctx, Vector3.new(80, h2, len + 20), s * (ROAD + 330), LAVA_Y - 2 + h2 / 2, pc, {
-			Color = rockB,
-			Material = Enum.Material.Basalt,
-		})
 		-- лава под горами, чтобы край лавы не был виден
-		box(ctx, Vector3.new(260, 1, len), s * (ROAD + 250), LAVA_Y - 0.6, pc, {
+		box(ctx, Vector3.new(300, 1, len), s * (ROAD + 270), LAVA_Y - 0.6, pc, {
 			Color = Color3.fromRGB(255, 70, 0),
 			Material = Enum.Material.Neon,
 		})
-		-- лавопад по склону ближнего хребта
-		if rng:NextNumber() < 0.3 then
-			local ang = math.atan(h1 / 60)
-			local slope = math.sqrt(h1 * h1 + 60 * 60)
-			box(
-				ctx,
-				Vector3.new(slope, 0.6, rng:NextNumber(3, 6)),
-				s * (ROAD + 150),
-				LAVA_Y - 2 + h1 / 2 + 0.6,
-				pc,
-				{
-					Color = Color3.fromRGB(255, 120, 20),
-					Material = Enum.Material.Neon,
-					Rot = CFrame.Angles(0, 0, s * ang),
-				}
-			)
+		if Models.has("Mountain1") then
+			-- ближний ряд: шаг 70, гора 120 длиной, так что соседние заходят друг на друга
+			for _, mp in cells(p0, len, 70, 0) do
+				local k = rng:NextNumber(0.8, 1.25)
+				local name = if rng:NextNumber() < 0.5 then "Mountain1" else "Mountain2"
+				model(
+					ctx,
+					name,
+					s * (ROAD + 125 + 35 * k),
+					LAVA_Y - 1,
+					mp,
+					Vector3.new(-s, 0, 0),
+					{ scale = k }
+				)
+			end
+			-- дальний ряд выше, в дымке
+			for _, mp in cells(p0, len, 110, 55) do
+				local k = rng:NextNumber(1.6, 2.2)
+				local name = if rng:NextNumber() < 0.5 then "Mountain2" else "Mountain1"
+				model(
+					ctx,
+					name,
+					s * (ROAD + 225 + 35 * k),
+					LAVA_Y - 1,
+					mp,
+					Vector3.new(-s, 0, 0),
+					{ scale = k }
+				)
+			end
+		else
+			blockRidges(ctx, s, p0, len, pc)
 		end
-		-- чёрные шипы из лавы у дороги
 		if rng:NextNumber() < 0.45 then
 			local sx = s * rng:NextNumber(ROAD + 8, ROAD + 30)
 			local sp = p0 + rng:NextNumber(0, len)
-			for _ = 1, rng:NextInteger(2, 4) do
-				local sh = rng:NextNumber(8, 22)
-				box(
-					ctx,
-					Vector3.new(1.6, sh, 1.6),
-					sx + rng:NextNumber(-3, 3),
-					LAVA_Y + sh / 2 - 1,
-					sp + rng:NextNumber(-3, 3),
-					{
-						Color = Color3.fromRGB(24, 18, 20),
-						Material = Enum.Material.Slate,
-						Rot = CFrame.Angles(
-							math.rad(rng:NextNumber(-18, 18)),
-							rng:NextNumber(0, 3),
-							math.rad(rng:NextNumber(-18, 18))
-						),
-					}
-				)
+			local dir = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))
+			if
+				not model(ctx, "Spikes", sx, LAVA_Y, sp, dir, { scale = rng:NextNumber(0.8, 1.4) })
+			then
+				for _ = 1, rng:NextInteger(2, 4) do
+					local sh = rng:NextNumber(8, 22)
+					box(
+						ctx,
+						Vector3.new(1.6, sh, 1.6),
+						sx + rng:NextNumber(-3, 3),
+						LAVA_Y + sh / 2 - 1,
+						sp + rng:NextNumber(-3, 3),
+						{
+							Color = Color3.fromRGB(24, 18, 20),
+							Material = Enum.Material.Slate,
+							Rot = CFrame.Angles(
+								math.rad(rng:NextNumber(-18, 18)),
+								rng:NextNumber(0, 3),
+								math.rad(rng:NextNumber(-18, 18))
+							),
+						}
+					)
+				end
 			end
 		end
 	end
@@ -890,7 +934,7 @@ local function building(
 	end
 end
 
-local function cityEdge(ctx: Ctx, p0: number, seg: number, pc: number)
+local function blockCity(ctx: Ctx, p0: number, seg: number, pc: number)
 	local rng, tile = ctx.rng, ctx.tile
 	for _, side in { -1, 1 } do
 		-- бордюр и тротуар
@@ -972,6 +1016,156 @@ local function cityEdge(ctx: Ctx, p0: number, seg: number, pc: number)
 				Material = Enum.Material.Neon,
 				Transparency = 0.1,
 			})
+		end
+	end
+end
+
+-- где по дорожке едут поезда рядом: своя дыра с поездом и такие же у прошлых плиток
+local function railsNear(ctx: Ctx): { number }
+	local tile = ctx.tile
+	local list = {}
+	if tile.hazard == "Train" then
+		table.insert(list, tile.p0 + tile.len + tile.gapAfter / 2)
+	end
+	for _, t in ctx.folder:GetChildren() do
+		if t:GetAttribute("HazKind") == "Train" then
+			table.insert(list, t:GetAttribute("HazP") :: number)
+		end
+	end
+	return list
+end
+
+local function nearRail(rails: { number }, p: number, half: number): boolean
+	for _, rp in rails do
+		if math.abs(rp - p) < half + Config.Hazards.TrainWidth / 2 + 3 then
+			return true
+		end
+	end
+	return false
+end
+
+local BRICK_COLORS = {
+	Color3.fromRGB(142, 90, 70),
+	Color3.fromRGB(120, 70, 58),
+	Color3.fromRGB(168, 120, 92),
+	Color3.fromRGB(110, 96, 90),
+}
+local CONCRETE_COLORS = {
+	Color3.fromRGB(180, 164, 140),
+	Color3.fromRGB(150, 156, 160),
+	Color3.fromRGB(200, 190, 170),
+	Color3.fromRGB(140, 120, 110),
+}
+local TOWER_COLORS = {
+	Color3.fromRGB(154, 160, 168),
+	Color3.fromRGB(120, 100, 80),
+	Color3.fromRGB(70, 74, 82),
+}
+
+-- дом из модели: перед к дороге, клетка запоминается, чтобы поезд мог её убрать
+local function cityModel(
+	ctx: Ctx,
+	name: string,
+	x: number,
+	p: number,
+	side: number,
+	opts,
+	half: number
+): Model?
+	local m = model(ctx, name, x, ASPHALT_Y + 0.5, p, Vector3.new(-side, 0, 0), opts)
+	if m then
+		m:SetAttribute("CellP", p)
+		m:SetAttribute("CellHalf", half)
+	end
+	return m
+end
+
+local function cityEdge(ctx: Ctx, p0: number, seg: number, pc: number)
+	if not Models.has("BuildingA") then
+		blockCity(ctx, p0, seg, pc)
+		return
+	end
+	local rng, tile = ctx.rng, ctx.tile
+	local rails = railsNear(ctx)
+	-- поезд этой плитки: убрать дома прошлых плиток, которые стоят на рельсах
+	if tile.hazard == "Train" then
+		local mine = { tile.p0 + tile.len + tile.gapAfter / 2 }
+		for _, t in ctx.folder:GetChildren() do
+			for _, m in t:GetChildren() do
+				local cp = m:GetAttribute("CellP")
+				if cp and nearRail(mine, cp, m:GetAttribute("CellHalf") :: number) then
+					m:Destroy()
+				end
+			end
+		end
+	end
+	for _, side in { -1, 1 } do
+		-- бордюр и тротуар
+		box(ctx, Vector3.new(0.8, 1.2, seg), side * SIDEWALK_X, ASPHALT_Y + 0.6, pc, {
+			Color = Color3.fromRGB(170, 168, 160),
+			Material = Enum.Material.Concrete,
+		})
+		box(
+			ctx,
+			Vector3.new(HOUSE_X - SIDEWALK_X, 1, seg),
+			side * (SIDEWALK_X + HOUSE_X) / 2,
+			ASPHALT_Y + 0.7,
+			pc,
+			{
+				Color = Color3.fromRGB(140, 138, 132),
+				Material = Enum.Material.Concrete,
+			}
+		)
+		-- деревья ровным рядом вдоль тротуара, между ними иногда гидрант
+		for _, tp in cells(p0, seg, 20, side * 5) do
+			if not nearRail(rails, tp, 4) then
+				cityModel(
+					ctx,
+					"Tree",
+					side * (SIDEWALK_X + 7),
+					tp,
+					side,
+					{ scale = rng:NextNumber(0.9, 1.25) },
+					4
+				)
+				if rng:NextNumber() < 0.3 then
+					cityModel(ctx, "Hydrant", side * (SIDEWALK_X + 2.5), tp + 9, side, nil, 1)
+				end
+			end
+		end
+		-- дома сплошной стеной (шаг 30 = ширина дома), на крыше иногда щит
+		for _, hp in cells(p0, seg, 30, 0) do
+			if not nearRail(rails, hp, 15) then
+				local brick = rng:NextNumber() < 0.55
+				local name = if brick then "BuildingA" else "BuildingB"
+				local native = (Models.get(name) :: Model):GetAttribute("Size") :: Vector3
+				local k = rng:NextNumber(0.85, 1.35)
+				local m = cityModel(ctx, name, side * (HOUSE_X + native.Z / 2), hp, side, {
+					size = Vector3.new(30.4, native.Y * k, native.Z),
+					color = if brick
+						then BRICK_COLORS[rng:NextInteger(1, #BRICK_COLORS)]
+						else CONCRETE_COLORS[rng:NextInteger(1, #CONCRETE_COLORS)],
+				}, 15)
+				if m and rng:NextNumber() < 0.22 then
+					local roof = (if brick then 37.6 else 30.2) * k
+					local bb = cityModel(ctx, "Billboard", side * (HOUSE_X + 16), hp, side, {
+						color = CAR_COLORS[rng:NextInteger(1, #CAR_COLORS)],
+					}, 12)
+					if bb then
+						bb:PivotTo(bb:GetPivot() + Vector3.new(0, roof, 0))
+					end
+				end
+			end
+		end
+		-- высотки за домами
+		for _, tp in cells(p0, seg, 44, 22) do
+			if not nearRail(rails, tp, 19) then
+				local k = rng:NextNumber(0.55, 1.05)
+				cityModel(ctx, "Tower", side * (HOUSE_X + 60), tp, side, {
+					size = Vector3.new(37, 169 * k, 37),
+					color = TOWER_COLORS[rng:NextInteger(1, #TOWER_COLORS)],
+				}, 19)
+			end
 		end
 	end
 end
@@ -1353,6 +1547,7 @@ function Locations.build(
 		part = part,
 		rng = Random.new(seed + tile.i * 7919),
 		p1 = tile.p0 + tile.len + tile.gapAfter,
+		folder = folder,
 	}
 	local build = BUILDERS[tile.loc] or school
 	build(ctx)

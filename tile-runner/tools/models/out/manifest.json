@@ -88,5 +88,86 @@
   ],
   "parts": 7,
   "tris": 1180
+ },
+ "Mountain1": {
+  "size": [
+   120.0,
+   90,
+   70.0
+  ],
+  "parts": 4,
+  "tris": 3312
+ },
+ "Mountain2": {
+  "size": [
+   120.0,
+   80,
+   70.0
+  ],
+  "parts": 4,
+  "tris": 3464
+ },
+ "Spikes": {
+  "size": [
+   12,
+   18,
+   12
+  ],
+  "parts": 3,
+  "tris": 204
+ },
+ "BuildingA": {
+  "size": [
+   31.2,
+   47.5,
+   25.2
+  ],
+  "parts": 8,
+  "tris": 2688
+ },
+ "BuildingB": {
+  "size": [
+   30.8,
+   37.8,
+   26.5
+  ],
+  "parts": 7,
+  "tris": 1080
+ },
+ "Tower": {
+  "size": [
+   37,
+   169,
+   37
+  ],
+  "parts": 4,
+  "tris": 1512
+ },
+ "Tree": {
+  "size": [
+   8,
+   13,
+   8
+  ],
+  "parts": 5,
+  "tris": 228
+ },
+ "Hydrant": {
+  "size": [
+   1.9,
+   2.8,
+   1.3
+  ],
+  "parts": 2,
+  "tris": 332
+ },
+ "Billboard": {
+  "size": [
+   24.4,
+   16,
+   3.4
+  ],
+  "parts": 6,
+  "tris": 312
  }
 }
