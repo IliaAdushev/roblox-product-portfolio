@@ -1,8 +1,7 @@
 -- Ощущение скорости: на большой скорости от центра к краям экрана летят белые линии,
--- а даль слегка размывается (как в Mirror's Edge). Чем быстрее, тем сильнее.
+-- чем быстрее, тем сильнее. Размытие дали (DepthOfField) убрано: на слабых видеокартах лагало.
 -- Выключается вместе с настройкой «Speed effects» (TR_Set_SpeedFov).
 
-local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -21,7 +20,6 @@ type Line = { frame: Frame, angle: number, t: number, speed: number, len: number
 
 local lines: { Line } = {}
 local root: Frame
-local dof: DepthOfFieldEffect
 
 local rng = Random.new()
 
@@ -66,22 +64,12 @@ function SpeedFx.start()
 		reset(l)
 		table.insert(lines, l)
 	end
-	dof = Instance.new("DepthOfFieldEffect")
-	dof.Name = "TR_SpeedBlur"
-	dof.FarIntensity = 0
-	dof.NearIntensity = 0
-	dof.FocusDistance = 70
-	dof.InFocusRadius = 60
-	dof.Enabled = false
-	dof.Parent = Lighting
 
 	local smooth = 0
 	RunService.RenderStepped:Connect(function(dt)
 		smooth += (intensity() - smooth) * math.min(1, dt * 4)
 		local k = smooth
 		root.Visible = k > 0.01
-		dof.Enabled = k > 0.01
-		dof.FarIntensity = k * 0.35
 		if k <= 0.01 then
 			return
 		end

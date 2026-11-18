@@ -67,6 +67,7 @@ function Models.place(name: string, cf: CFrame, parent: Instance, opts: Opts?): 
 			local off = pivot:ToObjectSpace(p.CFrame)
 			p.Size *= s -- детали стоят ровно по осям модели, так что растяжение честное
 			p.CFrame = cf * CFrame.new(off.Position * s) * off.Rotation
+			p.CastShadow = false -- тени от декора дорогие, а в беге их не видно
 			if o.color and string.sub(p.Name, 1, 5) == "Body_" then
 				p.Color = o.color
 			end

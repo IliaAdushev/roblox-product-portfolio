@@ -709,9 +709,9 @@ local function volcanoFire(top: BasePart)
 	fire.Parent = top
 	local smoke = Instance.new("Smoke")
 	smoke.Color = Color3.fromRGB(60, 40, 40)
-	smoke.Size = 30
+	smoke.Size = 18
 	smoke.RiseVelocity = 12
-	smoke.Opacity = 0.15
+	smoke.Opacity = 0.12
 	smoke.Parent = top
 end
 
@@ -939,6 +939,109 @@ local function hellBack(ctx: Ctx, p0: number, len: number)
 	fire.Parent = lintel
 end
 
+-- рельеф между дорогой и горами (side = сторона): чтобы лава не была плоской равниной.
+-- Скальные плато разной высоты (иногда ступенькой), с огненным водопадом с края,
+-- группы базальтовых столбов, застывшие корки на лаве и висящие в воздухе скалы.
+-- Ближе ROAD + 16 ничего высокого нет: плиткам и стенам для бега не мешает
+local function hellTerrain(ctx: Ctx, s: number, p0: number, len: number)
+	local rng = ctx.rng
+	local glow = Color3.fromRGB(255, 90, 15)
+	local function rock(k: number): Color3
+		return HELLSTONE_DARK:Lerp(Color3.fromRGB(70, 26, 24), k)
+	end
+	-- плато: 0-2 на отрезок
+	for _ = 1, rng:NextInteger(0, 2) do
+		local w = rng:NextNumber(16, 42)
+		local x = s * (ROAD + 18 + w / 2 + rng:NextNumber(0, 70))
+		local pp = p0 + rng:NextNumber(0, len)
+		local h = rng:NextNumber(6, 34)
+		local l = rng:NextNumber(14, 34)
+		local yaw = rng:NextNumber(-0.4, 0.4)
+		box(ctx, Vector3.new(w, h + 6, l), x, LAVA_Y - 6 + (h + 6) / 2, pp, {
+			Name = "Mesa",
+			Color = rock(rng:NextNumber(0, 0.5)),
+			Material = Enum.Material.Basalt,
+			Rot = CFrame.Angles(math.rad(rng:NextNumber(-4, 4)), yaw, math.rad(rng:NextNumber(-4, 4))),
+		})
+		-- раскалённая трещина по верху
+		box(ctx, Vector3.new(w * 0.7, 0.2, 0.6), x, LAVA_Y + h + 0.05, pp, {
+			Color = glow,
+			Material = Enum.Material.Neon,
+			Rot = CFrame.Angles(0, yaw + rng:NextNumber(-0.8, 0.8), 0),
+		})
+		-- ступенька сверху
+		if rng:NextNumber() < 0.45 then
+			local h2 = rng:NextNumber(5, 16)
+			box(ctx, Vector3.new(w * 0.55, h2, l * 0.6), x + rng:NextNumber(-w, w) * 0.15, LAVA_Y + h + h2 / 2, pp, {
+				Color = rock(rng:NextNumber(0.2, 0.7)),
+				Material = Enum.Material.Basalt,
+				Rot = CFrame.Angles(0, yaw + rng:NextNumber(-0.3, 0.3), 0),
+			})
+		end
+		-- огненный водопад с края, обращённого к дороге
+		if rng:NextNumber() < 0.4 then
+			box(ctx, Vector3.new(0.4, h, rng:NextNumber(2, 5)), x - s * (w / 2 + 0.1), LAVA_Y + h / 2, pp, {
+				Name = "LavaFall",
+				Color = Color3.fromRGB(255, 120, 30),
+				Material = Enum.Material.Neon,
+				Rot = CFrame.Angles(0, yaw, 0),
+			})
+		end
+	end
+	-- базальтовые столбы: группа разной высоты
+	if rng:NextNumber() < 0.5 then
+		local bx = s * rng:NextNumber(ROAD + 20, ROAD + 100)
+		local bp = p0 + rng:NextNumber(0, len)
+		for _ = 1, rng:NextInteger(3, 7) do
+			local ch = rng:NextNumber(6, 30)
+			local cw = rng:NextNumber(2.5, 5)
+			box(ctx, Vector3.new(cw, ch + 4, cw), bx + rng:NextNumber(-6, 6), LAVA_Y - 4 + (ch + 4) / 2, bp + rng:NextNumber(-6, 6), {
+				Name = "Column",
+				Color = rock(rng:NextNumber(0, 0.4)),
+				Material = Enum.Material.Basalt,
+				Rot = CFrame.Angles(0, rng:NextNumber(0, 1.6), math.rad(rng:NextNumber(-5, 5))),
+			})
+		end
+	end
+	-- застывшие корки на лаве: тёмные плиты чуть над ней
+	for _ = 1, rng:NextInteger(1, 3) do
+		local cs = rng:NextNumber(8, 26)
+		box(ctx, Vector3.new(cs, 0.6, cs * rng:NextNumber(0.5, 1)), s * rng:NextNumber(ROAD + 14, ROAD + 120), LAVA_Y + 0.4, p0 + rng:NextNumber(0, len), {
+			Name = "Crust",
+			Color = Color3.fromRGB(34, 16, 14),
+			Material = Enum.Material.Slate,
+			Rot = CFrame.Angles(0, rng:NextNumber(0, 3.14), 0),
+		})
+	end
+	-- висящая в воздухе скала: камень, снизу острый конец и свечение
+	if rng:NextNumber() < 0.2 then
+		local fx = s * rng:NextNumber(ROAD + 45, ROAD + 140)
+		local fy = rng:NextNumber(18, 55)
+		local fp = p0 + rng:NextNumber(0, len)
+		local fw = rng:NextNumber(8, 18)
+		local spin = rng:NextNumber(0, 3.14)
+		box(ctx, Vector3.new(fw, fw * 0.45, fw * 0.8), fx, fy, fp, {
+			Name = "FloatRock",
+			Color = rock(0.3),
+			Material = Enum.Material.Basalt,
+			Rot = CFrame.Angles(math.rad(rng:NextNumber(-8, 8)), spin, math.rad(rng:NextNumber(-8, 8))),
+		})
+		for _, k in { -1, 1 } do
+			box(ctx, Vector3.new(fw * 0.4, fw * 0.7, fw * 0.4), fx + k * fw * 0.12, fy - fw * 0.55, fp, {
+				Class = "WedgePart",
+				Color = rock(0.1),
+				Material = Enum.Material.Basalt,
+				Rot = CFrame.Angles(math.pi, spin + k * 0.7, 0),
+			})
+		end
+		box(ctx, Vector3.new(fw * 0.5, 0.3, fw * 0.4), fx, fy - fw * 0.23, fp, {
+			Color = glow,
+			Material = Enum.Material.Neon,
+			Rot = CFrame.Angles(0, spin, 0),
+		})
+	end
+end
+
 local function hellScene(ctx: Ctx)
 	local tile, rng = ctx.tile, ctx.rng
 	local p0, len, pc = segment(ctx)
@@ -965,12 +1068,15 @@ local function hellScene(ctx: Ctx)
 			Transparency = 1,
 		}
 	)
-	local fire = Instance.new("Fire")
-	fire.Size = rng:NextNumber(10, 18)
-	fire.Heat = 20
-	fire.Color = Color3.fromRGB(255, 130, 30)
-	fire.SecondaryColor = Color3.fromRGB(200, 30, 10)
-	fire.Parent = flame
+	-- огонь (Fire) дорогой для видеокарты: только на каждой второй плитке
+	if tile.i % 2 == 1 then
+		local fire = Instance.new("Fire")
+		fire.Size = rng:NextNumber(10, 16)
+		fire.Heat = 20
+		fire.Color = Color3.fromRGB(255, 130, 30)
+		fire.SecondaryColor = Color3.fromRGB(200, 30, 10)
+		fire.Parent = flame
+	end
 	-- острые скалы из лавы по сторонам
 	for _, rs in { -1, 1 } do
 		if rng:NextNumber() < 0.55 then
@@ -1028,6 +1134,9 @@ local function hellScene(ctx: Ctx)
 			end
 		else
 			blockRidges(ctx, s, p0, len, pc)
+		end
+		if tile.i >= 0 then
+			hellTerrain(ctx, s, p0, len)
 		end
 		if rng:NextNumber() < 0.45 then
 			local sx = s * rng:NextNumber(ROAD + 8, ROAD + 30)
@@ -1095,34 +1204,6 @@ local CAR_COLORS = {
 	Color3.fromRGB(150, 150, 158),
 }
 local ASPHALT_Y = Config.Locations.Parking.GroundY
-
--- машина-декор у обочины: простая, без колёс
-local function sideCar(ctx: Ctx, x: number, p: number, color: Color3)
-	local dir = if ctx.rng:NextNumber() < 0.5 then Vector3.zAxis else -Vector3.zAxis
-	if model(ctx, "Sedan", x, ASPHALT_Y + 0.5, p, dir, { color = color }) then
-		return
-	end
-	box(
-		ctx,
-		Vector3.new(7, 3, 14),
-		x,
-		ASPHALT_Y + 2.5,
-		p,
-		{ Color = color, Material = Enum.Material.Metal }
-	)
-	box(ctx, Vector3.new(6.4, 2.6, 7), x, ASPHALT_Y + 5.3, p + 0.5, {
-		Color = Color3.fromRGB(25, 30, 36),
-		Material = Enum.Material.Glass,
-	})
-	box(
-		ctx,
-		Vector3.new(6.6, 0.4, 7.2),
-		x,
-		ASPHALT_Y + 6.7,
-		p + 0.5,
-		{ Color = color, Material = Enum.Material.Metal }
-	)
-end
 
 local function lamp(ctx: Ctx, x: number, p: number)
 	local side = math.sign(x)
@@ -1524,24 +1605,40 @@ local BUS_COLORS = {
 }
 local ROUTES = { "DOWNTOWN", "EXPRESS", "AIRPORT", "CITY HALL", "STADIUM", "BEACH" }
 
-local function vehicle(ctx: Ctx)
-	local tile, rng, part = ctx.tile, ctx.rng, ctx.part
+-- у машин-декора (не плиток) этих мелких деталей нет: так меньше лагает
+local LITE_SKIP = {
+	RoofRim = true,
+	AC = true,
+	Hatch = true,
+	Rack = true,
+	Pillar = true,
+	Skirt = true,
+	Door = true,
+	Under = true,
+	Arch = true,
+	Hub = true,
+	Plate = true,
+	Grille = true,
+	RouteSign = true,
+	Mirror = true,
+}
+
+-- кузов автобуса/фургона под крышей part (крыша размером w x l, верх на высоте плиток).
+-- Одна и та же сборка для плиток и для машин у обочины, поэтому они выглядят одинаково.
+-- solid: в кузов можно упасть (у плиток), у декора он сквозной
+local function vehicleBody(ctx: Ctx, part: BasePart, w: number, l: number, bus: boolean, solid: boolean)
+	local rng = ctx.rng
 	local t = Config.Track
-	local w, l = tile.width, tile.len
-	local bus = l >= 18 or tile.i == 0 or tile.portal
-	local color = if tile.i == 0 or tile.portal
-		then Color3.fromRGB(235, 235, 235)
-		elseif bus then BUS_COLORS[rng:NextInteger(1, #BUS_COLORS)]
-		else CAR_COLORS[rng:NextInteger(1, #CAR_COLORS)]
+	local color = part.Color
 	local dark = color:Lerp(Color3.new(0, 0, 0), 0.45)
 	local accent = if color.R + color.G + color.B > 2.2 then Color3.fromRGB(40, 90, 190) else Color3.fromRGB(240, 240, 240)
-	part.Color = color
-	part.Material = Enum.Material.SmoothPlastic
-	part.Reflectance = 0.05
 	local function rel(x: number, y: number, z: number): CFrame
 		return part.CFrame * CFrame.new(x, y, z)
 	end
-	local function d(name: string, size: Vector3, cf: CFrame, c: Color3, mat: Enum.Material?, extra: { [string]: any }?)
+	local function d(name: string, size: Vector3, cf: CFrame, c: Color3, mat: Enum.Material?, extra: { [string]: any }?): BasePart?
+		if not solid and LITE_SKIP[name] then
+			return nil -- машина у обочины: мелочь издалека не видна, а деталей вдвое меньше
+		end
 		local props: { [string]: any } = { Name = name, Size = size, CFrame = cf, Color = c, Material = mat or Enum.Material.SmoothPlastic }
 		for k, v in extra or {} do
 			props[k] = v
@@ -1550,7 +1647,6 @@ local function vehicle(ctx: Ctx)
 	end
 	local top = t.Thickness / 2 -- верх крыши в осях плитки
 	local glass = Color3.fromRGB(26, 32, 42)
-	roofFloor(ctx, bus)
 	-- край крыши тёмной окантовкой: видно, где кончается машина
 	for _, sx in { -1, 1 } do
 		d("RoofRim", Vector3.new(0.5, 0.1, l - 0.2), rel(sx * (w / 2 - 0.25), top + 0.05, 0), dark)
@@ -1589,7 +1685,7 @@ local function vehicle(ctx: Ctx)
 	-- кузов под крышей (в него можно упасть, он твёрдый)
 	local bodyH = 5.5
 	local bodyY = -t.Thickness / 2 - bodyH / 2
-	d("Body", Vector3.new(w, bodyH, l), rel(0, bodyY, 0), color, Enum.Material.SmoothPlastic, { CanCollide = true })
+	d("Body", Vector3.new(w, bodyH, l), rel(0, bodyY, 0), color, Enum.Material.SmoothPlastic, { CanCollide = solid })
 	local bodyBottom = bodyY - bodyH / 2
 	for _, sx in { -1, 1 } do
 		d("Stripe", Vector3.new(0.1, 0.7, l), rel(sx * (w / 2 + 0.05), bodyY + 1.4, 0), accent)
@@ -1634,7 +1730,10 @@ local function vehicle(ctx: Ctx)
 		if isFront then
 			d("Grille", Vector3.new(w * 0.4, 1.3, 0.12), rel(0, bodyBottom + 2.3, z), Color3.fromRGB(40, 40, 44), Enum.Material.DiamondPlate)
 			if bus then
-				local sign = d("RouteSign", Vector3.new(w * 0.6, 0.9, 0.1), rel(0, top - 0.95, e * (l / 2 + 0.13)), Color3.fromRGB(20, 20, 20))
+				d("RouteSign", Vector3.new(w * 0.6, 0.9, 0.1), rel(0, top - 0.95, e * (l / 2 + 0.13)), Color3.fromRGB(20, 20, 20))
+			end
+			local sign = ctx.part:FindFirstChild("RouteSign")
+			if bus and solid and sign then
 				local gui = Instance.new("SurfaceGui")
 				gui.Face = if e > 0 then Enum.NormalId.Back else Enum.NormalId.Front
 				gui.PixelsPerStud = 30
@@ -1657,18 +1756,53 @@ local function vehicle(ctx: Ctx)
 	end
 end
 
+-- плитка парковки: крыша = сама плитка
+local function vehicle(ctx: Ctx)
+	local tile, rng, part = ctx.tile, ctx.rng, ctx.part
+	local bus = tile.len >= 18 or tile.i == 0 or tile.portal
+	part.Color = if tile.i == 0 or tile.portal
+		then Color3.fromRGB(235, 235, 235)
+		elseif bus then BUS_COLORS[rng:NextInteger(1, #BUS_COLORS)]
+		else CAR_COLORS[rng:NextInteger(1, #CAR_COLORS)]
+	part.Material = Enum.Material.SmoothPlastic
+	part.Reflectance = 0.05
+	roofFloor(ctx, bus)
+	vehicleBody(ctx, part, tile.width, tile.len, bus, true)
+end
+
+-- такой же автобус или фургон, только декор: у обочины и в пробке позади старта.
+-- Возвращает длину, чтобы ставить машины встык
+local function sideVehicle(ctx: Ctx, x: number, p: number, l: number?): number
+	local rng = ctx.rng
+	local len = l or (if rng:NextNumber() < 0.45 then rng:NextNumber(20, 28) else rng:NextNumber(11, 16))
+	local bus = len >= 18
+	local w = if bus then rng:NextNumber(11, 12.5) else rng:NextNumber(9.5, 11)
+	local t = Config.Track
+	local roof = deco(ctx, {
+		Name = "SideRoof",
+		Size = Vector3.new(w, t.Thickness, len),
+		CFrame = at(ctx, x, -t.Thickness / 2, p) * (if rng:NextNumber() < 0.5 then CFrame.identity else CFrame.Angles(0, math.pi, 0)),
+		Color = if bus then BUS_COLORS[rng:NextInteger(1, #BUS_COLORS)] else CAR_COLORS[rng:NextInteger(1, #CAR_COLORS)],
+		Reflectance = 0.05,
+	})
+	vehicleBody(ctx, roof, w, len, bus, false)
+	return len
+end
+
 -- позади старта: пробка из машин и поперёк дороги стена домов, на асфальте шлагбаум
 local function parkingBack(ctx: Ctx, p0: number)
 	local rng = ctx.rng
 	-- пробка: машины стоят в рядах
-	for lane = -3, 3 do
-		local x = lane * 10 + rng:NextNumber(-1.5, 1.5)
-		local pp = p0 + 12
-		while pp < ctx.p1 - 22 do
-			if rng:NextNumber() < 0.75 then
-				sideCar(ctx, x, pp, CAR_COLORS[rng:NextInteger(1, #CAR_COLORS)])
+	-- такие же автобусы и фургоны, как плитки
+	for lane = -2, 2 do
+		local x = lane * 15 + rng:NextNumber(-1, 1)
+		local pp = p0 + 6
+		while pp < ctx.p1 - 30 do
+			local l = if rng:NextNumber() < 0.4 then rng:NextNumber(20, 26) else rng:NextNumber(11, 15)
+			if rng:NextNumber() < 0.8 then
+				sideVehicle(ctx, x, pp + l / 2, l)
 			end
-			pp += rng:NextNumber(16, 22)
+			pp += l + rng:NextNumber(3, 6)
 		end
 	end
 	-- шлагбаум с полосками у старта
@@ -1742,15 +1876,19 @@ local function parkingScene(ctx: Ctx)
 			}
 		)
 	end
-	-- ряды машин у обочины
+	-- ряды машин у обочины: такие же автобусы и фургоны, как те, по которым бежишь.
+	-- Встык по отрезку плитки, не на рельсах и не там, где стоит фура для бега
+	local rails = railsNear(ctx)
 	for _, side in { -1, 1 } do
-		if rng:NextNumber() < 0.8 then
-			sideCar(
-				ctx,
-				side * rng:NextNumber(ROAD + 22, ROAD + 28),
-				p0 + seg / 2,
-				CAR_COLORS[rng:NextInteger(1, #CAR_COLORS)]
-			)
+		if tile.i >= 0 and tile.wallSide ~= side then
+			local pp = p0 + rng:NextNumber(0, 3)
+			while pp < p0 + seg - 11 do
+				local l = math.min(p0 + seg - pp - 1, if rng:NextNumber() < 0.45 then rng:NextNumber(20, 28) else rng:NextNumber(11, 16))
+				if l >= 10 and rng:NextNumber() < 0.75 and not nearRail(rails, pp + l / 2, l / 2 + 3) then
+					sideVehicle(ctx, side * (ROAD + 24), pp + l / 2, l)
+				end
+				pp += l + rng:NextNumber(2, 5)
+			end
 		end
 	end
 	cityEdge(ctx, p0, seg, pc)
@@ -2056,6 +2194,47 @@ local LOC_COLORS = {
 -- видно сквозь стекло. Стекло разбивают ударом (клиент Scenery рисует осколки).
 local GLASS_W, GLASS_H = 58, 27
 
+-- Завеса вокруг рамы: мерцающая стена цвета новой локации во весь мир (вбок, вверх и вниз),
+-- чтобы следующую локацию не было видно ни через стекло, ни мимо него.
+-- Разбивается только стекло в раме, завеса остаётся позади.
+local VEIL_HALF, VEIL_TOP, VEIL_BOTTOM = 900, 420, -160
+
+local function portalVeil(ctx: Ctx, p: number, gx: number, color: Color3)
+	local tint = Color3.fromRGB(215, 225, 235):Lerp(color, 0.45)
+	local hw = GLASS_W / 2 + 3.3 -- снаружи колонн
+	local holeTop = GLASS_H + 3
+	local holeBottom = -1.5
+	local pieces = {
+		-- слева и справа от рамы на всю высоту
+		{ x0 = -VEIL_HALF, x1 = gx - hw, y0 = VEIL_BOTTOM, y1 = VEIL_TOP },
+		{ x0 = gx + hw, x1 = VEIL_HALF, y0 = VEIL_BOTTOM, y1 = VEIL_TOP },
+		-- над балкой и под плиткой
+		{ x0 = gx - hw, x1 = gx + hw, y0 = holeTop, y1 = VEIL_TOP },
+		{ x0 = gx - hw, x1 = gx + hw, y0 = VEIL_BOTTOM, y1 = holeBottom },
+	}
+	for _, q in pieces do
+		local size = Vector3.new(q.x1 - q.x0, q.y1 - q.y0, 1)
+		local x, y = (q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2
+		box(ctx, size, x, y, p, {
+			Name = "PortalVeil",
+			Color = tint,
+			-- непрозрачная: рябь (ForceField) перед полупрозрачной деталью «прорезает» её насквозь
+			Material = Enum.Material.SmoothPlastic,
+			Reflectance = 0.1,
+		})
+		-- живая рябь поверх, только рядом с рамой: огромные прозрачные слои дорого рисовать
+		local fx0, fx1 = math.max(q.x0, gx - 140), math.min(q.x1, gx + 140)
+		local fy0, fy1 = math.max(q.y0, -30), math.min(q.y1, 90)
+		if fx1 - fx0 > 1 and fy1 - fy0 > 1 then
+			box(ctx, Vector3.new(fx1 - fx0, fy1 - fy0, 0.2), (fx0 + fx1) / 2, (fy0 + fy1) / 2, p - 0.8, {
+				Name = "PortalVeilFilm",
+				Color = color,
+				Material = Enum.Material.ForceField,
+			})
+		end
+	end
+end
+
 function portalGlass(ctx: Ctx)
 	local tile = ctx.tile
 	local p = tile.p0 + 2
@@ -2068,7 +2247,7 @@ function portalGlass(ctx: Ctx)
 		Name = "PortalGlass",
 		Color = Color3.fromRGB(200, 225, 240):Lerp(color, 0.35),
 		Material = Enum.Material.Glass,
-		Transparency = 0.38,
+		Transparency = 0.2, -- мутное: что за ним, почти не видно
 		Reflectance = 0.2,
 	})
 	glass:SetAttribute("P", p)
@@ -2088,6 +2267,14 @@ function portalGlass(ctx: Ctx)
 	film.Size = Vector3.new(GLASS_W - 0.4, GLASS_H - 0.4, 0.2)
 	film.CFrame = glass.CFrame * CFrame.new(0, 0, -0.5)
 	film.Parent = glass
+	-- матовый слой за стеклом: дальше стекла почти ничего не видно (разбивается вместе с ним)
+	local frost = film:Clone()
+	frost.Name = "Frost"
+	frost.Material = Enum.Material.SmoothPlastic
+	frost.Color = Color3.fromRGB(215, 225, 235):Lerp(color, 0.45)
+	frost.Transparency = 0 -- непрозрачный: рябь перед полупрозрачным слоем делает в нём дыру
+	frost.CFrame = glass.CFrame * CFrame.new(0, 0, -0.8)
+	frost.Parent = glass
 	-- блики наискосок: так глаз сразу читает «стекло»
 	for k, d in { { -14, 2.2 }, { -10, 0.9 }, { 12, 1.6 }, { 16, 0.6 } } do
 		local glint = Instance.new("Part")
@@ -2200,6 +2387,7 @@ function portalGlass(ctx: Ctx)
 		Color = steelLight,
 		Material = Enum.Material.Metal,
 	})
+	portalVeil(ctx, p, gx, color)
 	-- провода свисают с балки
 	local rng = ctx.rng
 	for _ = 1, 4 do
@@ -2217,6 +2405,165 @@ end
 -- лицо стены (сторона, по которой бежишь) стоит ровно на tile.wallX.
 -- Стена начинается у края плитки и заходит на следующую плитку, чтобы с неё было куда сойти.
 local WALL_BOTTOM, WALL_TOP = -14, 16
+
+-- Парковка: стена для бега = борт фуры. Полуприцеп с рёбрами и надписью на борту,
+-- задние двери и фонари у начала, сдвоенные колёса, опоры, впереди тягач с кабиной.
+-- main = твёрдая стена (её лицо на fx), остальное декор за ней.
+local TRAILER_LIVERY = {
+	{ Color3.fromRGB(236, 236, 240), Color3.fromRGB(196, 40, 40) },
+	{ Color3.fromRGB(190, 194, 200), Color3.fromRGB(30, 60, 140) },
+	{ Color3.fromRGB(176, 40, 36), Color3.fromRGB(245, 240, 230) },
+	{ Color3.fromRGB(40, 80, 160), Color3.fromRGB(250, 200, 40) },
+	{ Color3.fromRGB(44, 110, 72), Color3.fromRGB(245, 240, 230) },
+}
+local FREIGHT = { "ROADKING FREIGHT", "BLUE LINE CARGO", "FAST HAUL", "MEGA MOVERS", "CITY EXPRESS", "IRONWAY LOGISTICS" }
+
+local function truckTrailer(ctx: Ctx, main: BasePart, side: number, fx: number, wp0: number, wp1: number)
+	local rng = ctx.rng
+	local len, pc = wp1 - wp0, (wp0 + wp1) / 2
+	local D = 8.6 -- ширина прицепа (вглубь от лица стены)
+	local bottom, top = ASPHALT_Y + 4.6, 8.5
+	local H = top - bottom
+	local mid = (top + bottom) / 2
+	local cx = fx + side * D / 2
+	local ground = ASPHALT_Y + 0.5
+	local livery = TRAILER_LIVERY[rng:NextInteger(1, #TRAILER_LIVERY)]
+	local base, accent = livery[1], livery[2]
+	local ribC = base:Lerp(Color3.new(0, 0, 0), 0.12)
+	local steel = Color3.fromRGB(70, 72, 78)
+	local tyre = Color3.fromRGB(20, 20, 22)
+	local chrome = Color3.fromRGB(200, 204, 210)
+	-- лицо дорожки: насколько впереди лица стены (к дороге)
+	local function face(k: number): number
+		return fx - side * k
+	end
+	main.Size = Vector3.new(2, H, len)
+	main.CFrame = at(ctx, fx + side, mid, pc)
+	main.Color = base
+	main.Material = Enum.Material.SmoothPlastic
+	-- кузов и крыша
+	box(ctx, Vector3.new(D - 0.1, H, len), fx + side * (D / 2 + 0.08), mid, pc, { Color = base })
+	box(ctx, Vector3.new(D + 0.2, 0.3, len + 0.2), cx, top + 0.15, pc, { Color = chrome, Material = Enum.Material.Metal })
+	-- рёбра борта, верхняя и нижняя обвязка
+	for rp = wp0 + 1.2, wp1 - 0.6, 2.4 do
+		box(ctx, Vector3.new(0.05, H - 1.2, 0.35), face(0.025), mid, rp, { Color = ribC })
+	end
+	for _, y in { top - 0.3, bottom + 0.3 } do
+		box(ctx, Vector3.new(0.12, 0.6, len), face(0.06), y, pc, { Color = steel, Material = Enum.Material.Metal })
+	end
+	-- надпись компании на цветной полосе
+	local bandL = math.min(len * 0.7, 30)
+	local band = box(ctx, Vector3.new(0.03, 4.2, bandL), face(0.065), mid + 0.8, pc, { Color = accent })
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = if side > 0 then Enum.NormalId.Left else Enum.NormalId.Right
+	gui.PixelsPerStud = 20
+	gui.LightInfluence = 1
+	gui.Parent = band
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.GothamBlack
+	text.TextScaled = true
+	text.TextColor3 = base
+	text.Text = FREIGHT[rng:NextInteger(1, #FREIGHT)]
+	text.Parent = gui
+	-- задние двери с запорами и фонари (у начала стены)
+	box(ctx, Vector3.new(D - 0.4, H - 0.6, 0.2), cx, mid, wp0 - 0.1, { Color = ribC })
+	for k = 1, 4 do
+		box(ctx, Vector3.new(0.25, H - 1.4, 0.3), fx + side * (k * D / 5), mid, wp0 - 0.3, { Color = chrome, Material = Enum.Material.Metal })
+	end
+	for _, k in { 0.7, D - 0.7 } do
+		box(ctx, Vector3.new(0.8, 1.6, 0.2), fx + side * k, bottom + 1.2, wp0 - 0.3, {
+			Color = Color3.fromRGB(255, 40, 30),
+			Material = Enum.Material.Neon,
+		})
+	end
+	box(ctx, Vector3.new(D, 0.6, 0.6), cx, bottom - 1.6, wp0 + 0.3, { Color = steel, Material = Enum.Material.Metal })
+	-- рама, боковая защита, колёса сзади (две оси, сдвоенные), опоры спереди
+	box(ctx, Vector3.new(D - 1.5, 1, len - 2), cx, bottom - 0.5, pc, { Color = Color3.fromRGB(24, 24, 26) })
+	if len > 24 then
+		box(ctx, Vector3.new(0.15, 0.4, len - 22), face(-0.3), bottom - 1.4, pc + 1, { Color = steel, Material = Enum.Material.Metal })
+	end
+	local r = 2.2
+	for _, ap in { wp0 + 3.2, wp0 + 7.4 } do
+		for _, k in { 1.1, 2.9, D - 2.9, D - 1.1 } do
+			box(ctx, Vector3.new(1.7, r * 2, r * 2), fx + side * k, ground + r, ap, {
+				Shape = Enum.PartType.Cylinder,
+				Color = tyre,
+			})
+		end
+		box(ctx, Vector3.new(0.1, r * 1.1, r * 1.1), face(-0.2), ground + r, ap, {
+			Shape = Enum.PartType.Cylinder,
+			Color = chrome,
+			Material = Enum.Material.Metal,
+		})
+		box(ctx, Vector3.new(0.12, r + 1.4, r * 2 + 1), face(-0.05), bottom - 0.2, ap, { Color = tyre })
+	end
+	local legH = bottom - 1 - ground
+	for _, k in { 1.5, D - 1.5 } do
+		box(ctx, Vector3.new(0.6, legH, 0.6), fx + side * k, ground + legH / 2, wp1 - 9, { Color = steel, Material = Enum.Material.Metal })
+		box(ctx, Vector3.new(1.4, 0.3, 1.4), fx + side * k, ground + 0.15, wp1 - 9, { Color = steel })
+	end
+
+	-- тягач впереди: кабина, обтекатель на крыше, лобовое стекло, решётка, трубы
+	local CL = 9
+	local c0 = wp1 + 0.8
+	local cabBottom = ground + 2.7
+	local cabTop = cabBottom + 10
+	local cabC = accent
+	local ccx = cx
+	box(ctx, Vector3.new(D + 0.4, cabTop - cabBottom, CL), ccx, (cabTop + cabBottom) / 2, c0 + CL / 2, { Color = cabC })
+	local fh = top - cabTop - 0.3
+	if fh > 1 then
+		box(ctx, Vector3.new(D, fh, CL * 0.75), ccx, cabTop + fh / 2, c0 + CL * 0.375, {
+			Class = "WedgePart",
+			Color = cabC,
+		})
+	end
+	local front = c0 + CL
+	box(ctx, Vector3.new(D - 0.6, 3.6, 0.15), ccx, cabTop - 2.2, front + 0.05, {
+		Color = Color3.fromRGB(26, 32, 42),
+		Material = Enum.Material.Glass,
+		Reflectance = 0.25,
+	})
+	box(ctx, Vector3.new(D * 0.5, 3.2, 0.15), ccx, cabBottom + 2.8, front + 0.05, { Color = chrome, Material = Enum.Material.DiamondPlate })
+	box(ctx, Vector3.new(D + 0.6, 1, 0.8), ccx, cabBottom + 0.5, front + 0.3, { Color = steel, Material = Enum.Material.Metal })
+	for _, k in { 1, D - 1 } do
+		box(ctx, Vector3.new(1.4, 0.8, 0.15), fx + side * k, cabBottom + 2.2, front + 0.06, {
+			Color = Color3.fromRGB(255, 250, 220),
+			Material = Enum.Material.Neon,
+		})
+	end
+	-- окно и дверь со стороны дороги
+	box(ctx, Vector3.new(0.12, 3.2, 3.4), face(0.26), cabTop - 2.4, front - 2.6, {
+		Color = Color3.fromRGB(26, 32, 42),
+		Material = Enum.Material.Glass,
+	})
+	box(ctx, Vector3.new(0.08, 6.4, 3.8), face(0.22), cabTop - 4.2, front - 2.6, { Color = cabC:Lerp(Color3.new(0, 0, 0), 0.2) })
+	box(ctx, Vector3.new(0.3, 1.2, 0.8), face(0.7), cabTop - 2.6, front - 0.6, { Color = steel })
+	for _, k in { 0.6, D - 0.6 } do
+		box(ctx, Vector3.new(top + 2 - cabBottom, 0.7, 0.7), fx + side * k, (top + 2 + cabBottom) / 2, c0 - 0.4, {
+			Shape = Enum.PartType.Cylinder,
+			Rot = CFrame.Angles(0, 0, math.rad(90)),
+			Color = chrome,
+			Material = Enum.Material.Metal,
+		})
+	end
+	for k = -1, 1 do
+		box(ctx, Vector3.new(0.5, 0.3, 0.3), ccx + k * 1.5, cabTop + 0.15, front - 0.4, {
+			Color = Color3.fromRGB(255, 160, 30),
+			Material = Enum.Material.Neon,
+		})
+	end
+	for _, ap in { front - 2.6, c0 + 1.8 } do
+		for _, k in { 1.1, D - 1.1 } do
+			box(ctx, Vector3.new(1.7, 4.6, 4.6), fx + side * k, ground + 2.3, ap, {
+				Shape = Enum.PartType.Cylinder,
+				Color = tyre,
+			})
+		end
+	end
+end
 
 local function wallRunWall(ctx: Ctx)
 	local tile = ctx.tile
@@ -2281,24 +2628,7 @@ local function wallRunWall(ctx: Ctx)
 			)
 		end
 	else
-		-- борт фургона: полоса, колёса внизу на асфальте
-		box(ctx, Vector3.new(0.1, 2, len), inner, 6, pc, { Color = Color3.fromRGB(40, 90, 190) })
-		box(
-			ctx,
-			Vector3.new(0.1, 0.6, len),
-			inner,
-			3.6,
-			pc,
-			{ Color = Color3.fromRGB(245, 190, 30) }
-		)
-		main.Size = Vector3.new(2, WALL_TOP - (ASPHALT_Y + 4), len)
-		main.CFrame = at(ctx, fx + side, (WALL_TOP + ASPHALT_Y + 4) / 2, pc)
-		for _, wp in { wp0 + 3, wp0 + 7, wp1 - 7, wp1 - 3 } do
-			box(ctx, Vector3.new(1.4, 3.6, 3.6), fx + side * 0.4, ASPHALT_Y + 2.3, wp, {
-				Shape = Enum.PartType.Cylinder,
-				Color = Color3.fromRGB(20, 20, 22),
-			})
-		end
+		truckTrailer(ctx, main, side, fx, wp0, wp1)
 	end
 	-- подсказка: светящиеся стрелки «беги здесь» на высоте бега
 	local color = Color3.fromRGB(80, 255, 200)

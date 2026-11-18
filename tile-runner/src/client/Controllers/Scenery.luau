@@ -29,10 +29,10 @@ local LIGHT = {
 		Ambient = Color3.fromRGB(150, 150, 156),
 		OutdoorAmbient = Color3.fromRGB(175, 172, 165),
 		atmo = {
-			Density = 0.18,
+			Density = 0.3, -- даль коридора тонет в тёплой дымке (FarView дорисовывает его до портала)
 			Color = Color3.fromRGB(235, 232, 220),
 			Decay = Color3.fromRGB(200, 200, 210),
-			Haze = 0.5,
+			Haze = 1.4,
 			Glare = 0,
 		},
 	},

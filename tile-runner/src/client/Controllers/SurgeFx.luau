@@ -139,6 +139,7 @@ function SurgeFx.start()
 	blur = Instance.new("BlurEffect")
 	blur.Name = "TR_SurgeBlur"
 	blur.Size = 0
+	blur.Enabled = false -- размытие дорогое: включаем только на время рывка
 	blur.Parent = Lighting
 
 	local wasSurging = false
@@ -152,6 +153,7 @@ function SurgeFx.start()
 			endSurge()
 		end
 		wasSurging = surging
+		blur.Enabled = blur.Size > 0.2
 		local glow = if surging then 0.55 + 0.15 * math.sin(os.clock() * 20) else 1
 		for _, e in edges do
 			e.BackgroundTransparency += (glow - e.BackgroundTransparency) * 0.25
