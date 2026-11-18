@@ -2,7 +2,11 @@
 -- Сервер ставит на плитку место опасности (HazKind, HazP, HazX, HazW, HazSide, HazSafeP)
 -- и время срабатывания HazT0 (время сервера). Дальше по часам сервера:
 --   0 .. Warn          предупреждение: красная рамка и «!» (у поезда мигает светофор)
---   Warn ..            сама опасность: шкафчик падает и лежит, столб огня
+--   Шкафчики:   падают сразу после начала предупреждения и к LockerFallAt уже лежат поперёк
+--               дороги: перепрыгни, иначе стан (пока падают, не бьют: только лежащие)
+--   Лампа:       ряд ламп дневного света падает на цепях с фермы и повисает на высоте головы:
+--               проскользи под ними (C), стоя или в прыжке не пройти. Проскользил = трюк Slide
+--   Warn ..            сама опасность: столб огня
 --   Поезд: сразу гудок, едет по рельсам на асфальте поперёк всей дороги со стороны HazSide
 --          в сторону -HazSide и не останавливается. Скорость подстраивает под игрока: хвост
 --          проходит середину дыры как раз к его прибегу (сторона HazSide свободна, на -HazSide
@@ -55,6 +59,7 @@ type Entry = {
 	fire: Fire?,
 	models: { Moving }, -- модели из Blender (если есть), иначе body
 	hit: boolean,
+	slid: boolean, -- лампа: уже проскользил под ней
 	sounded: boolean, -- звук срабатывания уже был
 	tail: number, -- поезд: где хвост по ширине дороги (нос впереди по ходу, в сторону -side)
 	speed: number, -- поезд: текущая скорость
@@ -179,6 +184,7 @@ local function build(part: BasePart): Entry
 		fire = nil,
 		models = {},
 		hit = false,
+		slid = false,
 		sounded = false,
 		tail = 0,
 		speed = 0,
@@ -215,6 +221,76 @@ local function build(part: BasePart): Entry
 			line:SetAttribute("Dx", -e.w / 2 + k * 3)
 			table.insert(e.body, line)
 		end
+	elseif e.kind == "Lamp" then
+		warning(e, e.w, 3.5, 0.1)
+		-- длинный короб-рейка поперёк дороги и под ним светильники с двумя трубками
+		local rail = newPart(part, {
+			Name = "LampRail",
+			Size = Vector3.new(e.w, 0.35, 1.6),
+			Color = Color3.fromRGB(205, 205, 200),
+			Material = Enum.Material.Metal,
+		})
+		rail:SetAttribute("Dy", 0.95)
+		table.insert(e.body, rail)
+		local n = math.max(2, math.floor(e.w / 5))
+		local fw = e.w / n
+		for k = 0, n - 1 do
+			local dx = -e.w / 2 + (k + 0.5) * fw
+			local housing = newPart(part, {
+				Name = "LampHousing",
+				Size = Vector3.new(fw - 0.5, 0.5, 1.3),
+				Color = Color3.fromRGB(225, 225, 220),
+				Material = Enum.Material.SmoothPlastic,
+			})
+			housing:SetAttribute("Dx", dx)
+			housing:SetAttribute("Dy", 0.5)
+			table.insert(e.body, housing)
+			for _, dz in { -0.32, 0.32 } do
+				local tube = newPart(part, {
+					Name = "LampTube",
+					Shape = Enum.PartType.Cylinder,
+					Size = Vector3.new(fw - 0.9, 0.28, 0.28),
+					Color = Color3.fromRGB(235, 248, 255),
+					Material = Enum.Material.Neon,
+				})
+				tube:SetAttribute("Dx", dx)
+				tube:SetAttribute("Dy", 0.12)
+				tube:SetAttribute("Dz", dz)
+				table.insert(e.body, tube)
+			end
+		end
+		-- цепи вверх до фермы
+		for _, cx in { -e.w / 2 + 1.5, e.w / 2 - 1.5, -e.w / 6, e.w / 6 } do
+			local chain = newPart(part, {
+				Name = "LampChain",
+				Size = Vector3.new(0.12, 1, 0.12),
+				Color = Color3.fromRGB(60, 60, 64),
+				Material = Enum.Material.Metal,
+			})
+			chain:SetAttribute("Dx", cx)
+			table.insert(e.body, chain)
+		end
+		-- свет вниз и искры при ударе
+		local light = Instance.new("SurfaceLight")
+		light.Face = Enum.NormalId.Bottom
+		light.Color = Color3.fromRGB(220, 240, 255)
+		light.Brightness = 2
+		light.Range = 14
+		light.Angle = 120
+		light.Parent = rail
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "Sparks"
+		sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		sparks.Rate = 0
+		sparks.Speed = NumberRange.new(6, 16)
+		sparks.SpreadAngle = Vector2.new(80, 80)
+		sparks.EmissionDirection = Enum.NormalId.Bottom
+		sparks.Lifetime = NumberRange.new(0.3, 0.7)
+		sparks.Acceleration = Vector3.new(0, -40, 0)
+		sparks.Size = NumberSequence.new(0.25, 0)
+		sparks.LightEmission = 1
+		sparks.Color = ColorSequence.new(Color3.fromRGB(255, 220, 140))
+		sparks.Parent = rail
 	elseif e.kind == "Fire" then
 		local d = HZ.FireRadius * 2
 		warning(e, d + 1, d + 1, 0.1)
@@ -301,14 +377,29 @@ local function build(part: BasePart): Entry
 	return e
 end
 
--- где сейчас лежит/падает шкафчик (низ, от верха плитки)
+-- где сейчас лежит/падает шкафчик (низ, от верха плитки). Падает рано и лежит к LockerFallAt
 local function lockerBottom(t: number): number
 	local fall = 0.35
-	if t < HZ.Warn then
+	local start = HZ.LockerFallAt - fall
+	if t < start then
 		return 22 + math.sin(t * 40) * 0.15 -- висит под потолком и дрожит
 	end
-	local k = math.clamp((t - HZ.Warn) / fall, 0, 1)
+	local k = math.clamp((t - start) / fall, 0, 1)
 	return 22 * (1 - k * k)
+end
+
+-- низ лампы над плиткой: висит у фермы и мигает, падает, отскакивает на цепях и качается
+local function lampBottom(t: number): number
+	local fall = 0.35
+	if t < HZ.LampDropAt then
+		return 21.4
+	end
+	local k = (t - HZ.LampDropAt) / fall
+	if k < 1 then
+		return 21.4 + (HZ.LampY - 21.4) * k * k
+	end
+	local after = t - HZ.LampDropAt - fall
+	return HZ.LampY - 0.7 * math.exp(-after * 6) * math.cos(after * 20)
 end
 
 -- где игрок по дорожке и как быстро бежит (для поезда)
@@ -359,9 +450,23 @@ local function update(e: Entry, t: number)
 		if e.kind == "Train" then
 			e.sounded = true
 			Sfx.play("Horn", { at = spot + Vector3.new(e.side * 40, 0, 0) })
-		elseif t >= HZ.Warn + (if e.kind == "Locker" then 0.3 else 0) then
+		elseif e.kind == "Locker" then
+			if t >= HZ.LockerFallAt then
+				e.sounded = true
+				Sfx.play("Metal", { at = spot })
+			end
+		elseif e.kind == "Lamp" then
+			if t >= HZ.LampDropAt + 0.35 then
+				e.sounded = true
+				Sfx.play("Metal", { at = spot + Vector3.new(0, 4, 0), pitch = 1.45 })
+				local sp = e.body[1] and e.body[1]:FindFirstChild("Sparks") :: ParticleEmitter?
+				if sp then
+					sp:Emit(40)
+				end
+			end
+		elseif t >= HZ.Warn then
 			e.sounded = true
-			Sfx.play(if e.kind == "Locker" then "Metal" else "Fire", { at = spot })
+			Sfx.play("Fire", { at = spot })
 		end
 	end
 	-- предупреждение мигает, после срабатывания гаснет
@@ -389,6 +494,28 @@ local function update(e: Entry, t: number)
 			else
 				part.CFrame =
 					at(e.x + (part:GetAttribute("Dx") or 0), b + HZ.LockerHeight + 0.02, e.p)
+			end
+		end
+	elseif e.kind == "Lamp" then
+		local b = lampBottom(t)
+		local sway = math.sin(t * 2.6) * math.rad(2.5) * (if t > HZ.LampDropAt + 0.35 then 1 else 0)
+		local base = at(e.x, b, e.p) * CFrame.Angles(sway, 0, 0)
+		-- мигает перед падением и пару раз после удара, потом горит ровно
+		local flick = (t < HZ.LampDropAt + 0.7) and (math.noise(t * 14, e.index) > 0.15)
+		for _, part in e.body do
+			local dx, dy, dz = part:GetAttribute("Dx") or 0, part:GetAttribute("Dy") or 0, part:GetAttribute("Dz") or 0
+			if part.Name == "LampChain" then
+				local top = 22.4
+				local len = math.max(0.2, top - (b + 1.1))
+				part.Size = Vector3.new(0.12, len, 0.12)
+				part.CFrame = at(e.x + dx, b + 1.1 + len / 2, e.p)
+			else
+				if part.Name == "LampTube" then
+					part.CFrame = base * CFrame.new(dx, dy, dz)
+					part.Transparency = if flick then 0.85 else 0
+				else
+					part.CFrame = base * CFrame.new(dx, dy, dz)
+				end
 			end
 		end
 	elseif e.kind == "Fire" then
@@ -436,7 +563,9 @@ local alertLabel: TextLabel
 -- игрок бежит в -Z, значит +X у него справа
 local function alertText(e: Entry): string
 	if e.kind == "Locker" then
-		return "! LOCKERS FALLING: JUMP !"
+		return if State.touchMode then "! LOCKERS: JUMP OVER !" else "! LOCKERS: JUMP OVER (SPACE) !"
+	elseif e.kind == "Lamp" then
+		return if State.touchMode then "! LAMPS: SLIDE UNDER !" else "! LAMPS: SLIDE UNDER (C) !"
 	elseif e.kind == "Fire" then
 		return if e.side > 0 then "! FIRE: GO LEFT !" else "! FIRE: GO RIGHT !"
 	end
@@ -449,6 +578,9 @@ local function alertFor(e: Entry, t: number, pp: number?): boolean
 	end
 	if e.kind == "Train" then
 		return (e.tail - (e.x - e.side * HZ.TrainClear)) * e.side > 0
+	end
+	if e.kind == "Locker" or e.kind == "Lamp" then
+		return true -- лежат и висят, пока не пробежал мимо
 	end
 	return t < HZ.Warn
 end
@@ -478,7 +610,11 @@ local function hit(e: Entry, root: BasePart, pp: number)
 end
 
 local function check(e: Entry, t: number, root: BasePart)
-	local guard = if e.kind == "Train" then HZ.Warn - 0.45 else HZ.Warn - 0.05
+	local guard = if e.kind == "Train"
+		then HZ.Warn - 0.45
+		elseif e.kind == "Locker" then HZ.LockerFallAt
+		elseif e.kind == "Lamp" then HZ.LampDropAt + 0.3
+		else HZ.Warn - 0.05
 	if e.hit or t < guard or os.clock() < State.stunUntil then
 		return
 	end
@@ -488,7 +624,21 @@ local function check(e: Entry, t: number, root: BasePart)
 	local pp = o.Z - pos.Z
 	local feet = pos.Y - 3 - o.Y
 	local head = pos.Y + 2 - o.Y
-	if e.kind == "Locker" then
+	if e.kind == "Lamp" then
+		local inside = math.abs(pp - e.p) < 1.8
+			and math.abs(lx - e.x) < e.w / 2 + 0.5
+			and feet < HZ.LampY + 6
+		if inside then
+			if State.sliding() then
+				if not e.slid then
+					e.slid = true
+					Net.event("Ability"):FireServer("Slide", e.index)
+				end
+			else
+				hit(e, root, pp)
+			end
+		end
+	elseif e.kind == "Locker" then
 		local b = lockerBottom(t)
 		if
 			math.abs(pp - e.p) < 3

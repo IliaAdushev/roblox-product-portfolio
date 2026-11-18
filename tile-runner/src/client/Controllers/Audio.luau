@@ -46,9 +46,9 @@ function Audio.start()
 		end
 	end)
 
+	-- звон стекла играет Scenery в момент, когда оно разбилось (от кулака или телом)
 	Net.event("Portal").OnClientEvent:Connect(function()
-		Sfx.play("Shatter")
-		Sfx.play("Whoosh", { pitch = 0.7 })
+		Sfx.play("Whoosh", { pitch = 0.7, volume = 0.15 })
 	end)
 	Net.event("Result").OnClientEvent:Connect(function(r)
 		if r and (r.money or 0) > 0 then

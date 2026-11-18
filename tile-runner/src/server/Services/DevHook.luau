@@ -10,6 +10,8 @@
 --   game.ServerStorage.TR_Dev:Invoke("auto", true)        -- автопилот (клиент сам бежит и прыгает)
 --   game.ServerStorage.TR_Dev:Invoke("state")             -- атрибуты игрока
 --   game.ServerStorage.TR_Dev:Invoke("stop")              -- закончить забег
+--   game.ServerStorage.TR_Dev:Invoke("kind", "Lamp")      -- в школе только эта опасность (Locker / Lamp)
+--   game.ServerStorage.TR_Dev:Invoke("ghost", true)       -- показать свою копию-призрака рядом (тест пати)
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -62,6 +64,13 @@ function DevHook.init(_, services)
 			return "ok"
 		elseif cmd == "auto" then
 			p:SetAttribute("TR_DevAuto", a == true)
+			return "ok"
+		elseif cmd == "kind" then
+			local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+			Config.Hazards.Kinds.School = if a then { a } else { "Locker", "Lamp" }
+			return "ok"
+		elseif cmd == "ghost" then
+			p:SetAttribute("TR_DevGhost", a == true)
 			return "ok"
 		elseif cmd == "stop" then
 			Runs.stop(p, "fall")

@@ -188,7 +188,8 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 		and tile.i - gen.lastHazard >= hz.MinTilesBetween
 		and rng:NextNumber() < hz.Chance
 	then
-		tile.hazard = hz.Kinds[loc]
+		local kinds = hz.Kinds[loc] or { "Locker" }
+		tile.hazard = kinds[rng:NextInteger(1, #kinds)]
 		tile.hazSide = if rng:NextNumber() < 0.5 then -1 else 1
 		tile.len = math.max(tile.len, hz.MinTileLen * s)
 		gen.lastHazard = tile.i

@@ -27,13 +27,15 @@ local HINTS = {
 	Fog = { key = "", text = "The fog is chasing you and it gets faster. Don't slow down!" },
 	Style = { key = "", text = "Every trick raises your style. Money = distance × style" },
 	Wall = { key = "", text = "Too far to jump! Jump next to the wall to run along it" },
-	Hazard_Locker = { key = "SPACE", text = "A locker is falling! Jump over it, or it stuns you" },
+	Hazard_Locker = { key = "SPACE", text = "Lockers fell across the road! Jump over them, or you get stunned" },
+	Hazard_Lamp = { key = "C", text = "Lamps are falling! Slide under them (C or Ctrl)" },
 	Hazard_Fire = { key = "A D", text = "Fire from the gap! Go around it on the other side" },
 	Hazard_Train = {
 		key = "A D",
 		text = "Train! Jump the gap behind its last car, on the side it came from",
 	},
-	Portal = { key = "", text = "Glass portal ahead: smash through to a new location!" },
+	Portal = { key = "CLICK", text = "Glass portal ahead: punch it (Click or E) to smash through!" },
+	Surge = { key = "R", text = "Portal passed! Press R once for a big SURGE of speed" },
 	Shop = { key = "", text = "Spend your money in the SHOP: double jump, dash, revive..." },
 }
 
@@ -75,7 +77,8 @@ local function display(id: string)
 	-- на телефоне вместо клавиш названия своих кнопок
 	local key = h.key
 	if State.touchMode then
-		key = ({ SPACE = "JUMP", ["A D"] = "◀ ▶", W = "AUTO" })[key] or key
+		key = ({ SPACE = "JUMP", ["A D"] = "◀ ▶", W = "AUTO", C = "SLIDE", CLICK = "PUNCH", R = "SURGE" })[key]
+			or key
 	end
 	keyLabel.Text = key
 	keyLabel.Visible = h.key ~= ""
@@ -150,6 +153,9 @@ local function step()
 		end
 		if jumps >= 6 then
 			want("Style")
+		end
+		if player:GetAttribute("TR_Surge") == true then
+			want("Surge", true)
 		end
 		scanTrack(pp)
 	elseif s == "lobby" then

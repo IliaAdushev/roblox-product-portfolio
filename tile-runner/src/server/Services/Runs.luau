@@ -29,11 +29,25 @@ local Runs = {}
 
 local PlayerData, Lobby
 
+-- Откуда берутся плитки. У одиночного забега свой источник, у пати общий: все бегут по
+-- одинаковым плиткам (каждый по своей копии на своей полосе), поэтому видят друг друга
+-- на той же дорожке, но друг другу не мешают.
+type Source = {
+	gen: TrackGen.Gen,
+	tiles: { [number]: TrackGen.Tile },
+	seed: number,
+	buildLoc: string, -- в какой локации строятся новые плитки
+	locT: number?, -- когда первый из игроков попал в текущую локацию
+	portalP: number?, -- построенный, но ещё никем не пройденный портал
+	members: number,
+}
+
 type Run = {
 	player: Player,
 	slot: number,
 	origin: Vector3, -- верх стартовой плитки, центр её начала
-	gen: TrackGen.Gen,
+	src: Source,
+	built: number, -- номер последней построенной у себя плитки
 	folder: Folder,
 	tiles: { [number]: { tile: TrackGen.Tile, part: BasePart } },
 	firstAlive: number,
@@ -48,9 +62,12 @@ type Run = {
 	ended: boolean,
 	seed: number,
 	loc: string, -- где сейчас игрок
-	buildLoc: string, -- в какой локации строятся новые плитки
-	locT: number?, -- когда игрок попал в текущую локацию
-	portal: { p: number, to: string, part: BasePart? }?, -- построенный, но ещё не пройденный портал
+	portalQ: { { p: number, to: string } }, -- построенные, но ещё не пройденные порталы
+	punchedP: number?, -- по какому порталу уже ударил (стекло разбито кулаком)
+	lastPunch: number,
+	surge: boolean, -- есть рывок после портала
+	surgeUntil: number?,
+	slid: { [number]: boolean }, -- под какими лампами уже проскользил
 	portals: number,
 	bonus: number, -- прибавка скорости сверх прыжков (бег по стене), сбрасывается станом
 	walls: { [number]: boolean }, -- за какие стены уже дали Wall Run
@@ -71,7 +88,8 @@ local Shop
 
 -- текущая скорость: прыжки + бонусы (стена, ускорение) + пассивка
 local function speedOf(run: Run): number
-	return Rules.speed(run.jumps, run.bonus + run.passive)
+	local surge = if run.surgeUntil then Config.Surge.Speed else 0
+	return Rules.speed(run.jumps, run.bonus + run.passive + surge)
 end
 local usedSlots: { [number]: boolean } = {}
 
@@ -121,6 +139,9 @@ end
 local function buildTile(run: Run, tile: TrackGen.Tile)
 	local part = Locations.build(run.origin, tile, run.folder, run.seed)
 	run.tiles[tile.i] = { tile = tile, part = part }
+	if tile.portal then
+		table.insert(run.portalQ, { p = tile.p0 + 2, to = tile.loc })
+	end
 	if tile.hazard then
 		run.hazards[tile.i] = { p = part:GetAttribute("HazP"), kind = tile.hazard }
 	end
@@ -137,29 +158,39 @@ local function otherLoc(rng: Random, cur: string?): string
 	return list[rng:NextInteger(1, #list)]
 end
 
--- следующая плитка: обычная в текущей локации или портал в новую.
--- Портал ставим так, чтобы игрок добежал до него примерно через PortalSeconds в локации.
-local function nextTile(run: Run, playerP: number, now: number): TrackGen.Tile
-	local scale = run.speed / Config.Move.BaseSpeed
-	if run.locT and not run.portal then
-		local inLoc = now - run.locT
-		local ahead = (run.gen.nextP - playerP) / math.max(run.speed, 1)
-		if inLoc + ahead >= Config.Locations.PortalSeconds then
-			local to = otherLoc(run.gen.rng, run.buildLoc)
-			run.buildLoc = to
-			local tile = TrackGen.next(run.gen, scale, TrackGen.optsFor(to, true))
-			run.portal = { p = tile.p0 + 2, to = to }
-			return tile
+-- плитка номер i из источника (если её ещё нет, генерируем): обычная в текущей локации
+-- или портал в новую. Портал ставим так, чтобы игрок добежал до него примерно через
+-- PortalSeconds в локации.
+local function sourceTile(src: Source, i: number, playerP: number, speed: number, now: number): TrackGen.Tile
+	while src.gen.index < i do
+		local scale = speed / Config.Move.BaseSpeed
+		local tile: TrackGen.Tile? = nil
+		if src.locT and not src.portalP then
+			local inLoc = now - src.locT
+			local ahead = (src.gen.nextP - playerP) / math.max(speed, 1)
+			if inLoc + ahead >= Config.Locations.PortalSeconds then
+				local to = otherLoc(src.gen.rng, src.buildLoc)
+				src.buildLoc = to
+				tile = TrackGen.next(src.gen, scale, TrackGen.optsFor(to, true))
+				src.portalP = (tile :: TrackGen.Tile).p0 + 2
+			end
 		end
+		local t = tile or TrackGen.next(src.gen, scale, TrackGen.optsFor(src.buildLoc))
+		src.tiles[t.i] = t
 	end
-	return TrackGen.next(run.gen, scale, TrackGen.optsFor(run.buildLoc))
+	return src.tiles[i]
 end
 
 -- достроить дорожку вперёд и убрать то, что далеко за туманом
 local function maintain(run: Run, playerP: number, fogP: number, now: number)
 	local t = Config.Track
-	while run.gen.nextP < playerP + t.AheadDistance do
-		buildTile(run, nextTile(run, playerP, now))
+	while true do
+		local tile = sourceTile(run.src, run.built + 1, playerP, run.speed, now)
+		if tile.p0 >= playerP + t.AheadDistance then
+			break
+		end
+		buildTile(run, tile)
+		run.built = tile.i
 	end
 	while true do
 		local e = run.tiles[run.firstAlive]
@@ -177,6 +208,8 @@ local function publishStyle(run: Run)
 	local p = run.player
 	p:SetAttribute("TR_Jumps", run.jumps)
 	p:SetAttribute("TR_Speed", run.speed)
+	p:SetAttribute("TR_Surge", run.surge)
+	p:SetAttribute("TR_SurgeUntil", run.surgeUntil)
 	p:SetAttribute("TR_Actions", run.actions)
 	p:SetAttribute("TR_Mult", Rules.mult(run.actions))
 	p:SetAttribute("TR_Chain", table.concat(run.chain, " + "))
@@ -256,7 +289,10 @@ local function endRun(run: Run, reason: string)
 		newBestDist = false,
 	}
 
+	run.src.members -= 1
 	if p.Parent then
+		p:SetAttribute("TR_Surge", nil)
+		p:SetAttribute("TR_SurgeUntil", nil)
 		local d = PlayerData.get(p)
 		if d then
 			result.newBestTime = time > d.BestTime
@@ -303,7 +339,22 @@ function Runs.addMoney(p: Player, amount: number)
 end
 Runs.moneyHook = nil :: ((Player, number) -> ())?
 
-local function begin(p: Player, startLoc: string?)
+local function newSource(startLoc: string?): Source
+	local seed = math.random(1, 2 ^ 30)
+	local rng = Random.new(seed)
+	local loc = if startLoc and Config.Locations[startLoc] then startLoc else otherLoc(rng, nil)
+	return {
+		gen = TrackGen.new(seed),
+		tiles = {},
+		seed = seed,
+		buildLoc = loc,
+		locT = nil,
+		portalP = nil,
+		members = 0,
+	}
+end
+
+local function begin(p: Player, startLoc: string?, shared: Source?)
 	if runs[p] or p:GetAttribute("TR_State") ~= "lobby" then
 		return
 	end
@@ -324,14 +375,16 @@ local function begin(p: Player, startLoc: string?)
 			return f
 		end)()
 
-	local seed = math.random(1, 2 ^ 30)
-	local rng = Random.new(seed)
-	local loc = if startLoc and Config.Locations[startLoc] then startLoc else otherLoc(rng, nil)
+	local src = shared or newSource(startLoc)
+	src.members += 1
+	local seed = src.seed
+	local loc = src.buildLoc
 	local run: Run = {
 		player = p,
 		slot = slot,
 		origin = Vector3.new(t.FirstLaneX + (slot - 1) * t.LaneSpacing, t.Y, 0),
-		gen = TrackGen.new(seed),
+		src = src,
+		built = -1,
 		folder = folder,
 		tiles = {},
 		firstAlive = 0,
@@ -346,9 +399,12 @@ local function begin(p: Player, startLoc: string?)
 		ended = false,
 		seed = seed,
 		loc = loc,
-		buildLoc = loc,
-		locT = nil,
-		portal = nil,
+		portalQ = {},
+		punchedP = nil,
+		lastPunch = -1e9,
+		surge = false,
+		surgeUntil = nil,
+		slid = {},
 		portals = 0,
 		bonus = 0,
 		walls = {},
@@ -387,7 +443,9 @@ local function begin(p: Player, startLoc: string?)
 			return
 		end
 		run.t0 = workspace:GetServerTimeNow()
-		run.locT = run.t0
+		if not run.src.locT then
+			run.src.locT = run.t0
+		end
 		p:SetAttribute("TR_T0", run.t0)
 		setState(p, "run")
 		local hum = humanoidOf(p)
@@ -518,7 +576,7 @@ local function onHit(p: Player, index: any)
 	end
 	local now = workspace:GetServerTimeNow()
 	local hz = Config.Hazards
-	if now < h.t0 + hz.Warn - 0.5 then
+	if now < h.t0 + 0.4 then
 		return reject(p, "hazard too early")
 	end
 	local pp = progressOf(run, hrp.Position)
@@ -532,20 +590,36 @@ local function onHit(p: Player, index: any)
 	stunEvent:Fire(p, h.kind)
 end
 
--- пролетел стекло портала: новая локация, +Portal в комбо, клиенту замедление
+-- пролетел стекло портала: новая локация, клиенту замедление и осколки.
+-- Разбил кулаком (Punch незадолго до стекла): +Portal Punch в комбо.
+-- Влетел без удара: стекло бьёт тебя, комбо-цепочка сгорает (скорость остаётся).
+-- После любого портала можно один раз сделать рывок (Surge).
 local function crossPortal(run: Run, now: number)
-	local portal = run.portal
+	local portal = table.remove(run.portalQ, 1)
 	if not portal then
 		return
 	end
 	local p = run.player
-	run.portal = nil
+	local src = run.src
+	if src.portalP == portal.p then
+		-- первый из пати, кто прошёл: дальше считаем время в новой локации
+		src.portalP = nil
+		src.locT = now
+	end
 	run.loc = portal.to
-	run.locT = now
 	run.portals += 1
+	local punched = run.punchedP == portal.p
+	run.punchedP = nil
+	run.surge = true
 	p:SetAttribute("TR_Loc", portal.to)
-	Runs.addAction(p, "Portal")
-	Net.event("Portal"):FireClient(p, portal.to)
+	if punched then
+		Runs.addAction(p, "Portal Punch")
+	else
+		run.actions = 0
+		table.clear(run.chain)
+		publishStyle(run)
+	end
+	Net.event("Portal"):FireClient(p, portal.to, punched)
 	portalEvent:Fire(p, portal.to, run.portals)
 	-- стекло разбивает клиент у себя, сервер просто убирает его чуть позже
 	for _, e in run.tiles do
@@ -605,8 +679,8 @@ local function revive(run: Run)
 	-- пауза не считается во время забега
 	local pause = now - pending.at
 	run.t0 = (run.t0 :: number) + pause
-	if run.locT then
-		run.locT += pause
+	if run.src.locT and run.src.members <= 1 then
+		run.src.locT += pause
 	end
 	p:SetAttribute("TR_T0", run.t0)
 	local hrp = hrpOf(p)
@@ -666,7 +740,7 @@ end
 -- Двигает персонажа клиент, сервер проверяет, что способность куплена и не чаще, чем можно,
 -- и записывает трюк в комбо.
 
-local function onAbility(p: Player, name: any)
+local function onAbility(p: Player, name: any, arg: any)
 	local run = runs[p]
 	if not run or run.ended or not run.t0 or run.pending then
 		return
@@ -693,6 +767,44 @@ local function onAbility(p: Player, name: any)
 				h.WalkSpeed = run.speed
 			end
 			Runs.addAction(p, "Boost")
+		end
+	elseif name == "Punch" then
+		if now - run.lastPunch < Config.Punch.Cooldown - 0.15 then
+			return
+		end
+		run.lastPunch = now
+		-- рядом стекло портала: удар его разбивает
+		local portal = run.portalQ[1]
+		local hrp = hrpOf(p)
+		if portal and hrp then
+			local pp = progressOf(run, hrp.Position)
+			local d = portal.p - pp
+			if d > -4 and d < Config.Punch.PortalReach + 8 + run.speed * 0.3 then
+				run.punchedP = portal.p
+			end
+		end
+	elseif name == "Surge" then
+		if run.surge then
+			run.surge = false
+			run.surgeUntil = now + Config.Surge.Seconds
+			run.speed = speedOf(run)
+			local h = humanoidOf(p)
+			if h then
+				h.WalkSpeed = run.speed
+			end
+			Runs.addAction(p, "Surge")
+		end
+	elseif name == "Slide" and typeof(arg) == "number" then
+		-- проскользил под лампой: трюк в комбо (одна лампа = один раз)
+		local i = math.floor(arg)
+		local h = run.hazards[i]
+		local hrp = hrpOf(p)
+		if h and h.kind == "Lamp" and h.t0 and not h.hit and not run.slid[i] and hrp then
+			local pp = progressOf(run, hrp.Position)
+			if math.abs(pp - h.p) < 10 + run.speed * 0.3 then
+				run.slid[i] = true
+				Runs.addAction(p, "Slide")
+			end
 		end
 	end
 end
@@ -723,8 +835,15 @@ local function tick()
 			local fog = Rules.fogP(now - run.t0, run.fogDelay)
 			maintain(run, pp, fog, now)
 			triggerHazards(run, pp, now)
-			if run.portal and pp >= run.portal.p then
+			local nextPortal = run.portalQ[1]
+			if nextPortal and pp >= nextPortal.p then
 				crossPortal(run, now)
+			end
+			if run.surgeUntil and now >= run.surgeUntil then
+				run.surgeUntil = nil
+				run.speed = speedOf(run)
+				h.WalkSpeed = run.speed
+				publishStyle(run)
 			end
 			local locCfg = Config.Locations[run.loc]
 			local depth = (locCfg and locCfg.FallDeathDepth) or Config.Move.FallDeathDepth
@@ -766,6 +885,10 @@ end
 
 function Runs.start()
 	Net.event("Begin").OnServerEvent:Connect(function(p)
+		-- в пати старт жмёт только лидер, и бегут все (Party.onBegin решает)
+		if Runs.partyHook and Runs.partyHook(p) then
+			return
+		end
 		begin(p) -- стартовую локацию клиент не выбирает
 	end)
 	Net.event("Landed").OnServerEvent:Connect(onLanded)
@@ -774,7 +897,7 @@ function Runs.start()
 	Net.event("Ability").OnServerEvent:Connect(onAbility)
 	Net.event("Revive").OnServerEvent:Connect(onRevive)
 	-- настройки (вкл/выкл) и подсказки обучения: ("Hint", id) показана, ("ResetHints") показать заново
-	local BOOL_SETTINGS = { AutoRun = true, SpeedFov = true, WallTilt = true }
+	local BOOL_SETTINGS = { AutoRun = true, SpeedFov = true, WallTilt = true, Shake = true }
 	Net.event("Setting").OnServerEvent:Connect(function(p, name, value)
 		if BOOL_SETTINGS[name] and typeof(value) == "boolean" then
 			PlayerData.update(p, function(d)
@@ -823,6 +946,16 @@ function Runs.start()
 	end)
 	RunService.Heartbeat:Connect(tick)
 	Runs.begin = begin
+end
+
+Runs.partyHook = nil :: ((Player) -> boolean)?
+
+-- забег для пати: все игроки стартуют одновременно на одинаковых плитках (общий источник)
+function Runs.beginGroup(players: { Player }, startLoc: string?)
+	local src = newSource(startLoc)
+	for _, p in players do
+		begin(p, startLoc, src)
+	end
 end
 
 return Runs

@@ -94,6 +94,8 @@ function Camera.start()
 		if player:GetAttribute("TR_Set_SpeedFov") == false then
 			target = BASE_FOV -- настройка: без расширения обзора на скорости
 		end
+		-- скольжение и рывок расширяют обзор сверху (ставит CameraFx)
+		target = math.min(target + State.fovExtra, MAX_FOV + 14)
 		local cam = workspace.CurrentCamera
 		cam.FieldOfView += (target - cam.FieldOfView) * math.min(1, dt * 3)
 	end)

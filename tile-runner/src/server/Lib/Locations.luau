@@ -74,36 +74,6 @@ local function box(ctx: Ctx, size: Vector3, x: number, y: number, p: number, pro
 	return deco(ctx, props)
 end
 
--- светящиеся полоски по краям плитки (как в Ghostrunner): дыру видно издалека
-local function edgeStrips(ctx: Ctx, color: Color3, sides: boolean)
-	local tile, t = ctx.tile, Config.Track
-	if not t.EdgeStrips or tile.i == 0 then
-		return
-	end
-	local part = ctx.part
-	for _, sign in { -1, 1 } do
-		deco(ctx, {
-			Name = "Edge",
-			Size = Vector3.new(tile.width, 0.12, 0.5),
-			CFrame = part.CFrame
-				* CFrame.new(0, t.Thickness / 2 + 0.05, sign * (tile.len / 2 - 0.25)),
-			Color = color,
-			Material = Enum.Material.Neon,
-		})
-		if sides then
-			deco(ctx, {
-				Name = "Edge",
-				Size = Vector3.new(0.35, 0.12, tile.len),
-				CFrame = part.CFrame
-					* CFrame.new(sign * (tile.width / 2 - 0.18), t.Thickness / 2 + 0.05, 0),
-				Color = color,
-				Material = Enum.Material.Neon,
-				Transparency = 0.3,
-			})
-		end
-	end
-end
-
 -- склон горы вдоль дороги: клин, высокий край дальше от дороги (side = сторона)
 local function ridge(ctx: Ctx, x: number, y: number, p: number, size: Vector3, side: number, props)
 	props = props or {}
@@ -712,6 +682,8 @@ local function schoolScene(ctx: Ctx)
 	end
 end
 
+local schoolFloor, hellFloor, roofFloor, portalGlass
+
 local function school(ctx: Ctx)
 	local part = ctx.part
 	part.Color = if ctx.tile.i % 2 == 0
@@ -719,6 +691,7 @@ local function school(ctx: Ctx)
 		else Color3.fromRGB(206, 197, 178)
 	part.Material = Enum.Material.SmoothPlastic
 	brokenSlab(ctx)
+	schoolFloor(ctx)
 	schoolScene(ctx)
 end
 
@@ -847,7 +820,7 @@ local function hellTile(ctx: Ctx)
 	local w, l = tile.width, tile.len
 	part.Color = HELLSTONE:Lerp(HELLSTONE_DARK, rng:NextNumber(0, 0.25))
 	part.Material = Enum.Material.Rock
-	edgeStrips(ctx, Color3.fromRGB(255, 70, 20), false)
+	hellFloor(ctx)
 	local top = t.Thickness / 2 + 0.03
 	-- трещины по верху: светятся сквозь камень
 	for _ = 1, math.clamp(math.floor(w * l / 90), 2, 6) do
@@ -913,9 +886,8 @@ local function hellTile(ctx: Ctx)
 		Name = "HotBase",
 		Size = Vector3.new(w * 0.92, 2, l * 0.92),
 		CFrame = part.CFrame * CFrame.new(0, LAVA_Y + 1 + t.Thickness / 2, 0),
-		Color = Color3.fromRGB(255, 70, 10),
-		Material = Enum.Material.Neon,
-		Transparency = 0.2,
+		Color = Color3.fromRGB(120, 40, 20),
+		Material = Enum.Material.CrackedLava, -- раскалённый камень, а не светящаяся рамка
 	})
 end
 
@@ -1578,6 +1550,7 @@ local function vehicle(ctx: Ctx)
 	end
 	local top = t.Thickness / 2 -- верх крыши в осях плитки
 	local glass = Color3.fromRGB(26, 32, 42)
+	roofFloor(ctx, bus)
 	-- край крыши тёмной окантовкой: видно, где кончается машина
 	for _, sx in { -1, 1 } do
 		d("RoofRim", Vector3.new(0.5, 0.1, l - 0.2), rel(sx * (w / 2 - 0.25), top + 0.05, 0), dark)
@@ -1798,6 +1771,278 @@ local function parking(ctx: Ctx)
 	parkingScene(ctx)
 end
 
+
+---------------------------------------------------------------- детали пола на плитках
+-- Всё тонкое и сквозное (CanCollide/CanQuery выключены): бегаешь как по ровной плитке,
+-- а глазу есть за что зацепиться. top = верх плитки в её осях.
+
+local function topCF(ctx: Ctx, x: number, z: number, h: number, yaw: number?): CFrame
+	return ctx.part.CFrame
+		* CFrame.new(x, Config.Track.Thickness / 2 + h / 2 + 0.01, z)
+		* CFrame.Angles(0, yaw or 0, 0)
+end
+
+-- сколы по переднему и заднему краю: видно, что это обломок пола, и где кончается плитка
+local function chippedEdges(ctx: Ctx, color: Color3, mat: Enum.Material)
+	local tile, rng = ctx.tile, ctx.rng
+	local w, l = tile.width, tile.len
+	for _, e in { -1, 1 } do
+		local x = -w / 2
+		while x < w / 2 - 0.5 do
+			local cw = rng:NextNumber(1.2, 3.6)
+			local depth = rng:NextNumber(0.35, 1.3)
+			local cx = math.min(x + cw / 2, w / 2 - cw / 2)
+			deco(ctx, {
+				Name = "Chip",
+				Size = Vector3.new(cw, 0.06, depth),
+				CFrame = topCF(ctx, cx, e * (l / 2 - depth / 2), 0.06),
+				Color = color,
+				Material = mat,
+			})
+			x += cw + rng:NextNumber(0.4, 2.5)
+		end
+	end
+end
+
+-- школа: линолеум квадратами, полоса коридора, потёртости, бумажки, книги, банки
+function schoolFloor(ctx: Ctx)
+	local tile, rng = ctx.tile, ctx.rng
+	if tile.i < 0 then
+		return
+	end
+	local w, l = tile.width, tile.len
+	local grout = Color3.fromRGB(150, 140, 122)
+	local step = 4
+	-- швы плитки
+	local nx = math.floor(w / step)
+	for k = 1, nx - 1 do
+		deco(ctx, {
+			Name = "Seam",
+			Size = Vector3.new(0.1, 0.03, l - 0.6),
+			CFrame = topCF(ctx, -w / 2 + k * (w / nx), 0, 0.03),
+			Color = grout,
+		})
+	end
+	local nz = math.floor(l / step)
+	for k = 1, nz - 1 do
+		deco(ctx, {
+			Name = "Seam",
+			Size = Vector3.new(w - 0.6, 0.03, 0.1),
+			CFrame = topCF(ctx, 0, -l / 2 + k * (l / nz), 0.03),
+			Color = grout,
+		})
+	end
+	-- цветные квадраты, как в школьном коридоре (шахматкой по краю полосы)
+	local cw, cl = w / nx, l / nz
+	local accent = if rng:NextNumber() < 0.5
+		then Color3.fromRGB(120, 32, 40)
+		else Color3.fromRGB(40, 70, 130)
+	for _ = 1, rng:NextInteger(2, 5) do
+		local ix, iz = rng:NextInteger(0, nx - 1), rng:NextInteger(0, nz - 1)
+		deco(ctx, {
+			Name = "AccentTile",
+			Size = Vector3.new(cw - 0.25, 0.025, cl - 0.25),
+			CFrame = topCF(ctx, -w / 2 + (ix + 0.5) * cw, -l / 2 + (iz + 0.5) * cl, 0.025),
+			Color = accent:Lerp(Color3.fromRGB(200, 190, 170), 0.15),
+		})
+	end
+	-- полоса коридора вдоль плитки
+	if rng:NextNumber() < 0.6 then
+		local sx = rng:NextNumber(-0.3, 0.3) * w
+		deco(ctx, {
+			Name = "HallStripe",
+			Size = Vector3.new(0.9, 0.035, l - 0.4),
+			CFrame = topCF(ctx, sx, 0, 0.035),
+			Color = accent,
+		})
+		deco(ctx, {
+			Name = "HallStripe",
+			Size = Vector3.new(0.3, 0.035, l - 0.4),
+			CFrame = topCF(ctx, sx + 1.1, 0, 0.035),
+			Color = Color3.fromRGB(235, 190, 60),
+		})
+	end
+	-- потёртости от кроссовок
+	for _ = 1, rng:NextInteger(2, 5) do
+		deco(ctx, {
+			Name = "Scuff",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.02, rng:NextNumber(0.8, 2), rng:NextNumber(0.4, 1)),
+			CFrame = topCF(ctx, rng:NextNumber(-0.4, 0.4) * w, rng:NextNumber(-0.4, 0.4) * l, 0.02)
+				* CFrame.Angles(0, rng:NextNumber(0, 3.14), math.rad(90)),
+			Color = Color3.fromRGB(95, 88, 80),
+			Transparency = 0.5,
+		})
+	end
+	-- мусор после обвала: листы бумаги, тетради, банка, карандаш
+	for _ = 1, rng:NextInteger(2, 6) do
+		local x, z = rng:NextNumber(-0.42, 0.42) * w, rng:NextNumber(-0.42, 0.42) * l
+		local kind = rng:NextInteger(1, 6)
+		if kind <= 3 then
+			deco(ctx, {
+				Name = "Paper",
+				Size = Vector3.new(0.85, 0.02, 1.1),
+				CFrame = topCF(ctx, x, z, 0.02, rng:NextNumber(0, 6.28)),
+				Color = if kind == 3 then Color3.fromRGB(250, 236, 140) else Color3.fromRGB(245, 245, 240),
+			})
+		elseif kind == 4 then
+			deco(ctx, {
+				Name = "Book",
+				Size = Vector3.new(1.1, 0.22, 0.8),
+				CFrame = topCF(ctx, x, z, 0.22, rng:NextNumber(0, 6.28)),
+				Color = POSTER_COLORS[rng:NextInteger(1, #POSTER_COLORS)],
+			})
+		elseif kind == 5 then
+			deco(ctx, {
+				Name = "Can",
+				Shape = Enum.PartType.Cylinder,
+				Size = Vector3.new(0.7, 0.32, 0.32),
+				CFrame = topCF(ctx, x, z, 0.32, rng:NextNumber(0, 6.28)) * CFrame.new(0, 0, 0),
+				Color = Color3.fromRGB(200, 40, 40),
+				Material = Enum.Material.Metal,
+			})
+		else
+			deco(ctx, {
+				Name = "Pencil",
+				Size = Vector3.new(0.08, 0.08, 1),
+				CFrame = topCF(ctx, x, z, 0.08, rng:NextNumber(0, 6.28)),
+				Color = Color3.fromRGB(250, 200, 40),
+			})
+		end
+	end
+	-- решётка вентиляции в полу
+	if rng:NextNumber() < 0.35 then
+		deco(ctx, {
+			Name = "FloorGrate",
+			Size = Vector3.new(2.2, 0.04, 2.2),
+			CFrame = topCF(ctx, rng:NextNumber(-0.3, 0.3) * w, rng:NextNumber(-0.3, 0.3) * l, 0.04),
+			Color = Color3.fromRGB(90, 92, 96),
+			Material = Enum.Material.DiamondPlate,
+		})
+	end
+	-- трещины от удара по краям (тёмные ломаные линии)
+	for _ = 1, rng:NextInteger(1, 3) do
+		local e = if rng:NextNumber() < 0.5 then -1 else 1
+		local cf = topCF(ctx, rng:NextNumber(-0.4, 0.4) * w, e * (l / 2 - 0.4), 0.02)
+			* CFrame.Angles(0, rng:NextNumber(-0.6, 0.6) + (if e > 0 then math.pi else 0), 0)
+		for _ = 1, rng:NextInteger(2, 3) do
+			local seg = rng:NextNumber(1, 2.2)
+			cf = cf * CFrame.new(0, 0, -seg / 2)
+			deco(ctx, {
+				Name = "FloorCrack",
+				Size = Vector3.new(0.12, 0.02, seg),
+				CFrame = cf,
+				Color = Color3.fromRGB(70, 64, 58),
+			})
+			cf = cf * CFrame.new(0, 0, -seg / 2) * CFrame.Angles(0, rng:NextNumber(-0.7, 0.7), 0)
+		end
+	end
+	chippedEdges(ctx, Color3.fromRGB(128, 124, 116), Enum.Material.Concrete)
+end
+
+-- ад: плиты камня разного оттенка, пепел, мелкие камни, серные кристаллы
+function hellFloor(ctx: Ctx)
+	local tile, rng = ctx.tile, ctx.rng
+	if tile.i < 0 then
+		return
+	end
+	local w, l = tile.width, tile.len
+	for _ = 1, math.clamp(math.floor(w * l / 70), 3, 9) do
+		local sw, sl = rng:NextNumber(2.5, 6), rng:NextNumber(2.5, 6)
+		deco(ctx, {
+			Name = "StoneSlab",
+			Size = Vector3.new(sw, 0.08, sl),
+			CFrame = topCF(ctx, rng:NextNumber(-0.5, 0.5) * (w - sw), rng:NextNumber(-0.5, 0.5) * (l - sl), 0.08, rng:NextNumber(-0.4, 0.4)),
+			Color = HELLSTONE:Lerp(HELLSTONE_DARK, rng:NextNumber(0.1, 0.6)),
+			Material = Enum.Material.Rock,
+		})
+	end
+	for _ = 1, rng:NextInteger(1, 3) do
+		deco(ctx, {
+			Name = "Ash",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.03, rng:NextNumber(2, 4.5), rng:NextNumber(2, 4.5)),
+			CFrame = topCF(ctx, rng:NextNumber(-0.35, 0.35) * w, rng:NextNumber(-0.35, 0.35) * l, 0.03) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(38, 32, 30),
+			Material = Enum.Material.Slate,
+			Transparency = 0.25,
+		})
+	end
+	for _ = 1, rng:NextInteger(4, 9) do
+		local r = rng:NextNumber(0.25, 0.7)
+		deco(ctx, {
+			Name = "Pebble",
+			Size = Vector3.new(r * 1.4, r * 0.6, r),
+			CFrame = topCF(ctx, rng:NextNumber(-0.45, 0.45) * w, rng:NextNumber(-0.45, 0.45) * l, r * 0.6, rng:NextNumber(0, 6.28)),
+			Color = HELLSTONE_DARK:Lerp(Color3.fromRGB(20, 10, 10), rng:NextNumber(0, 0.6)),
+			Material = Enum.Material.Basalt,
+		})
+	end
+	if rng:NextNumber() < 0.4 then
+		local cx, cz = rng:NextNumber(-0.35, 0.35) * w, rng:NextNumber(-0.35, 0.35) * l
+		for _ = 1, rng:NextInteger(2, 4) do
+			local h = rng:NextNumber(0.4, 0.9)
+			deco(ctx, {
+				Name = "Sulfur",
+				Class = "WedgePart",
+				Size = Vector3.new(0.3, h, 0.3),
+				CFrame = topCF(ctx, cx + rng:NextNumber(-0.6, 0.6), cz + rng:NextNumber(-0.6, 0.6), h, rng:NextNumber(0, 6.28)),
+				Color = Color3.fromRGB(230, 200, 60),
+				Material = Enum.Material.Glass,
+			})
+		end
+	end
+	chippedEdges(ctx, HELLSTONE_DARK, Enum.Material.Rock)
+end
+
+-- крыша автобуса/фургона: швы панелей, ржавые подтёки, листья, лужа
+function roofFloor(ctx: Ctx, bus: boolean)
+	local tile, rng = ctx.tile, ctx.rng
+	local w, l = tile.width, tile.len
+	local seam = ctx.part.Color:Lerp(Color3.new(0, 0, 0), 0.25)
+	local step = if bus then 3.2 else 2
+	local n = math.floor(l / step)
+	for k = 1, n - 1 do
+		deco(ctx, {
+			Name = "RoofSeam",
+			Size = Vector3.new(w - 1.2, 0.03, if bus then 0.12 else 0.3),
+			CFrame = topCF(ctx, 0, -l / 2 + k * (l / n), 0.03),
+			Color = seam,
+			Material = if bus then Enum.Material.SmoothPlastic else Enum.Material.Metal,
+		})
+	end
+	for _ = 1, rng:NextInteger(1, 3) do
+		deco(ctx, {
+			Name = "Rust",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.03, rng:NextNumber(1, 2.5), rng:NextNumber(0.6, 1.4)),
+			CFrame = topCF(ctx, rng:NextNumber(-0.4, 0.4) * w, rng:NextNumber(-0.4, 0.4) * l, 0.03) * CFrame.Angles(0, rng:NextNumber(0, 3.14), math.rad(90)),
+			Color = Color3.fromRGB(130, 80, 50),
+			Transparency = 0.45,
+		})
+	end
+	for _ = 1, rng:NextInteger(0, 4) do
+		deco(ctx, {
+			Name = "Leaf",
+			Size = Vector3.new(0.5, 0.02, 0.35),
+			CFrame = topCF(ctx, rng:NextNumber(-0.45, 0.45) * w, rng:NextNumber(-0.45, 0.45) * l, 0.02, rng:NextNumber(0, 6.28)),
+			Color = Color3.fromRGB(170 + rng:NextInteger(0, 60), 110, 40),
+		})
+	end
+	if rng:NextNumber() < 0.35 then
+		deco(ctx, {
+			Name = "Puddle",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.02, rng:NextNumber(1.5, 3), rng:NextNumber(2, 4)),
+			CFrame = topCF(ctx, rng:NextNumber(-0.3, 0.3) * w, rng:NextNumber(-0.3, 0.3) * l, 0.02) * CFrame.Angles(0, rng:NextNumber(0, 3.14), math.rad(90)),
+			Color = Color3.fromRGB(60, 70, 85),
+			Material = Enum.Material.Glass,
+			Reflectance = 0.4,
+			Transparency = 0.2,
+		})
+	end
+end
+
 ---------------------------------------------------------------- портал
 
 local LOC_COLORS = {
@@ -1806,53 +2051,165 @@ local LOC_COLORS = {
 	Parking = Color3.fromRGB(255, 220, 90),
 }
 
--- стеклянная стена поперёк дороги у начала плитки за порталом
-local function portalGlass(ctx: Ctx)
+-- Портал: тяжёлая стальная рама поперёк дороги, в ней толстое стекло с переливом
+-- (ForceField за стеклом даёт живую рябь цвета новой локации). Надписей нет: что за ним,
+-- видно сквозь стекло. Стекло разбивают ударом (клиент Scenery рисует осколки).
+local GLASS_W, GLASS_H = 58, 27
+
+function portalGlass(ctx: Ctx)
 	local tile = ctx.tile
 	local p = tile.p0 + 2
 	local color = LOC_COLORS[tile.loc] or Color3.new(1, 1, 1)
 	local gx = tile.x
-	local glass = box(ctx, Vector3.new(60, 28, 0.5), gx, 14, p, {
+	local steel = Color3.fromRGB(46, 48, 54)
+	local steelLight = Color3.fromRGB(92, 96, 104)
+	local yc = GLASS_H / 2
+	local glass = box(ctx, Vector3.new(GLASS_W, GLASS_H, 0.6), gx, yc, p, {
 		Name = "PortalGlass",
-		Color = Color3.fromRGB(190, 230, 255),
+		Color = Color3.fromRGB(200, 225, 240):Lerp(color, 0.35),
 		Material = Enum.Material.Glass,
-		Transparency = 0.45,
-		Reflectance = 0.25,
+		Transparency = 0.38,
+		Reflectance = 0.2,
 	})
 	glass:SetAttribute("P", p)
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Back -- смотрит на игрока (он прибегает со стороны +Z)
-	gui.PixelsPerStud = 20
-	gui.LightInfluence = 0
-	gui.Parent = glass
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 0.4)
-	label.Position = UDim2.fromScale(0, 0.2)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
-	label.TextScaled = true
-	label.TextColor3 = color
-	label.TextTransparency = 0.15
-	label.Text = (Config.Locations[tile.loc] and Config.Locations[tile.loc].Title) or tile.loc
-	label.Parent = gui
-	for _, side in { -1, 1 } do
-		box(
-			ctx,
-			Vector3.new(1.4, 29, 1.4),
-			gx + side * 30.7,
-			14,
-			p,
-			{ Color = color, Material = Enum.Material.Neon }
-		)
+	glass:SetAttribute("W", GLASS_W)
+	glass:SetAttribute("H", GLASS_H)
+	-- живая рябь за стеклом (цвет новой локации)
+	local film = Instance.new("Part")
+	film.Name = "Film"
+	film.Anchored = true
+	film.CanCollide = false
+	film.CanQuery = false
+	film.CanTouch = false
+	film.CastShadow = false
+	film.Material = Enum.Material.ForceField
+	film.Color = color
+	film.Transparency = 0
+	film.Size = Vector3.new(GLASS_W - 0.4, GLASS_H - 0.4, 0.2)
+	film.CFrame = glass.CFrame * CFrame.new(0, 0, -0.5)
+	film.Parent = glass
+	-- блики наискосок: так глаз сразу читает «стекло»
+	for k, d in { { -14, 2.2 }, { -10, 0.9 }, { 12, 1.6 }, { 16, 0.6 } } do
+		local glint = Instance.new("Part")
+		glint.Name = "Glint"
+		glint.Anchored = true
+		glint.CanCollide = false
+		glint.CanQuery = false
+		glint.CanTouch = false
+		glint.CastShadow = false
+		glint.Material = Enum.Material.SmoothPlastic
+		glint.Color = Color3.new(1, 1, 1)
+		glint.Transparency = if k % 2 == 0 then 0.75 else 0.55
+		glint.Size = Vector3.new(d[2], GLASS_H * 1.1, 0.05)
+		glint.CFrame = glass.CFrame * CFrame.new(d[1], 0, 0.36) * CFrame.Angles(0, 0, math.rad(-30))
+		glint.Parent = glass
 	end
-	box(
-		ctx,
-		Vector3.new(62.8, 1.4, 1.4),
-		gx,
-		28.5,
-		p,
-		{ Color = color, Material = Enum.Material.Neon }
-	)
+	-- блёстки, плывущие по стеклу
+	local att = Instance.new("Attachment")
+	att.Parent = glass
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Name = "Sparkle"
+	sparkle.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparkle.Shape = Enum.ParticleEmitterShape.Box
+	sparkle.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	sparkle.Rate = 18
+	sparkle.Lifetime = NumberRange.new(1.2, 2.4)
+	sparkle.Speed = NumberRange.new(0.5, 2)
+	sparkle.SpreadAngle = Vector2.new(180, 180)
+	sparkle.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.3, 0.5),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparkle.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	sparkle.LightEmission = 1
+	sparkle.Parent = glass
+	-- эмиттер берёт форму от детали: шлём частицы по всей плоскости стекла
+	local light = Instance.new("SurfaceLight")
+	light.Face = Enum.NormalId.Back
+	light.Color = color
+	light.Brightness = 1.2
+	light.Range = 18
+	light.Angle = 80
+	light.Parent = glass
+
+	-- рама: две колонны, балка сверху, укосины по углам, внутренний профиль вокруг стекла
+	local hw = GLASS_W / 2
+	for _, side in { -1, 1 } do
+		local cx = gx + side * (hw + 1.6)
+		box(ctx, Vector3.new(3.2, GLASS_H + 3.5, 3.2), cx, (GLASS_H + 3.5) / 2 - 1.5, p, {
+			Name = "PortalPillar",
+			Color = steel,
+			Material = Enum.Material.Metal,
+		})
+		-- обода колонны и болты
+		for k = 0, 4 do
+			local y = 1 + k * (GLASS_H / 4)
+			box(ctx, Vector3.new(3.6, 0.6, 3.6), cx, y, p, {
+				Name = "PillarBand",
+				Color = steelLight,
+				Material = Enum.Material.DiamondPlate,
+			})
+		end
+		-- жёлто-чёрные полосы внизу колонны (стройка, опасно)
+		for k = 0, 3 do
+			box(ctx, Vector3.new(3.25, 0.9, 3.25), cx, -0.8 + k * 0.9 + 0.45, p, {
+				Name = "PillarStripe",
+				Color = if k % 2 == 0 then Color3.fromRGB(240, 190, 30) else Color3.fromRGB(25, 25, 28),
+			})
+		end
+		-- укосина в верхнем углу
+		box(ctx, Vector3.new(1.2, 6, 1.2), gx + side * (hw - 2), GLASS_H - 2, p - 0.9, {
+			Name = "Brace",
+			Color = steelLight,
+			Material = Enum.Material.Metal,
+			Rot = CFrame.Angles(0, 0, side * math.rad(45)),
+		})
+		-- профиль у стекла по бокам
+		box(ctx, Vector3.new(0.6, GLASS_H, 1.4), gx + side * (hw + 0.3), yc, p, {
+			Name = "GlassFrame",
+			Color = steelLight,
+			Material = Enum.Material.Metal,
+		})
+		-- маячок на колонне светит цветом новой локации
+		local beacon = box(ctx, Vector3.new(1.4, 1.1, 1.4), cx, GLASS_H + 2.8, p, {
+			Name = "Beacon",
+			Shape = Enum.PartType.Cylinder,
+			Rot = CFrame.Angles(0, 0, math.rad(90)),
+			Color = color,
+			Material = Enum.Material.Neon,
+		})
+		local bl = Instance.new("PointLight")
+		bl.Color = color
+		bl.Range = 22
+		bl.Brightness = 2
+		bl.Parent = beacon
+	end
+	box(ctx, Vector3.new(GLASS_W + 7.6, 3, 3.4), gx, GLASS_H + 1.2, p, {
+		Name = "PortalBeam",
+		Color = steel,
+		Material = Enum.Material.Metal,
+	})
+	box(ctx, Vector3.new(GLASS_W + 7.8, 0.5, 3.6), gx, GLASS_H + 2.75, p, {
+		Name = "BeamTop",
+		Color = steelLight,
+		Material = Enum.Material.DiamondPlate,
+	})
+	box(ctx, Vector3.new(GLASS_W, 0.6, 1.4), gx, GLASS_H - 0.3, p, {
+		Name = "GlassFrame",
+		Color = steelLight,
+		Material = Enum.Material.Metal,
+	})
+	-- провода свисают с балки
+	local rng = ctx.rng
+	for _ = 1, 4 do
+		local cx = gx + rng:NextNumber(-hw + 4, hw - 4)
+		local drop = rng:NextNumber(1.5, 4)
+		box(ctx, Vector3.new(0.12, drop, 0.12), cx, GLASS_H - 0.3 - drop / 2, p + 1.6, {
+			Name = "Cable",
+			Color = Color3.fromRGB(20, 20, 22),
+		})
+	end
 end
 
 ---------------------------------------------------------------- стена для бега у пропасти
@@ -2040,6 +2397,30 @@ local function hazardSpot(ctx: Ctx)
 					Material = Enum.Material.Metal,
 				}
 			)
+		end
+	elseif kind == "Lamp" then
+		-- стальная ферма поперёк дороги высоко над плиткой: с неё на цепях падает лампа
+		local span = ROAD * 2 + 30
+		local steel = Color3.fromRGB(88, 70, 60)
+		for _, dp in { -0.9, 0.9 } do
+			box(ctx, Vector3.new(span, 0.8, 0.5), 0, 24, p + dp, {
+				Name = "Truss",
+				Color = steel,
+				Material = Enum.Material.Metal,
+			})
+			box(ctx, Vector3.new(span, 0.5, 0.5), 0, 22.4, p + dp, {
+				Name = "Truss",
+				Color = steel,
+				Material = Enum.Material.Metal,
+			})
+		end
+		for k = 0, math.floor(span / 3) - 1 do
+			box(ctx, Vector3.new(0.3, 2.2, 0.3), -span / 2 + 1.5 + k * 3, 23.2, p, {
+				Name = "TrussRung",
+				Color = steel,
+				Material = Enum.Material.Metal,
+				Rot = CFrame.Angles(0, 0, math.rad(if k % 2 == 0 then 40 else -40)),
+			})
 		end
 	elseif kind == "Fire" then
 		-- лава под этим местом светится ярче

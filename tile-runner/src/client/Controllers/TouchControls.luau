@@ -13,6 +13,7 @@ local State = require(script.Parent.Parent.State)
 local Ui = require(script.Parent.Parent.Ui)
 local Abilities = require(script.Parent.Abilities)
 local WallRun = require(script.Parent.WallRun)
+local Moves = require(script.Parent.Moves)
 
 local TouchControls = {}
 
@@ -22,6 +23,7 @@ local C = Ui.Colors
 local root: Frame
 local dashButton: TextButton
 local boostButton: TextButton
+local surgeButton: TextButton
 
 local function isTouch(): boolean
 	return (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
@@ -121,6 +123,13 @@ local function build()
 	holdButton(dashButton, Abilities.dash, function() end)
 	boostButton = roundButton("BOOST", 105, UDim2.new(1, -150, 1, -300), C.Green)
 	holdButton(boostButton, Abilities.boost, function() end)
+	-- скольжение, удар, рывок после портала
+	local slideButton = roundButton("SLIDE", 110, UDim2.new(1, -300, 1, -240), Color3.fromRGB(200, 160, 255))
+	holdButton(slideButton, Moves.slide, function() end)
+	local punchButton = roundButton("PUNCH", 110, UDim2.new(1, -300, 1, -370), Color3.fromRGB(255, 150, 110))
+	holdButton(punchButton, Moves.punch, function() end)
+	surgeButton = roundButton("SURGE", 120, UDim2.new(0.5, 0, 1, -110), Color3.fromRGB(120, 230, 255))
+	holdButton(surgeButton, Moves.surge, function() end)
 end
 
 local lastShown: boolean? = nil
@@ -143,6 +152,7 @@ local function refresh()
 	if show then
 		dashButton.Visible = (player:GetAttribute("TR_S_Dash") or 0) > 0
 		boostButton.Visible = (player:GetAttribute("TR_S_Boost") or 0) > 0
+		surgeButton.Visible = player:GetAttribute("TR_Surge") == true
 	end
 end
 

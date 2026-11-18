@@ -240,6 +240,11 @@ end
 
 WallRun.jumpOff = jumpOff -- для сенсорной кнопки прыжка
 
+-- насколько сейчас включена поза на стене (0..1): Pose под ней свои позы гасит
+function WallRun.poseWeight(): number
+	return pose
+end
+
 function WallRun.start()
 	RunService.PreSimulation:Connect(step)
 	-- после Animator (он пишет Transform раньше), поэтому поза ложится поверх анимации

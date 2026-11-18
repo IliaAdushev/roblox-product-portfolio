@@ -11,6 +11,8 @@ local Debris = game:GetService("Debris")
 
 local State = require(script.Parent.Parent.State)
 local Ui = require(script.Parent.Parent.Ui)
+local Sfx = require(script.Parent.Parent.Sfx)
+local Fx = require(script.Parent.Parent.Fx)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
@@ -217,64 +219,139 @@ local function findGlass(): BasePart?
 	return best
 end
 
--- стекло разлетается: прячем целое и разбрасываем осколки от точки, где пролетел игрок
-local function shatter(glass: BasePart)
-	local root = player.Character
-		and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local hit = if root then root.Position else glass.Position
-	glass.Transparency = 1
-	for _, d in glass:GetDescendants() do
-		if d:IsA("SurfaceGui") then
-			d.Enabled = false
-		end
+-- Стекло разлетается от точки удара:
+--   1) сразу белые трещины лучами от точки (видно куда ударил),
+--   2) через миг стекло рассыпается на треугольные осколки: мелкие у точки, крупные к краям;
+--      летят от игрока и в стороны, крутятся и гаснут, плюс вспышка искр.
+-- Разбил кулаком: удар у кулака. Влетел телом: удар на уровне груди, тряска сильнее.
+local broken: { [BasePart]: boolean } = {}
+
+function Scenery.isBroken(glass: BasePart): boolean
+	return broken[glass] == true
+end
+
+local function tween(obj: Instance, t: number, props: { [string]: any })
+	TweenService:Create(obj, TweenInfo.new(t, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+end
+
+local function shatter(glass: BasePart, hit: Vector3)
+	if broken[glass] then
+		return
 	end
+	broken[glass] = true
+	local size = glass.Size
+	local cf = glass.CFrame
+	local local0 = cf:PointToObjectSpace(hit)
+	local hx = math.clamp(local0.X, -size.X / 2 + 1, size.X / 2 - 1)
+	local hy = math.clamp(local0.Y, -size.Y / 2 + 1, size.Y / 2 - 1)
 	local folder = Instance.new("Folder")
 	folder.Name = "TR_Shards"
 	folder.Parent = workspace
 	local rng = Random.new()
-	local size = glass.Size
-	for _ = 1, 46 do
-		local s = Instance.new("Part")
-		s.Anchored = false
-		s.CanCollide = false
-		s.CanQuery = false
-		s.CanTouch = false
-		s.CastShadow = false
-		s.Massless = true
-		s.Material = Enum.Material.Glass
-		s.Color = glass.Color
-		s.Transparency = 0.35
-		s.Reflectance = 0.3
-		s.Size = Vector3.new(rng:NextNumber(0.6, 2.6), rng:NextNumber(0.6, 2.6), 0.15)
-		-- осколки гуще там, где пролетел игрок
-		local near = rng:NextNumber() < 0.6
-		local lx = if near
-			then hit.X - glass.Position.X + rng:NextNumber(-8, 8)
-			else rng:NextNumber(-size.X / 2, size.X / 2)
-		local ly = if near
-			then hit.Y - glass.Position.Y + rng:NextNumber(-6, 6)
-			else rng:NextNumber(-size.Y / 2, size.Y / 2)
-		s.CFrame = glass.CFrame
-			* CFrame.new(
-				math.clamp(lx, -size.X / 2, size.X / 2),
-				math.clamp(ly, -size.Y / 2, size.Y / 2),
-				0
-			)
-			* CFrame.Angles(
-				rng:NextNumber(0, 6.28),
-				rng:NextNumber(0, 6.28),
-				rng:NextNumber(0, 6.28)
-			)
-		local away = (s.Position - hit) * Vector3.new(1, 1, 0)
-		local dir = (if away.Magnitude > 0.1 then away.Unit else Vector3.yAxis)
-			* rng:NextNumber(6, 22)
-		s.AssemblyLinearVelocity = dir
-			+ Vector3.new(0, rng:NextNumber(4, 14), -rng:NextNumber(10, 34))
-		s.AssemblyAngularVelocity =
-			Vector3.new(rng:NextNumber(-12, 12), rng:NextNumber(-12, 12), rng:NextNumber(-12, 12))
-		s.Parent = folder
+	-- 1) трещины лучами
+	for k = 1, 12 do
+		local a = (k + rng:NextNumber(-0.3, 0.3)) / 12 * math.pi * 2
+		local len = rng:NextNumber(5, 16)
+		local crack = Instance.new("Part")
+		crack.Anchored = true
+		crack.CanCollide = false
+		crack.CanQuery = false
+		crack.CanTouch = false
+		crack.CastShadow = false
+		crack.Material = Enum.Material.Neon
+		crack.Color = Color3.fromRGB(235, 245, 255)
+		crack.Size = Vector3.new(len, 0.12, 0.05)
+		crack.CFrame = cf
+			* CFrame.new(hx, hy, -0.35)
+			* CFrame.Angles(0, 0, a)
+			* CFrame.new(len / 2, 0, 0)
+		crack.Parent = folder
+		tween(crack, 0.25, { Transparency = 1 })
 	end
+	-- 2) само стекло пропадает, рябь гаснет
+	glass.Transparency = 1
+	for _, d in glass:GetDescendants() do
+		if d:IsA("BasePart") then
+			tween(d, 0.15, { Transparency = 1 })
+		elseif d:IsA("ParticleEmitter") or d:IsA("SurfaceLight") or d:IsA("SurfaceGui") then
+			(d :: any).Enabled = false
+		end
+	end
+	-- осколки: треугольники (WedgePart), чем дальше от удара, тем крупнее
+	for _ = 1, 70 do
+		local near = rng:NextNumber() < 0.55
+		local lx = if near then hx + rng:NextNumber(-7, 7) else rng:NextNumber(-size.X / 2, size.X / 2)
+		local ly = if near then hy + rng:NextNumber(-6, 6) else rng:NextNumber(-size.Y / 2, size.Y / 2)
+		lx = math.clamp(lx, -size.X / 2, size.X / 2)
+		ly = math.clamp(ly, -size.Y / 2, size.Y / 2)
+		local dist = Vector2.new(lx - hx, ly - hy).Magnitude
+		local big = math.clamp(0.5 + dist / 7, 0.5, 4)
+		local sh = Instance.new("WedgePart")
+		sh.Anchored = false
+		sh.CanCollide = false
+		sh.CanQuery = false
+		sh.CanTouch = false
+		sh.CastShadow = false
+		sh.Massless = true
+		sh.Material = Enum.Material.Glass
+		sh.Color = glass.Color
+		sh.Transparency = 0.3
+		sh.Reflectance = 0.35
+		sh.Size = Vector3.new(0.12, rng:NextNumber(0.5, 1) * big, rng:NextNumber(0.5, 1) * big)
+		sh.CFrame = cf * CFrame.new(lx, ly, 0) * CFrame.Angles(0, math.pi / 2, rng:NextNumber(0, 6.28))
+		-- от точки удара в стороны и вперёд (по ходу бега = -Z), ближние быстрее
+		local away = Vector3.new(lx - hx, ly - hy, 0)
+		local push = math.clamp(26 - dist * 1.1, 6, 26)
+		local dir = if away.Magnitude > 0.1 then away.Unit else Vector3.yAxis
+		sh.AssemblyLinearVelocity = cf:VectorToWorldSpace(dir * push * rng:NextNumber(0.5, 1))
+			+ Vector3.new(0, rng:NextNumber(2, 10), -rng:NextNumber(14, 40))
+		sh.AssemblyAngularVelocity = Vector3.new(rng:NextNumber(-14, 14), rng:NextNumber(-14, 14), rng:NextNumber(-14, 14))
+		sh.Parent = folder
+		task.delay(rng:NextNumber(0.6, 1.2), function()
+			if sh.Parent then
+				tween(sh, 0.5, { Transparency = 1 })
+			end
+		end)
+	end
+	-- искры и пыль стекла из точки удара
+	local burst = Instance.new("Part")
+	burst.Anchored = true
+	burst.CanCollide = false
+	burst.CanQuery = false
+	burst.Transparency = 1
+	burst.Size = Vector3.one
+	burst.CFrame = cf * CFrame.new(hx, hy, 0)
+	burst.Parent = folder
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Speed = NumberRange.new(10, 34)
+	pe.SpreadAngle = Vector2.new(70, 70)
+	pe.EmissionDirection = Enum.NormalId.Front
+	pe.Lifetime = NumberRange.new(0.3, 0.8)
+	pe.Size = NumberSequence.new(0.5, 0)
+	pe.LightEmission = 1
+	pe.Color = ColorSequence.new(Color3.fromRGB(230, 245, 255))
+	pe.Acceleration = Vector3.new(0, -30, 0)
+	pe.Rate = 0
+	pe.Parent = burst
+	pe:Emit(50)
 	Debris:AddItem(folder, 3)
+	-- вспышка экрана
+	local flash = Instance.new("ColorCorrectionEffect")
+	flash.Name = "TR_GlassFlash"
+	flash.Brightness = 0.22
+	flash.Contrast = 0.1
+	flash.Parent = Lighting
+	tween(flash, 0.35, { Brightness = 0, Contrast = 0 })
+	Debris:AddItem(flash, 0.5)
+	Sfx.play("Shatter", { pitch = rng:NextNumber(0.95, 1.08) })
+end
+
+-- удар кулаком: точка удара перед камерой, на высоте руки
+function Scenery.punchShatter(glass: BasePart)
+	local cam = workspace.CurrentCamera
+	local hit = cam.CFrame.Position + cam.CFrame.LookVector * 3 + cam.CFrame.RightVector * 0.6 - Vector3.new(0, 0.6, 0)
+	shatter(glass, hit)
 end
 
 local slowUntil = 0
@@ -384,13 +461,18 @@ function Scenery.start()
 		end
 	end)
 	player:GetAttributeChangedSignal("TR_Loc"):Connect(refresh)
-	Net.event("Portal").OnClientEvent:Connect(function(loc: string)
+	Net.event("Portal").OnClientEvent:Connect(function(loc: string, punched: boolean?)
 		local glass = findGlass()
-		if glass then
-			shatter(glass)
+		if glass and not broken[glass] then
+			-- не ударил: влетел в стекло грудью, трясёт сильнее
+			local root = player.Character
+				and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			shatter(glass, if root then root.Position + Vector3.new(0, 1, 0) else glass.Position)
+			Fx.addTrauma(0.7)
+			Fx.dip(8)
 		end
 		slowMo()
-		showBanner(loc, "+ Portal")
+		showBanner(loc, if punched then "+ Portal Punch" else "Crashed! Punch the glass next time")
 	end)
 	RunService.Heartbeat:Connect(slowStep)
 	player.CharacterRemoving:Connect(endSlowMo)

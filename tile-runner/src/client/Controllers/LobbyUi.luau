@@ -30,6 +30,7 @@ local SETTINGS = {
 	{ id = "AutoRun", title = "Auto-run" },
 	{ id = "SpeedFov", title = "Speed effects" },
 	{ id = "WallTilt", title = "Camera tilt on walls" },
+	{ id = "Shake", title = "Camera shake and sway" },
 }
 
 local function button(props: { [string]: any }, color: Color3): TextButton
@@ -162,7 +163,7 @@ local function build()
 		Name = "SettingsPanel",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.45),
-		Size = UDim2.fromOffset(460, 360),
+		Size = UDim2.fromOffset(460, 420),
 		BackgroundColor3 = C.Panel,
 		Visible = false,
 		ZIndex = 15,
@@ -236,7 +237,7 @@ local function build()
 		Size = UDim2.fromOffset(600, 26),
 		Font = Enum.Font.GothamBold,
 		TextColor3 = C.Dim,
-		Text = "W run   A/D strafe   Space jump   Run along walls over chasms   Jump over or dodge hazards",
+		Text = "W run   A/D strafe   Space jump   C slide   Click punch   R surge after a portal",
 		Parent = lobbyRoot,
 	})
 
@@ -248,6 +249,7 @@ local function build()
 			"TR_AutoRun",
 			"TR_Set_SpeedFov",
 			"TR_Set_WallTilt",
+			"TR_Set_Shake",
 		}
 	do
 		player:GetAttributeChangedSignal(a):Connect(refreshStats)

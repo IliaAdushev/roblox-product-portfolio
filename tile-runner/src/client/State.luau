@@ -17,6 +17,18 @@ State.touchMode = false
 -- сенсорные кнопки стрейфа: -1 влево, 1 вправо, 0 нет
 State.touchStrafe = 0
 
+-- скольжение (Moves): когда началось и до какого момента (os.clock)
+State.slideStart = 0
+State.slideUntil = 0
+-- когда был удар (os.clock), по нему рисуется поза руки
+State.punchAt = -1e9
+-- прибавка к углу обзора сверх скорости (скольжение, рывок), её ставит CameraFx
+State.fovExtra = 0
+
+function State.sliding(): boolean
+	return os.clock() < State.slideUntil
+end
+
 function State.get(): string
 	return player:GetAttribute("TR_State") or "lobby"
 end

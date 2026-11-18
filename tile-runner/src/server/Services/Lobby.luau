@@ -48,13 +48,15 @@ local SIZE = 120 -- пол SIZE x SIZE с центром в нуле
 local HALF = SIZE / 2
 local YELLOW = Color3.fromRGB(255, 200, 60)
 
+-- окантовка краёв и рамок: раньше светилась, автор попросил убрать подсветку краёв везде,
+-- теперь это крашеный металл того же цвета, только темнее
 local function neon(parent: Instance, size: Vector3, cf: CFrame, color: Color3): Part
 	return part({
-		Name = "Neon",
+		Name = "Trim",
 		Size = size,
 		CFrame = cf,
-		Color = color,
-		Material = Enum.Material.Neon,
+		Color = color:Lerp(Color3.new(0, 0, 0), 0.35),
+		Material = Enum.Material.Metal,
 		CanCollide = false,
 	}, parent)
 end

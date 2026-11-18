@@ -38,6 +38,10 @@ local function intensity(): number
 	if not State.running() or player:GetAttribute("TR_Set_SpeedFov") == false then
 		return 0
 	end
+	-- рывок после портала: линии в полную силу
+	if (player:GetAttribute("TR_SurgeUntil") or 0) > workspace:GetServerTimeNow() then
+		return 1
+	end
 	local speed = player:GetAttribute("TR_Speed") or 16
 	return math.clamp((speed - FROM_SPEED) / (FULL_SPEED - FROM_SPEED), 0, 1)
 end
