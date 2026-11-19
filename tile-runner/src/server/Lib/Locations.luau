@@ -2198,9 +2198,14 @@ local GLASS_W, GLASS_H = 58, 27
 -- чтобы следующую локацию не было видно ни через стекло, ни мимо него.
 -- Разбивается только стекло в раме, завеса остаётся позади.
 local VEIL_HALF, VEIL_TOP, VEIL_BOTTOM = 900, 420, -160
+-- Бледность завесы: 0 = почти белая, 1 = чистый цвет новой локации.
+local VEIL_COLOR_MIX = 0.18 -- сама стена
+local VEIL_FILM_MIX = 0.45 -- рябь поверх неё
+local VEIL_BASE = Color3.fromRGB(232, 237, 242)
 
 local function portalVeil(ctx: Ctx, p: number, gx: number, color: Color3)
-	local tint = Color3.fromRGB(215, 225, 235):Lerp(color, 0.45)
+	local tint = VEIL_BASE:Lerp(color, VEIL_COLOR_MIX)
+	local filmColor = VEIL_BASE:Lerp(color, VEIL_FILM_MIX)
 	local hw = GLASS_W / 2 + 3.3 -- снаружи колонн
 	local holeTop = GLASS_H + 3
 	local holeBottom = -1.5
@@ -2228,7 +2233,7 @@ local function portalVeil(ctx: Ctx, p: number, gx: number, color: Color3)
 		if fx1 - fx0 > 1 and fy1 - fy0 > 1 then
 			box(ctx, Vector3.new(fx1 - fx0, fy1 - fy0, 0.2), (fx0 + fx1) / 2, (fy0 + fy1) / 2, p - 0.8, {
 				Name = "PortalVeilFilm",
-				Color = color,
+				Color = filmColor,
 				Material = Enum.Material.ForceField,
 			})
 		end
@@ -2271,7 +2276,7 @@ function portalGlass(ctx: Ctx)
 	local frost = film:Clone()
 	frost.Name = "Frost"
 	frost.Material = Enum.Material.SmoothPlastic
-	frost.Color = Color3.fromRGB(215, 225, 235):Lerp(color, 0.45)
+	frost.Color = VEIL_BASE:Lerp(color, VEIL_COLOR_MIX)
 	frost.Transparency = 0 -- непрозрачный: рябь перед полупрозрачным слоем делает в нём дыру
 	frost.CFrame = glass.CFrame * CFrame.new(0, 0, -0.8)
 	frost.Parent = glass
