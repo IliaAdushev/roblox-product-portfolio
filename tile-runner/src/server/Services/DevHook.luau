@@ -6,6 +6,7 @@
 --   game.ServerStorage.TR_Dev:Invoke("money", 5000)       -- добавить денег (для теста магазина)
 --   game.ServerStorage.TR_Dev:Invoke("touch", true)       -- показать кнопки телефона на ПК
 --   game.ServerStorage.TR_Dev:Invoke("portal", 10)        -- портал через 10 с (для теста, до перезапуска)
+--   game.ServerStorage.TR_Dev:Invoke("kind", "Hell:Demon") -- в аду только демоны (nil = как было)
 --   game.ServerStorage.TR_Dev:Invoke("hop", 3)            -- поставить игрока на плитку 3
 --   game.ServerStorage.TR_Dev:Invoke("auto", true)        -- автопилот (клиент сам бежит и прыгает)
 --   game.ServerStorage.TR_Dev:Invoke("state")             -- атрибуты игрока
@@ -18,6 +19,8 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local DevHook = {}
+
+local defaultKinds: { [string]: { string } }? = nil
 
 function DevHook.init(_, services)
 	if not RunService:IsStudio() then
@@ -67,7 +70,19 @@ function DevHook.init(_, services)
 			return "ok"
 		elseif cmd == "kind" then
 			local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
-			Config.Hazards.Kinds.School = if a then { a } else { "Locker", "Lamp" }
+			-- "Locker" = только это в школе, "Hell:Demon" = только это в аду, nil = как было
+			local loc, kind = "School", a
+			if typeof(a) == "string" and string.find(a, ":", 1, true) then
+				loc, kind = string.match(a, "^(%w+):(%w+)$")
+			end
+			defaultKinds = defaultKinds or table.clone(Config.Hazards.Kinds)
+			if kind then
+				Config.Hazards.Kinds[loc] = { kind }
+			else
+				for k, v in defaultKinds do
+					Config.Hazards.Kinds[k] = v
+				end
+			end
 			return "ok"
 		elseif cmd == "ghost" then
 			p:SetAttribute("TR_DevGhost", a == true)

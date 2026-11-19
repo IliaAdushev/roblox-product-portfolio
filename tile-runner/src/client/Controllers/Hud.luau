@@ -32,6 +32,7 @@ local rankTitle: TextLabel
 local countdown: TextLabel
 local vignette: ImageLabel
 local fogBar: Frame
+local surgeLabel: TextLabel
 
 local function build()
 	gui = Ui.screen({
@@ -151,6 +152,20 @@ local function build()
 		Parent = root,
 	})
 	Ui.stroke(chainLabel, 2)
+
+	-- накопленные рывки (на телефоне вместо этого кнопка SURGE)
+	surgeLabel = Ui.label({
+		Name = "Surge",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 28, 1, -40),
+		Size = UDim2.fromOffset(260, 40),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(120, 230, 255),
+		Text = "",
+		Visible = false,
+		Parent = root,
+	})
+	Ui.stroke(surgeLabel, 3)
 
 	rankLabel = Ui.label({
 		Name = "Rank",
@@ -272,6 +287,9 @@ function Hud.start()
 		speedLabel.Text =
 			string.format("%d", player:GetAttribute("TR_Speed") or Config.Move.BaseSpeed)
 		refreshStyle()
+		local surges = player:GetAttribute("TR_Surge") or 0
+		surgeLabel.Visible = surges > 0 and not State.touchMode
+		surgeLabel.Text = string.rep("⚡", surges) .. "  SURGE [R]"
 
 		-- туман: полоска и красные края
 		local gap = if State.running() then pp - State.fogP() else Config.Fog.StartGap

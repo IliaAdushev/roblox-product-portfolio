@@ -34,8 +34,13 @@ local HINTS = {
 		key = "A D",
 		text = "Train! Jump the gap behind its last car, on the side it came from",
 	},
+	Hazard_Smash = { key = "CLICK", text = "A wall blocks the road! Punch it (Click or E) to smash through" },
+	Hazard_Demon = {
+		key = "CLICK",
+		text = "A demon! It waits, then attacks. Punch it (Click or E) when it flies at you",
+	},
 	Portal = { key = "CLICK", text = "Glass portal ahead: punch it (Click or E) to smash through!" },
-	Surge = { key = "R", text = "Portal passed! Press R once for a big SURGE of speed" },
+	Surge = { key = "R", text = "Portal passed! Press R for a big SURGE of speed (they stack)" },
 	Shop = { key = "", text = "Spend your money in the SHOP: double jump, dash, revive..." },
 }
 
@@ -73,6 +78,9 @@ end
 
 local function display(id: string)
 	local h = HINTS[id]
+	if not h then
+		return
+	end
 	Net.event("Setting"):FireServer("Hint", id)
 	-- на телефоне вместо клавиш названия своих кнопок
 	local key = h.key
@@ -154,7 +162,7 @@ local function step()
 		if jumps >= 6 then
 			want("Style")
 		end
-		if player:GetAttribute("TR_Surge") == true then
+		if (player:GetAttribute("TR_Surge") or 0) > 0 then
 			want("Surge", true)
 		end
 		scanTrack(pp)

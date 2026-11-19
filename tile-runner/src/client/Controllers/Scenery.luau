@@ -367,7 +367,7 @@ end
 local baseGravity = workspace.Gravity
 local cc: ColorCorrectionEffect? = nil
 
-local function slowMo()
+local function slowMo(seconds: number?)
 	local f = Config.Locations.SlowMoFactor
 	local root = player.Character
 		and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -379,7 +379,7 @@ local function slowMo()
 		end
 	end
 	slowing = true
-	slowUntil = os.clock() + Config.Locations.SlowMoSeconds
+	slowUntil = math.max(slowUntil, os.clock() + (seconds or Config.Locations.SlowMoSeconds))
 	workspace.Gravity = baseGravity * f * f
 	if not cc then
 		cc = Instance.new("ColorCorrectionEffect")
@@ -437,6 +437,11 @@ local function slowStep()
 	end
 end
 
+-- замедление в момент попадания кулаком (стекло, стена, демон). Промах или влетел телом: нет
+function Scenery.hitStop()
+	slowMo(Config.Punch.HitSlowSeconds)
+end
+
 function Scenery.isSlow(): boolean
 	return slowing
 end
@@ -471,7 +476,6 @@ function Scenery.start()
 			Fx.addTrauma(0.7)
 			Fx.dip(8)
 		end
-		slowMo()
 		showBanner(loc, if punched then "+ Portal Punch" else "Crashed! Punch the glass next time")
 	end)
 	RunService.Heartbeat:Connect(slowStep)

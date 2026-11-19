@@ -2,8 +2,9 @@
 --   Скольжение  C / Ctrl (на телефоне SLIDE): присел и едешь вперёд Config.Slide.Seconds,
 --               в начале чуть быстрее. Только под лампами можно пройти. Прыжок отменяет.
 --   Удар        ЛКМ / E (PUNCH): панч вперёд. Рядом стекло портала: оно разлетается от кулака
---               (иначе влетаешь в стекло телом и теряешь комбо)
---   Рывок       R (SURGE): один раз после каждого портала, сильное ускорение на пару секунд
+--               (иначе влетаешь в стекло телом и теряешь комбо). Ещё ломает стены и бьёт демонов
+--               (Hazards). Попал = короткое замедление времени, промах = нет
+--   Рывок       R (SURGE): каждый портал даёт один, копятся до Config.Surge.Max; сильное ускорение
 -- Скорость и комбо считает сервер (ремоут Ability), тут ввод, движение и эффекты.
 -- Позы рисует Pose, камеру CameraFx.
 
@@ -16,6 +17,7 @@ local Sfx = require(script.Parent.Parent.Sfx)
 local Fx = require(script.Parent.Parent.Fx)
 local WallRun = require(script.Parent.WallRun)
 local Scenery = require(script.Parent.Scenery)
+local Hazards = require(script.Parent.Hazards)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
@@ -87,13 +89,19 @@ function Moves.punch()
 	State.punchAt = now
 	Sfx.play("Whoosh", { pitch = 1.7, volume = 0.1 })
 	Fx.pitch(-0.8)
-	Net.event("Ability"):FireServer("Punch")
+	-- стена или демон рядом: удар по ним (сервер запишет трюк по номеру опасности)
+	local target = Hazards.target()
+	Net.event("Ability"):FireServer("Punch", if target then target.index else nil)
+	if target then
+		Hazards.punch(target)
+	end
 	local glass = glassAhead(PU.PortalReach)
 	if glass then
 		-- кулак долетает до стекла чуть позже нажатия (по позе руки)
 		task.delay(0.09, function()
 			if glass.Parent and not Scenery.isBroken(glass) then
 				Scenery.punchShatter(glass)
+				Scenery.hitStop()
 				Sfx.play("Hit", { pitch = 1.35, volume = 0.18 })
 				Fx.addTrauma(0.35)
 				Fx.dip(4)
@@ -103,7 +111,7 @@ function Moves.punch()
 end
 
 function Moves.surge()
-	if not State.running() or State.stunned() or player:GetAttribute("TR_Surge") ~= true then
+	if not State.running() or State.stunned() or (player:GetAttribute("TR_Surge") or 0) <= 0 then
 		return
 	end
 	Net.event("Ability"):FireServer("Surge")
@@ -144,7 +152,7 @@ local function autopilot()
 	if not h or not root or not track then
 		return
 	end
-	if glassAhead(8) then
+	if glassAhead(8) or Hazards.target() then
 		Moves.punch()
 	end
 	local pp = State.progress()
@@ -160,7 +168,7 @@ local function autopilot()
 			end
 		end
 	end
-	if player:GetAttribute("TR_Surge") == true then
+	if (player:GetAttribute("TR_Surge") or 0) > 0 then
 		if surgeSeenAt == 0 then
 			surgeSeenAt = os.clock()
 		elseif os.clock() - surgeSeenAt > 1 then

@@ -237,7 +237,7 @@ local function build()
 		Size = UDim2.fromOffset(600, 26),
 		Font = Enum.Font.GothamBold,
 		TextColor3 = C.Dim,
-		Text = "W run   A/D strafe   Space jump   C slide   Click punch   R surge after a portal",
+		Text = "W run   A/D strafe   Space jump   C slide   Click punch   R surge (1 per portal, stacks)",
 		Parent = lobbyRoot,
 	})
 

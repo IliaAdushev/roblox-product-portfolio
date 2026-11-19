@@ -1,11 +1,14 @@
 -- Лобби: площадка, куда игрок попадает при входе и после смерти.
--- Летающий остров в небе: плиточный пол со светящимися краями, стеклянные перила, взлётная
--- полоса из плиток к вывеске, три угла-витрины локаций (школа, ад, парковка), киоск магазина,
--- табло лидеров. Вокруг летают плитки и облака, чтобы в небе не было пустоты.
+-- Летающий остров в небе: плиточный пол, под ним скала (край в камнях, снизу сужается и висят
+-- обломки), стеклянные перила, взлётная полоса из плиток к вывеске-арке, за ней мост к большому
+-- порталу: вошёл в портал = начался забег (как кнопка BEGIN). Три угла-витрины локаций (школа,
+-- ад, парковка), киоск магазина, табло лидеров, кадки с деревьями и фонари. Вокруг летают
+-- плитки и облака, чтобы в небе не было пустоты. Упал с острова = вернуло на точку появления.
 -- Модели из Blender (ReplicatedStorage.TR_Models) ставятся, если есть; без них просто блоки.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
@@ -13,14 +16,19 @@ local Models = require(Shared.Models)
 
 local Lobby = {}
 
+-- вход в портал лобби: Runs подставляет сюда старт забега (с учётом пати)
+Lobby.onEnter = nil :: ((Player) -> ())?
+
 local function part(props: { [string]: any }, parent: Instance): Part
-	local p = Instance.new("Part")
+	local p = Instance.new(props.Class or "Part") :: Part
 	p.Anchored = true
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Material = Enum.Material.SmoothPlastic
 	for k, v in props do
-		(p :: any)[k] = v
+		if k ~= "Class" then
+			(p :: any)[k] = v
+		end
 	end
 	p.Parent = parent
 	return p
@@ -47,6 +55,9 @@ end
 local SIZE = 120 -- пол SIZE x SIZE с центром в нуле
 local HALF = SIZE / 2
 local YELLOW = Color3.fromRGB(255, 200, 60)
+local GAP = 7 -- проём в переднем борту (по x от -GAP до GAP): там начинается мост к порталу
+local BRIDGE_LEN = 52 -- длина моста от края острова
+local PORTAL_Z = -HALF - BRIDGE_LEN - 2
 
 -- окантовка краёв и рамок: раньше светилась, автор попросил убрать подсветку краёв везде,
 -- теперь это крашеный металл того же цвета, только темнее
@@ -103,22 +114,20 @@ local function island(m: Model)
 	for _, d in { { 0, HALF, SIZE, 0.6 }, { 0, -HALF, SIZE, 0.6 }, { HALF, 0, 0.6, SIZE }, { -HALF, 0, 0.6, SIZE } } do
 		neon(m, Vector3.new(d[3], 0.3, d[4]), CFrame.new(d[1], 0.15, d[2]), YELLOW)
 	end
-	-- низ острова: ступени вниз, всё уже и темнее, со светящимися швами
-	for k = 1, 4 do
-		local s = SIZE - k * 16
-		deco(m, {
-			Name = "Under",
-			Size = Vector3.new(s, 8, s),
-			CFrame = CFrame.new(0, -2 - (k - 0.5) * 8, 0) * CFrame.Angles(0, math.rad(k * 7), 0),
-			Color = Color3.fromRGB(52 - k * 6, 54 - k * 6, 66 - k * 6),
-			Material = Enum.Material.Slate,
-		})
-		neon(m, Vector3.new(s + 0.2, 0.3, s + 0.2), CFrame.new(0, -2 - k * 8 + 0.2, 0) * CFrame.Angles(0, math.rad(k * 7), 0), Color3.fromRGB(90, 200, 255))
-	end
 	-- стеклянные перила со столбиками и светящимся поручнем
-	for _, d in { { 0, HALF, 1 }, { 0, -HALF, 1 }, { HALF, 0, 0 }, { -HALF, 0, 0 } } do
+	-- спереди (z = -HALF) в борту проём к мосту: там два куска вместо одного
+	local half = (SIZE / 2 - GAP) / 2
+	local runs = {
+		{ 0, HALF, 1, SIZE },
+		{ -GAP - half, -HALF, 1, SIZE / 2 - GAP },
+		{ GAP + half, -HALF, 1, SIZE / 2 - GAP },
+		{ HALF, 0, 0, SIZE },
+		{ -HALF, 0, 0, SIZE },
+	}
+	for _, d in runs do
 		local along = d[3] == 1
-		local size = if along then Vector3.new(SIZE, 4, 0.3) else Vector3.new(0.3, 4, SIZE)
+		local len = d[4]
+		local size = if along then Vector3.new(len, 4, 0.3) else Vector3.new(0.3, 4, len)
 		deco(m, {
 			Name = "Glass",
 			Size = size,
@@ -127,9 +136,15 @@ local function island(m: Model)
 			Material = Enum.Material.Glass,
 			Transparency = 0.6,
 		})
-		neon(m, if along then Vector3.new(SIZE, 0.3, 0.5) else Vector3.new(0.5, 0.3, SIZE), CFrame.new(d[1], 4.1, d[2]), Color3.fromRGB(90, 200, 255))
+		neon(m, if along then Vector3.new(len, 0.3, 0.5) else Vector3.new(0.5, 0.3, len), CFrame.new(d[1], 4.1, d[2]), Color3.fromRGB(90, 200, 255))
+	end
+	for _, d in { { 0, HALF, 1 }, { 0, -HALF, 1 }, { HALF, 0, 0 }, { -HALF, 0, 0 } } do
+		local along = d[3] == 1
 		for k = 0, 12 do
 			local o = -HALF + k * 10
+			if along and d[2] < 0 and math.abs(o) < GAP then
+				continue
+			end
 			deco(m, {
 				Name = "Post",
 				Size = Vector3.new(0.6, 4.4, 0.6),
@@ -329,7 +344,9 @@ local function stands(m: Model)
 		end
 		for _, dx in { -1, 1 } do
 			neon(m, Vector3.new(0.6, sz.Y + 1.2, 0.6), cf * CFrame.new(dx * (sz.X / 2 + 0.3), 0, 0), YELLOW)
-			deco(m, { Name = "Pillar", Size = Vector3.new(1.4, 4, 1.4), CFrame = cf * CFrame.new(dx * (sz.X / 2 - 3), -sz.Y / 2 - 2, 0), Color = Color3.fromRGB(40, 42, 50), Material = Enum.Material.Metal })
+			-- опоры до пола
+			local ph = cf.Position.Y - sz.Y / 2
+			deco(m, { Name = "Pillar", Size = Vector3.new(1.4, ph, 1.4), CFrame = cf * CFrame.new(dx * (sz.X / 2 - 1), -sz.Y / 2 - ph / 2, 0), Color = Color3.fromRGB(40, 42, 50), Material = Enum.Material.Metal })
 		end
 	end
 	-- скамейки вдоль полосы
@@ -363,25 +380,225 @@ local function sky(m: Model)
 			neon(m, Vector3.new(w, 0.2, 0.4), cf * CFrame.new(0, 1.6, e * (l / 2 - 0.2)), c[2])
 		end
 	end
-	for _ = 1, 30 do
+	-- облака: кучки из приплюснутых шаров (не прозрачные, иначе похожи на пузыри).
+	-- Слой внизу под островом и редкие облака вдали на высоте острова
+	local function cloud(c: Vector3, s: number)
+		for _ = 1, rng:NextInteger(6, 9) do
+			local d = s * rng:NextNumber(0.55, 1)
+			deco(m, {
+				Name = "Cloud",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(d * 1.5, d * 0.45, d),
+				CFrame = CFrame.new(c + Vector3.new(rng:NextNumber(-0.8, 0.8) * s, rng:NextNumber(-0.08, 0.12) * s, rng:NextNumber(-0.45, 0.45) * s)),
+				Color = Color3.fromRGB(250, 250, 253),
+				Material = Enum.Material.SmoothPlastic,
+				CastShadow = false,
+			})
+		end
+	end
+	for _ = 1, 16 do
 		local a = rng:NextNumber(0, math.pi * 2)
-		local r = rng:NextNumber(30, 300)
-		local d = rng:NextNumber(30, 70)
+		local r = rng:NextNumber(60, 340)
+		cloud(Vector3.new(math.cos(a) * r, rng:NextNumber(-120, -95), math.sin(a) * r), rng:NextNumber(45, 75))
+	end
+	for _ = 1, 10 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(300, 460)
+		cloud(Vector3.new(math.cos(a) * r, rng:NextNumber(-25, 35), math.sin(a) * r), rng:NextNumber(30, 50))
+	end
+end
+
+-- скала под островом: край в камнях (выступают из-под перил), снизу сужается рваными
+-- глыбами, висят шипы и отколовшиеся камни
+local ROCK = { Color3.fromRGB(104, 94, 88), Color3.fromRGB(88, 80, 76), Color3.fromRGB(118, 106, 96) }
+local function rockIsland(m: Model)
+	local rng = Random.new(11)
+	local function rock(size: Vector3, cf: CFrame, k: number)
 		deco(m, {
-			Name = "Cloud",
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(d, d * 0.6, d),
-			CFrame = CFrame.new(math.cos(a) * r, rng:NextNumber(-90, -50), math.sin(a) * r),
-			Color = Color3.fromRGB(245, 245, 250),
-			Material = Enum.Material.SmoothPlastic,
-			Transparency = 0.35,
-			CastShadow = false,
+			Name = "Rock",
+			Size = size,
+			CFrame = cf,
+			Color = ROCK[rng:NextInteger(1, #ROCK)]:Lerp(Color3.fromRGB(40, 36, 40), k),
+			Material = Enum.Material.Slate,
 		})
+	end
+	-- край: камни вдоль всех четырёх сторон
+	for _, e in { { Vector3.zAxis, Vector3.xAxis }, { -Vector3.zAxis, Vector3.xAxis }, { Vector3.xAxis, Vector3.zAxis }, { -Vector3.xAxis, Vector3.zAxis } } do
+		local n, tv = e[1], e[2]
+		for t = -HALF, HALF, 8 do
+			local w, h, d = rng:NextNumber(8, 13), rng:NextNumber(7, 18), rng:NextNumber(6, 11)
+			local out = rng:NextNumber(0.4, 2.2)
+			local c = n * (HALF - d / 2 + out) + tv * (t + rng:NextNumber(-2, 2)) + Vector3.new(0, -0.4 - h / 2, 0)
+			rock(Vector3.new(w, h, d), CFrame.lookAt(c, c + n) * CFrame.Angles(math.rad(rng:NextNumber(-8, 8)), 0, math.rad(rng:NextNumber(-6, 6))), 0)
+			-- трава на выступах
+			if out > 1.4 and rng:NextNumber() < 0.6 then
+				local g = n * (HALF + out / 2) + tv * t + Vector3.new(0, -0.25, 0)
+				deco(m, {
+					Name = "Grass",
+					Size = Vector3.new(w * 0.7, 0.5, out + 0.6),
+					CFrame = CFrame.lookAt(g, g + n),
+					Color = Color3.fromRGB(86, 150, 70),
+					Material = Enum.Material.Grass,
+				})
+			end
+		end
+	end
+	-- тело скалы: слои всё уже и темнее, каждый из нескольких повёрнутых глыб
+	for k = 1, 6 do
+		local sz = SIZE * (0.98 - k * 0.13)
+		local y = -4 - (k - 0.5) * 10
+		for _ = 1, 3 do
+			local off = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)) * SIZE * 0.06
+			rock(
+				Vector3.new(sz * rng:NextNumber(0.8, 1), 12, sz * rng:NextNumber(0.8, 1)),
+				CFrame.new(off + Vector3.new(0, y, 0)) * CFrame.Angles(math.rad(rng:NextNumber(-5, 5)), rng:NextNumber(0, 3.14), math.rad(rng:NextNumber(-5, 5))),
+				k / 8
+			)
+		end
+	end
+	-- висящие шипы снизу (два клина спиной к спине = треугольник остриём вниз)
+	for _ = 1, 9 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(0, SIZE * 0.3)
+		local h = rng:NextNumber(12, 26)
+		local w = rng:NextNumber(5, 10)
+		local base = CFrame.new(math.cos(a) * r, -58 - h / 2, math.sin(a) * r) * CFrame.Angles(0, rng:NextNumber(0, 3.14), 0)
+		for _, side in { 0, math.pi } do
+			deco(m, {
+				Class = "WedgePart",
+				Name = "Spike",
+				Size = Vector3.new(w, h, w / 2),
+				CFrame = base * CFrame.Angles(0, side, 0) * CFrame.new(0, 0, w / 4) * CFrame.Angles(math.pi, 0, 0),
+				Color = ROCK[2]:Lerp(Color3.fromRGB(30, 28, 32), 0.6),
+				Material = Enum.Material.Slate,
+			})
+		end
+	end
+	-- отколовшиеся камни рядом с островом
+	for _ = 1, 10 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(HALF + 14, HALF + 40)
+		local s = rng:NextNumber(3, 8)
+		rock(Vector3.new(s, s * 0.8, s), CFrame.new(math.cos(a) * r, rng:NextNumber(-30, -8), math.sin(a) * r) * CFrame.Angles(rng:NextNumber(0, 3), rng:NextNumber(0, 3), rng:NextNumber(0, 3)), 0.2)
+	end
+end
+
+-- мост из плиток от проёма к порталу. Пол сплошной (как полоса), по бокам перила.
+-- Вошёл в портал = начался забег
+local function gate(m: Model)
+	local z0 = -HALF
+	local z1 = PORTAL_Z - 4
+	local len = z0 - z1
+	local w = GAP * 2
+	-- пол: одна твёрдая плита и поверх плитки как на дорожке
+	deco(m, {
+		Name = "BridgeFloor",
+		Size = Vector3.new(w, 2, len),
+		CFrame = CFrame.new(0, -1, (z0 + z1) / 2),
+		Color = Color3.fromRGB(60, 64, 76),
+		CanCollide = true,
+	})
+	local z = z0
+	local k = 0
+	while z > z1 + 0.5 do
+		local tl = math.min(8 + (k % 2) * 2, z - z1)
+		deco(m, {
+			Name = "BridgeTile",
+			Size = Vector3.new(w - 0.6, 0.3, tl - 0.4),
+			CFrame = CFrame.new(0, 0.15, z - tl / 2),
+			Color = if k % 2 == 0 then Color3.fromRGB(150, 154, 162) else Color3.fromRGB(135, 139, 148),
+		})
+		z -= tl
+		k += 1
+	end
+	-- под мостом: балки и камни, чтобы он не висел плоской доской
+	deco(m, { Name = "BridgeBeam", Size = Vector3.new(w * 0.6, 3, len), CFrame = CFrame.new(0, -3.5, (z0 + z1) / 2), Color = Color3.fromRGB(46, 48, 56), Material = Enum.Material.Metal })
+	for _, sx in { -1, 1 } do
+		-- перила: стекло, поручень и невидимая стенка
+		deco(m, { Name = "Glass", Size = Vector3.new(0.3, 3, len), CFrame = CFrame.new(sx * GAP, 1.5, (z0 + z1) / 2), Color = Color3.fromRGB(180, 220, 240), Material = Enum.Material.Glass, Transparency = 0.6 })
+		neon(m, Vector3.new(0.5, 0.3, len), CFrame.new(sx * GAP, 3.1, (z0 + z1) / 2), Color3.fromRGB(90, 200, 255))
+		part({ Name = "Rail", Size = Vector3.new(1, 8, len), CFrame = CFrame.new(sx * (GAP + 0.5), 4, (z0 + z1) / 2), Transparency = 1 }, m)
+		-- фонари вдоль моста
+		for lz = z0 - 8, z1 + 6, -16 do
+			local lamp = place("StreetLamp", Vector3.new(sx * (GAP + 1.2), 0, lz), Vector3.new(-sx, 0, 0), m, { scale = 0.5 })
+			if lamp then
+				for _, d in lamp:GetChildren() do
+					if string.sub(d.Name, 1, 6) == "Light_" then
+						local l = Instance.new("PointLight")
+						l.Range = 16
+						l.Color = Color3.fromRGB(255, 210, 150)
+						l.Parent = d
+					end
+				end
+			end
+		end
+	end
+	-- за порталом стенка, чтобы не уйти мимо
+	part({ Name = "Rail", Size = Vector3.new(w + 2, 8, 1), CFrame = CFrame.new(0, 4, z1 - 0.5), Transparency = 1 }, m)
+
+	-- портал: рама как на дорожке, стекло с рябью и непрозрачная завеса позади
+	local gw, gh = 22, 18
+	local steel = Color3.fromRGB(46, 48, 54)
+	for _, sx in { -1, 1 } do
+		deco(m, { Name = "GatePillar", Size = Vector3.new(2.4, gh + 3, 2.4), CFrame = CFrame.new(sx * (gw / 2 + 1.2), (gh + 3) / 2, PORTAL_Z), Color = steel, Material = Enum.Material.Metal })
+		for _, y in { 2, gh - 1 } do
+			neon(m, Vector3.new(2.6, 0.5, 2.6), CFrame.new(sx * (gw / 2 + 1.2), y, PORTAL_Z), YELLOW)
+		end
+	end
+	deco(m, { Name = "GateBeam", Size = Vector3.new(gw + 6, 2.4, 3), CFrame = CFrame.new(0, gh + 1.2, PORTAL_Z), Color = steel, Material = Enum.Material.Metal })
+	local veilColor = Color3.fromRGB(150, 215, 255)
+	deco(m, { Name = "GateVeil", Size = Vector3.new(gw, gh, 0.4), CFrame = CFrame.new(0, gh / 2, PORTAL_Z - 0.8), Color = veilColor:Lerp(Color3.new(1, 1, 1), 0.5), Material = Enum.Material.SmoothPlastic })
+	deco(m, { Name = "GateFilm", Size = Vector3.new(gw, gh, 0.2), CFrame = CFrame.new(0, gh / 2, PORTAL_Z - 0.4), Color = veilColor, Material = Enum.Material.ForceField })
+	local label = deco(m, { Name = "GateSign", Size = Vector3.new(gw, 3.2, 0.3), CFrame = CFrame.new(0, gh + 4.2, PORTAL_Z + 0.2), Color = Color3.fromRGB(30, 32, 40) })
+	text(label, Enum.NormalId.Back, "RUN  ▶", YELLOW)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Rate = 10
+	pe.Lifetime = NumberRange.new(1, 2)
+	pe.Speed = NumberRange.new(1, 3)
+	pe.SpreadAngle = Vector2.new(60, 60)
+	pe.EmissionDirection = Enum.NormalId.Back
+	pe.Size = NumberSequence.new(0.5, 0)
+	pe.LightEmission = 1
+	pe.Color = ColorSequence.new(veilColor)
+	pe.Parent = label
+	-- вход: невидимая зона в раме
+	local trigger = part({
+		Name = "GateTrigger",
+		Size = Vector3.new(gw, gh, 3),
+		CFrame = CFrame.new(0, gh / 2, PORTAL_Z + 1),
+		Transparency = 1,
+		CanCollide = false,
+	}, m)
+	local last: { [Player]: number } = {}
+	trigger.Touched:Connect(function(hit)
+		local p = Players:GetPlayerFromCharacter(hit.Parent)
+		if not p or os.clock() - (last[p] or 0) < 2 then
+			return
+		end
+		last[p] = os.clock()
+		if Lobby.onEnter then
+			Lobby.onEnter(p)
+		end
+	end)
+end
+
+-- кадки с деревьями по полу, чтобы середина не была пустой
+local function planters(m: Model)
+	for _, pos in { Vector3.new(-26, 0, 18), Vector3.new(26, 0, 18), Vector3.new(-24, 0, -34), Vector3.new(24, 0, -34), Vector3.new(-40, 0, -4), Vector3.new(40, 0, -4) } do
+		deco(m, { Name = "Planter", Size = Vector3.new(7, 1.6, 7), CFrame = CFrame.new(pos + Vector3.new(0, 0.8, 0)), Color = Color3.fromRGB(70, 74, 86), Material = Enum.Material.Concrete, CanCollide = true })
+		deco(m, { Name = "Soil", Size = Vector3.new(6, 0.2, 6), CFrame = CFrame.new(pos + Vector3.new(0, 1.65, 0)), Color = Color3.fromRGB(86, 140, 64), Material = Enum.Material.Grass })
+		if not place("Tree", pos + Vector3.new(0, 1.6, 0), Vector3.new(0, 0, -1), m, { scale = 0.9 }) then
+			deco(m, { Name = "Bush", Shape = Enum.PartType.Ball, Size = Vector3.new(5, 5, 5), CFrame = CFrame.new(pos + Vector3.new(0, 4, 0)), Color = Color3.fromRGB(70, 140, 60), Material = Enum.Material.Grass })
+		end
 	end
 end
 
 local function decorate(m: Model)
 	island(m)
+	rockIsland(m)
+	gate(m)
+	planters(m)
 	runway(m)
 	schoolCorner(m)
 	hellCorner(m)
@@ -416,7 +633,8 @@ local function build()
 		Color = Color3.fromRGB(60, 64, 76),
 	}, m)
 	-- невидимые бортики, чтобы не упасть с края лобби (видно стеклянные перила)
-	for _, d in { { 0, HALF, SIZE, 2 }, { 0, -HALF, SIZE, 2 }, { HALF, 0, 2, SIZE }, { -HALF, 0, 2, SIZE } } do
+	local half = (SIZE / 2 - GAP) / 2
+	for _, d in { { 0, HALF, SIZE, 2 }, { -GAP - half, -HALF, SIZE / 2 - GAP, 2 }, { GAP + half, -HALF, SIZE / 2 - GAP, 2 }, { HALF, 0, 2, SIZE }, { -HALF, 0, 2, SIZE } } do
 		part({
 			Name = "Rail",
 			Size = Vector3.new(d[3], 8, d[4]),
@@ -440,7 +658,7 @@ local function build()
 	local sign = part({
 		Name = "Sign",
 		Size = Vector3.new(40, 12, 1),
-		CFrame = CFrame.new(0, 10, -40),
+		CFrame = CFrame.new(0, 15, -40), -- арка: проходишь под ней к мосту
 		Color = Color3.fromRGB(30, 32, 40),
 	}, m)
 	local gui = Instance.new("SurfaceGui")
@@ -508,6 +726,26 @@ function Lobby.init()
 	build()
 	Lighting.ClockTime = 15
 	Players.RespawnTime = 1
+end
+
+-- упал с острова или моста (не в забеге): обратно на точку появления
+function Lobby.start()
+	local t = 0
+	RunService.Heartbeat:Connect(function(dt)
+		t += dt
+		if t < 0.5 then
+			return
+		end
+		t = 0
+		for _, p in Players:GetPlayers() do
+			local state = p:GetAttribute("TR_State")
+			local c = p.Character
+			local hrp = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp and (state == nil or state == "lobby") and hrp.Position.Y < -40 and hrp.Position.Y > -400 then
+				Lobby.teleport(p)
+			end
+		end
+	end)
 end
 
 return Lobby

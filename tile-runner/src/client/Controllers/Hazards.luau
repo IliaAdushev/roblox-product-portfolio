@@ -17,10 +17,13 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 
 local State = require(script.Parent.Parent.State)
 local Sfx = require(script.Parent.Parent.Sfx)
 local Ui = require(script.Parent.Parent.Ui)
+local Fx = require(script.Parent.Parent.Fx)
+local Scenery = require(script.Parent.Scenery)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local Models = require(Shared.Models)
@@ -64,6 +67,13 @@ type Entry = {
 	tail: number, -- поезд: где хвост по ширине дороги (нос впереди по ходу, в сторону -side)
 	speed: number, -- поезд: текущая скорость
 	lastT: number?,
+	smashed: boolean, -- стена/демон: попал кулаком (стана не будет)
+	broken: boolean, -- уже разлетелся
+	rig: { { p: BasePart, off: CFrame, wing: number? } }?, -- демон: детали и их место
+	chargeT: number?, -- демон: когда начал бросок
+	from: Vector3?, -- демон: откуда бросился
+	demonPos: Vector3?,
+	gone: boolean, -- демон: промахнулся, улетает
 }
 
 -- движущаяся модель: держим её за центр, rot = поворот, k = где pivot относительно центра
@@ -72,7 +82,7 @@ type Moving = { m: Model, rot: CFrame, k: CFrame, len: number }
 local entries: { [BasePart]: Entry } = {}
 
 local function newPart(parent: Instance, props: { [string]: any }): BasePart
-	local p = Instance.new("Part")
+	local p = Instance.new(props.Class or "Part") :: BasePart
 	p.Anchored = true
 	p.CanCollide = false
 	p.CanQuery = false
@@ -82,7 +92,9 @@ local function newPart(parent: Instance, props: { [string]: any }): BasePart
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	p.Material = Enum.Material.SmoothPlastic
 	for k, v in props do
-		(p :: any)[k] = v
+		if k ~= "Class" then
+			(p :: any)[k] = v
+		end
 	end
 	p.Parent = parent
 	return p
@@ -166,6 +178,204 @@ local function warning(e: Entry, sx: number, sp: number, y: number, cx: number?)
 	e.mark = gui
 end
 
+---------------------------------------------------------------- испытания на удар
+
+local function surfaceText(part: BasePart, face: Enum.NormalId, text: string, color: Color3, back: Color3?)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = face
+	gui.PixelsPerStud = 30
+	gui.LightInfluence = 0.3
+	gui.Parent = part
+	local l = Ui.label({
+		Size = UDim2.fromScale(1, 1),
+		Text = text,
+		TextColor3 = color,
+		BackgroundTransparency = if back then 0 else 1,
+		BackgroundColor3 = back or Color3.new(0, 0, 0),
+		Parent = gui,
+	})
+	return l
+end
+
+-- стена поперёк плитки, выше прыжка. Каждая зона своя. Детали стоят на месте, пока не пробил
+local WOOD = { Color3.fromRGB(150, 105, 60), Color3.fromRGB(125, 85, 48), Color3.fromRGB(170, 125, 75) }
+local function buildWall(e: Entry)
+	local H = HZ.SmashHeight
+	local w = e.w
+	local loc = e.part:GetAttribute("Loc")
+	local rng = Random.new(e.index * 31)
+	local function add(props: { [string]: any }): BasePart
+		local p = newPart(e.part, props)
+		table.insert(e.body, p)
+		return p
+	end
+	if loc == "Hell" then
+		-- обсидиан: тёмные глыбы рядами, раскалённые трещины, острый верх
+		local rows = 4
+		local rh = H / rows
+		for r = 0, rows - 1 do
+			local x0 = -w / 2
+			while x0 < w / 2 - 0.5 do
+				local bw = math.min(rng:NextNumber(3, 6), w / 2 - x0)
+				add({
+					Name = "Obsidian",
+					Size = Vector3.new(bw - 0.15, rh - 0.12, rng:NextNumber(1.2, 1.8)),
+					CFrame = at(e.x + x0 + bw / 2, r * rh + rh / 2, e.p) * CFrame.Angles(0, 0, math.rad(rng:NextNumber(-2, 2))),
+					Color = Color3.fromRGB(30, 22, 36):Lerp(Color3.fromRGB(60, 30, 40), rng:NextNumber()),
+					Material = Enum.Material.Glass,
+					Reflectance = 0.25,
+				})
+				x0 += bw
+			end
+		end
+		for _ = 1, math.floor(w / 3) do
+			add({
+				Name = "WallCrack",
+				Size = Vector3.new(0.2, rng:NextNumber(2, 5), 0.1),
+				CFrame = at(e.x + rng:NextNumber(-0.45, 0.45) * w, rng:NextNumber(1, H - 2), e.p - 1)
+					* CFrame.Angles(0, 0, math.rad(rng:NextNumber(-50, 50))),
+				Color = Color3.fromRGB(255, 100, 20),
+				Material = Enum.Material.Neon,
+			})
+		end
+		for k = 0, math.floor(w / 4) do
+			local sh = rng:NextNumber(1.5, 3.5)
+			add({
+				Name = "Spike",
+				Size = Vector3.new(1.6, sh, 1.2),
+				CFrame = at(e.x - w / 2 + k * 4 + rng:NextNumber(0, 1.5), H + sh / 2 - 0.2, e.p)
+					* CFrame.Angles(0, 0, math.rad(rng:NextNumber(-12, 12))),
+				Color = Color3.fromRGB(26, 18, 30),
+				Material = Enum.Material.Basalt,
+			})
+		end
+	elseif loc == "Parking" then
+		-- дорожные щиты в бело-оранжевую полоску, табличка ROAD CLOSED, мигалки сверху
+		local rows = 3
+		local rh = H / rows
+		for r = 0, rows - 1 do
+			local n = math.max(2, math.floor(w / 4))
+			local pw = w / n
+			for k = 0, n - 1 do
+				add({
+					Name = "Barrier",
+					Size = Vector3.new(pw - 0.2, rh - 0.4, 0.5),
+					CFrame = at(e.x - w / 2 + (k + 0.5) * pw, r * rh + rh / 2, e.p),
+					Color = if (k + r) % 2 == 0 then Color3.fromRGB(255, 120, 20) else Color3.fromRGB(245, 245, 245),
+				})
+			end
+		end
+		for _, sx in { -1, 1 } do
+			add({
+				Name = "Post",
+				Size = Vector3.new(0.6, H + 1, 0.6),
+				CFrame = at(e.x + sx * (w / 2 + 0.3), (H + 1) / 2, e.p),
+				Color = Color3.fromRGB(70, 70, 74),
+				Material = Enum.Material.Metal,
+			})
+			table.insert(
+				e.lights,
+				add({
+					Name = "Blinker",
+					Size = Vector3.new(1, 1, 1),
+					CFrame = at(e.x + sx * (w / 2 - 1.5), H + 0.5, e.p),
+					Color = Color3.fromRGB(255, 190, 30),
+					Material = Enum.Material.Neon,
+				})
+			)
+		end
+		local board = add({
+			Name = "Board",
+			Size = Vector3.new(math.min(12, w * 0.6), 3, 0.3),
+			CFrame = at(e.x, H * 0.55, e.p - 0.45),
+			Color = Color3.fromRGB(245, 245, 245),
+		})
+		surfaceText(board, Enum.NormalId.Back, "ROAD CLOSED", Color3.fromRGB(200, 20, 20))
+	else
+		-- школа: дощатая баррикада со стойками, раскосами и табличкой KEEP OUT
+		local n = 9
+		local ph = H / n
+		for k = 0, n - 1 do
+			add({
+				Name = "Plank",
+				Size = Vector3.new(w + rng:NextNumber(-0.5, 1), ph - 0.18, 0.5),
+				CFrame = at(e.x + rng:NextNumber(-0.4, 0.4), k * ph + ph / 2, e.p)
+					* CFrame.Angles(0, 0, math.rad(rng:NextNumber(-2.5, 2.5))),
+				Color = WOOD[rng:NextInteger(1, #WOOD)],
+				Material = Enum.Material.WoodPlanks,
+			})
+		end
+		for _, sx in { -1, 1 } do
+			add({
+				Name = "Post",
+				Size = Vector3.new(0.9, H + 0.8, 0.9),
+				CFrame = at(e.x + sx * (w / 2 - 0.2), (H + 0.8) / 2, e.p - 0.6),
+				Color = Color3.fromRGB(95, 62, 36),
+				Material = Enum.Material.Wood,
+			})
+		end
+		local diag = math.sqrt(w * w + H * H)
+		for _, sx in { -1, 1 } do
+			add({
+				Name = "Brace",
+				Size = Vector3.new(diag * 0.92, 0.7, 0.4),
+				CFrame = at(e.x, H / 2, e.p - 0.55) * CFrame.Angles(0, 0, sx * math.atan2(H, w)),
+				Color = Color3.fromRGB(110, 75, 42),
+				Material = Enum.Material.Wood,
+			})
+		end
+		local board = add({
+			Name = "Board",
+			Size = Vector3.new(7, 2.4, 0.2),
+			CFrame = at(e.x, H * 0.5, e.p - 0.85),
+			Color = Color3.fromRGB(250, 205, 40),
+		})
+		surfaceText(board, Enum.NormalId.Back, "KEEP OUT", Color3.fromRGB(20, 20, 20))
+	end
+end
+
+-- демон: шар-тело, голова с рогами, жёлтые глаза, крылья машут. rig: деталь и её место
+-- относительно центра (смотрит вперёд = -Z)
+local function buildDemon(e: Entry)
+	local rig = {}
+	local function add(props: { [string]: any }, off: CFrame, wing: number?)
+		local p = newPart(e.part, props)
+		table.insert(e.body, p)
+		table.insert(rig, { p = p, off = off, wing = wing })
+		return p
+	end
+	local skin = Color3.fromRGB(120, 20, 18)
+	local core = add({ Name = "DemonBody", Shape = Enum.PartType.Ball, Size = Vector3.new(3.6, 3.6, 3.6), Color = skin, Material = Enum.Material.Slate }, CFrame.identity)
+	add({ Name = "DemonCore", Shape = Enum.PartType.Ball, Size = Vector3.new(1.8, 1.8, 1.8), Color = Color3.fromRGB(255, 120, 20), Material = Enum.Material.Neon }, CFrame.new(0, -0.2, -1.1))
+	add({ Name = "DemonHead", Shape = Enum.PartType.Ball, Size = Vector3.new(2.5, 2.5, 2.5), Color = skin:Lerp(Color3.new(0, 0, 0), 0.25), Material = Enum.Material.Slate }, CFrame.new(0, 2.3, -0.3))
+	for _, sx in { -1, 1 } do
+		add({ Name = "Horn", Class = "WedgePart", Size = Vector3.new(0.45, 1.8, 0.9), Color = Color3.fromRGB(235, 225, 200) }, CFrame.new(sx * 0.85, 3.7, -0.2) * CFrame.Angles(0, 0, -sx * 0.35))
+		add({ Name = "Eye", Size = Vector3.new(0.5, 0.28, 0.2), Color = Color3.fromRGB(255, 240, 60), Material = Enum.Material.Neon }, CFrame.new(sx * 0.48, 2.45, -1.45) * CFrame.Angles(0, 0, sx * 0.25))
+		add({ Name = "Wing", Size = Vector3.new(4.4, 3.2, 0.2), Color = Color3.fromRGB(55, 10, 14), Material = Enum.Material.Slate }, CFrame.new(sx * 3.6, 1.4, 0.6), sx)
+		add({ Name = "Claw", Size = Vector3.new(0.6, 2.4, 0.6), Color = skin:Lerp(Color3.new(0, 0, 0), 0.4), Material = Enum.Material.Slate }, CFrame.new(sx * 1.7, -0.9, -1) * CFrame.Angles(0.5, 0, sx * 0.3))
+	end
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 120, 40)
+	light.Range = 14
+	light.Brightness = 2
+	light.Parent = core
+	local embers = Instance.new("ParticleEmitter")
+	embers.Name = "Embers"
+	embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	embers.Rate = 14
+	embers.Lifetime = NumberRange.new(0.4, 0.9)
+	embers.Speed = NumberRange.new(1, 4)
+	embers.SpreadAngle = Vector2.new(180, 180)
+	embers.Size = NumberSequence.new(0.35, 0)
+	embers.LightEmission = 1
+	embers.Color = ColorSequence.new(Color3.fromRGB(255, 140, 40))
+	embers.Parent = core
+	e.rig = rig
+	for _, r in rig do
+		r.p.Transparency = 1
+	end
+end
+
 local function build(part: BasePart): Entry
 	local e: Entry = {
 		part = part,
@@ -189,7 +399,21 @@ local function build(part: BasePart): Entry
 		tail = 0,
 		speed = 0,
 		lastT = nil,
+		smashed = false,
+		broken = false,
+		rig = nil,
+		chargeT = nil,
+		from = nil,
+		demonPos = nil,
+		gone = false,
 	}
+	if e.kind == "Smash" then
+		buildWall(e)
+		return e
+	elseif e.kind == "Demon" then
+		buildDemon(e)
+		return e
+	end
 	if e.kind == "Locker" then
 		warning(e, e.w, 4.5, 0.1)
 		-- шкафчики из Blender лежат на спине дверцами вверх
@@ -443,7 +667,147 @@ local function trainFront(e: Entry): number
 	return e.tail - e.side * TRAIN_LEN
 end
 
-local function update(e: Entry, t: number)
+-- осколки: всё, что было стеной или демоном, разлетается вперёд и гаснет
+local function burst(e: Entry, from: Vector3, color: Color3)
+	local rng = Random.new()
+	for _, p in e.body do
+		if p.Parent then
+			p.Anchored = false
+			p.CanCollide = false
+			p.Massless = true
+			local away = p.Position - from
+			local dir = if away.Magnitude > 0.1 then away.Unit else Vector3.yAxis
+			p.AssemblyLinearVelocity = dir * rng:NextNumber(10, 26) + Vector3.new(0, rng:NextNumber(6, 18), -rng:NextNumber(18, 40))
+			p.AssemblyAngularVelocity = Vector3.new(rng:NextNumber(-10, 10), rng:NextNumber(-10, 10), rng:NextNumber(-10, 10))
+			task.delay(rng:NextNumber(0.5, 0.9), function()
+				if p.Parent then
+					TweenService:Create(p, TweenInfo.new(0.4), { Transparency = 1 }):Play()
+				end
+			end)
+			Debris:AddItem(p, 1.6)
+		end
+	end
+	table.clear(e.lights)
+	local spot = Instance.new("Part")
+	spot.Anchored = true
+	spot.CanCollide = false
+	spot.CanQuery = false
+	spot.Transparency = 1
+	spot.Size = Vector3.one
+	spot.CFrame = CFrame.new(from)
+	spot.Parent = e.part
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Speed = NumberRange.new(8, 26)
+	pe.SpreadAngle = Vector2.new(80, 80)
+	pe.Lifetime = NumberRange.new(0.3, 0.7)
+	pe.Size = NumberSequence.new(0.6, 0)
+	pe.LightEmission = 0.8
+	pe.Color = ColorSequence.new(color)
+	pe.Acceleration = Vector3.new(0, -30, 0)
+	pe.Rate = 0
+	pe.Parent = spot
+	pe:Emit(40)
+	Debris:AddItem(spot, 1.5)
+end
+
+local BURST_COLOR = {
+	School = Color3.fromRGB(210, 170, 110),
+	Hell = Color3.fromRGB(255, 110, 30),
+	Parking = Color3.fromRGB(255, 200, 120),
+}
+
+-- пробил (punched = кулаком: замедление и трюк) или врезался (стена всё равно ломается)
+local function breakIt(e: Entry, from: Vector3, punched: boolean)
+	if e.broken then
+		return
+	end
+	e.broken = true
+	e.smashed = e.smashed or punched
+	local loc = if e.kind == "Demon" then "Hell" else (e.part:GetAttribute("Loc") or "School")
+	burst(e, from, BURST_COLOR[loc] or Color3.new(1, 1, 1))
+	Sfx.play("Hit", { pitch = if e.kind == "Demon" then 0.7 else 0.85, volume = 0.3 })
+	if e.kind == "Demon" then
+		Sfx.play("Fire", { pitch = 1.4, volume = 0.25 })
+	elseif loc == "School" then
+		Sfx.play("Metal", { pitch = 0.55, volume = 0.2 })
+	else
+		Sfx.play("Shatter", { pitch = if loc == "Hell" then 0.7 else 1.2 })
+	end
+	if punched then
+		Scenery.hitStop()
+		Fx.addTrauma(0.45)
+		Fx.dip(5)
+	end
+end
+
+-- где демон сейчас (мировые координаты) и куда смотрит
+local function demonStep(e: Entry, t: number, root: BasePart?, dt: number)
+	if not e.rig or e.broken then
+		return
+	end
+	local o = State.origin()
+	local pp, v = runner()
+	pp = pp or e.p
+	local lx = if root then root.Position.X - o.X else e.x
+	local head = if root then root.Position + Vector3.new(0, 1.6, 0) else o + Vector3.new(e.x, 3, -e.p)
+	local target: Vector3
+	if e.gone then
+		-- промахнулся по тебе и улетает вверх
+		target = (e.demonPos or head) + Vector3.new(0, 30 * dt, 10 * dt)
+		e.demonPos = target
+	elseif e.chargeT then
+		-- бросок: от места зависания прямо в лицо, к концу быстрее
+		local k = math.clamp((t - e.chargeT) / HZ.DemonCharge, 0, 1)
+		local cam = workspace.CurrentCamera
+		local face = cam.CFrame.Position + cam.CFrame.LookVector * 1.2
+		e.demonPos = (e.from :: Vector3):Lerp(face, k * (0.6 + 0.4 * k))
+	else
+		local hover = o
+			+ Vector3.new(
+				lx * 0.75 + e.x * 0.25 + math.sin(t * 1.7) * 3,
+				HZ.DemonHeight + math.sin(t * 3.3) * 0.8,
+				-(pp + HZ.DemonAhead)
+			)
+		if t < 0.5 then
+			-- вылетает из лавы впереди
+			local k = t / 0.5
+			target = hover:Lerp(hover - Vector3.new(0, 26, 0), (1 - k) * (1 - k))
+			e.demonPos = target
+		else
+			local cur = e.demonPos or hover
+			e.demonPos = cur:Lerp(hover, math.min(1, dt * 7))
+		end
+		-- бросок, когда игрок подбежал к месту демона (удар придётся на середину плитки)
+		if t >= HZ.DemonMinHover and (pp >= e.p - v * HZ.DemonCharge - 4 or t > 4.5) then
+			e.chargeT = t
+			e.from = e.demonPos
+			Sfx.play("Fire", { at = e.demonPos, pitch = 0.6, volume = 0.45 })
+		end
+	end
+	local pos = e.demonPos :: Vector3
+	local look = if (head - pos).Magnitude > 0.5 then CFrame.lookAt(pos, head) else CFrame.new(pos)
+	local flap = math.sin(t * (if e.chargeT then 26 else 12)) * 0.6
+	local fade = if t < 0.15 then 1 - t / 0.15 else 0
+	for _, r in e.rig do
+		local cf = look * r.off
+		if r.wing then
+			cf = look * CFrame.new(r.wing * 1.4, 1.4, 0.6) * CFrame.Angles(0, r.wing * 0.3, r.wing * flap) * CFrame.new(r.wing * 2.2, 0, 0)
+		end
+		r.p.CFrame = cf
+		r.p.Transparency = fade
+	end
+	-- глаза ярче перед броском
+	if not e.chargeT and t > HZ.DemonMinHover - 0.4 then
+		for _, r in e.rig do
+			if r.p.Name == "Eye" then
+				r.p.Color = if math.floor(t * 10) % 2 == 0 then Color3.fromRGB(255, 60, 30) else Color3.fromRGB(255, 240, 60)
+			end
+		end
+	end
+end
+
+local function update(e: Entry, t: number, root: BasePart?, frameDt: number)
 	-- звуки: гудок поезда сразу (это и есть предупреждение), шкафчик и огонь в момент срабатывания
 	if not e.sounded then
 		local spot = State.origin() + Vector3.new(e.x, 2, -e.p)
@@ -464,7 +828,7 @@ local function update(e: Entry, t: number)
 					sp:Emit(40)
 				end
 			end
-		elseif t >= HZ.Warn then
+		elseif e.kind == "Fire" and t >= HZ.Warn then
 			e.sounded = true
 			Sfx.play("Fire", { at = spot })
 		end
@@ -483,7 +847,14 @@ local function update(e: Entry, t: number)
 		e.mark.Enabled = warn and blink
 	end
 
-	if e.kind == "Locker" then
+	if e.kind == "Demon" then
+		demonStep(e, t, root, frameDt)
+	elseif e.kind == "Smash" then
+		-- мигалки на щитах парковки
+		for k, l in e.lights do
+			l.Transparency = if (math.floor(os.clock() * 3) + k) % 2 == 0 then 0 else 0.7
+		end
+	elseif e.kind == "Locker" then
 		local b = lockerBottom(t)
 		if e.models[1] then
 			moveModel(e.models[1], e.x, b + HZ.LockerHeight / 2, e.p)
@@ -558,10 +929,17 @@ end
 
 local stunLabel: TextLabel
 local alertLabel: TextLabel
+local lastFrame: number? = nil
 
 -- надпись сверху экрана, пока опасность впереди ещё предупреждает. Подсказывает, что делать:
 -- игрок бежит в -Z, значит +X у него справа
 local function alertText(e: Entry): string
+	local key = if State.touchMode then "" else " (CLICK)"
+	if e.kind == "Smash" then
+		return "! WALL: PUNCH IT" .. key .. " !"
+	elseif e.kind == "Demon" then
+		return if e.chargeT then "PUNCH NOW!" else "! DEMON: PUNCH WHEN IT ATTACKS !"
+	end
 	if e.kind == "Locker" then
 		return if State.touchMode then "! LOCKERS: JUMP OVER !" else "! LOCKERS: JUMP OVER (SPACE) !"
 	elseif e.kind == "Lamp" then
@@ -573,8 +951,14 @@ local function alertText(e: Entry): string
 end
 
 local function alertFor(e: Entry, t: number, pp: number?): boolean
+	if e.kind == "Demon" then
+		return e.t0 ~= nil and not e.broken and not e.gone and not e.hit
+	end
 	if e.hit or (pp and pp > e.p + 1) then
 		return false
+	end
+	if e.kind == "Smash" then
+		return not e.broken and pp ~= nil and e.p - pp < 70
 	end
 	if e.kind == "Train" then
 		return (e.tail - (e.x - e.side * HZ.TrainClear)) * e.side > 0
@@ -610,6 +994,30 @@ local function hit(e: Entry, root: BasePart, pp: number)
 end
 
 local function check(e: Entry, t: number, root: BasePart)
+	if e.kind == "Demon" then
+		-- долетел до тебя, а ты не ударил: стан, демон улетает
+		if e.chargeT and not e.hit and not e.smashed and not e.broken and not e.gone and t - e.chargeT >= HZ.DemonCharge then
+			if os.clock() >= State.stunUntil then
+				local o = State.origin()
+				hit(e, root, o.Z - root.Position.Z)
+			end
+			e.gone = true
+			Sfx.play("Hit", { pitch = 0.6, volume = 0.3 })
+		end
+		return
+	elseif e.kind == "Smash" then
+		if e.broken or e.smashed or e.hit or os.clock() < State.stunUntil then
+			return
+		end
+		local o = State.origin()
+		local pos = root.Position
+		local pp = o.Z - pos.Z
+		if math.abs(pp - e.p) < 1.6 and math.abs(pos.X - o.X - e.x) < e.w / 2 + 0.5 and pos.Y - 3 - o.Y < HZ.SmashHeight then
+			hit(e, root, pp)
+			breakIt(e, pos + Vector3.new(0, 1, -1), false)
+		end
+		return
+	end
 	local guard = if e.kind == "Train"
 		then HZ.Warn - 0.45
 		elseif e.kind == "Locker" then HZ.LockerFallAt
@@ -668,6 +1076,46 @@ local function check(e: Entry, t: number, root: BasePart)
 	end
 end
 
+-- по чему сейчас попадёт удар: стена впереди рядом или демон в броске рядом с лицом
+function Hazards.target(): Entry?
+	local c = player.Character
+	local root = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return nil
+	end
+	local o = State.origin()
+	local pp = o.Z - root.Position.Z
+	local lx = root.Position.X - o.X
+	local v = math.max(-root.AssemblyLinearVelocity.Z, 0)
+	local cam = workspace.CurrentCamera.CFrame.Position
+	for _, e in entries do
+		if not e.broken and not e.smashed and not e.hit then
+			if e.kind == "Smash" then
+				local d = e.p - pp
+				if d > -1 and d < Config.Punch.Reach + v * 0.12 and math.abs(lx - e.x) < e.w / 2 + 2 then
+					return e
+				end
+			elseif e.kind == "Demon" and e.chargeT and e.demonPos and not e.gone then
+				if (e.demonPos - cam).Magnitude < Config.Punch.Reach + 3 then
+					return e
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- удар попал: кулак долетает чуть позже нажатия
+function Hazards.punch(e: Entry)
+	e.smashed = true
+	task.delay(0.07, function()
+		local from = if e.kind == "Demon" and e.demonPos
+			then e.demonPos
+			else State.origin() + Vector3.new(e.x, 5, -e.p)
+		breakIt(e, from, true)
+	end)
+end
+
 function Hazards.start()
 	local gui = Ui.screen({
 		Name = "TR_Stun",
@@ -715,12 +1163,17 @@ function Hazards.start()
 		local root = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
 		local pp = if root then State.origin().Z - root.Position.Z else nil
 		local alert: Entry? = nil
+		local dt = if lastFrame then math.clamp(os.clock() - lastFrame, 0, 0.1) else 0
+		lastFrame = os.clock()
 		for _, part in track:GetChildren() do
-			if part:IsA("BasePart") and part:GetAttribute("HazT0") then
+			local kind = part:GetAttribute("HazKind")
+			-- стену видно издалека, остальное появляется, когда опасность сработала
+			if part:IsA("BasePart") and kind and (part:GetAttribute("HazT0") or kind == "Smash") then
 				local e = entries[part] or build(part)
 				entries[part] = e
-				local t = now - e.t0
-				update(e, t)
+				e.t0 = part:GetAttribute("HazT0") or e.t0
+				local t = if e.t0 then now - e.t0 else 0
+				update(e, t, root, dt)
 				if root and State.running() then
 					check(e, t, root)
 				end

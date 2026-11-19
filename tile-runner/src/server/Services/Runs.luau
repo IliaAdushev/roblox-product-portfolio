@@ -65,13 +65,13 @@ type Run = {
 	portalQ: { { p: number, to: string } }, -- построенные, но ещё не пройденные порталы
 	punchedP: number?, -- по какому порталу уже ударил (стекло разбито кулаком)
 	lastPunch: number,
-	surge: boolean, -- есть рывок после портала
+	surges: number, -- сколько рывков накоплено (по одному за портал, до Config.Surge.Max)
 	surgeUntil: number?,
 	slid: { [number]: boolean }, -- под какими лампами уже проскользил
 	portals: number,
 	bonus: number, -- прибавка скорости сверх прыжков (бег по стене), сбрасывается станом
 	walls: { [number]: boolean }, -- за какие стены уже дали Wall Run
-	hazards: { [number]: { p: number, kind: string, t0: number?, hit: boolean? } },
+	hazards: { [number]: { p: number, kind: string, t0: number?, hit: boolean?, smashed: boolean? } },
 	passive: number, -- прибавка скорости от пассивки Fast Start (остаётся и после стана)
 	moneyBoost: number, -- пассивка Money Boost: +доля денег
 	djTile: number, -- на какой плитке уже был двойной прыжок
@@ -208,7 +208,7 @@ local function publishStyle(run: Run)
 	local p = run.player
 	p:SetAttribute("TR_Jumps", run.jumps)
 	p:SetAttribute("TR_Speed", run.speed)
-	p:SetAttribute("TR_Surge", run.surge)
+	p:SetAttribute("TR_Surge", run.surges)
 	p:SetAttribute("TR_SurgeUntil", run.surgeUntil)
 	p:SetAttribute("TR_Actions", run.actions)
 	p:SetAttribute("TR_Mult", Rules.mult(run.actions))
@@ -402,7 +402,7 @@ local function begin(p: Player, startLoc: string?, shared: Source?)
 		portalQ = {},
 		punchedP = nil,
 		lastPunch = -1e9,
-		surge = false,
+		surges = 0,
 		surgeUntil = nil,
 		slid = {},
 		portals = 0,
@@ -571,7 +571,7 @@ local function onHit(p: Player, index: any)
 	end
 	local h = run.hazards[math.floor(index)]
 	local hrp = hrpOf(p)
-	if not h or not h.t0 or h.hit or not hrp then
+	if not h or not h.t0 or h.hit or h.smashed or not hrp then
 		return
 	end
 	local now = workspace:GetServerTimeNow()
@@ -580,7 +580,9 @@ local function onHit(p: Player, index: any)
 		return reject(p, "hazard too early")
 	end
 	local pp = progressOf(run, hrp.Position)
-	if math.abs(pp - h.p) > 14 + run.speed * 0.25 then
+	-- демон летит за игроком, поэтому от своего места может быть дальше
+	local far = if h.kind == "Demon" then 30 + run.speed * 0.5 else 14 + run.speed * 0.25
+	if math.abs(pp - h.p) > far then
 		return reject(p, string.format("hazard far p=%.1f haz=%.1f", pp, h.p))
 	end
 	h.hit = true
@@ -593,7 +595,7 @@ end
 -- пролетел стекло портала: новая локация, клиенту замедление и осколки.
 -- Разбил кулаком (Punch незадолго до стекла): +Portal Punch в комбо.
 -- Влетел без удара: стекло бьёт тебя, комбо-цепочка сгорает (скорость остаётся).
--- После любого портала можно один раз сделать рывок (Surge).
+-- Каждый портал даёт один рывок (Surge), они копятся до Config.Surge.Max.
 local function crossPortal(run: Run, now: number)
 	local portal = table.remove(run.portalQ, 1)
 	if not portal then
@@ -610,7 +612,7 @@ local function crossPortal(run: Run, now: number)
 	run.portals += 1
 	local punched = run.punchedP == portal.p
 	run.punchedP = nil
-	run.surge = true
+	run.surges = math.min(run.surges + 1, Config.Surge.Max)
 	p:SetAttribute("TR_Loc", portal.to)
 	if punched then
 		Runs.addAction(p, "Portal Punch")
@@ -773,6 +775,21 @@ local function onAbility(p: Player, name: any, arg: any)
 			return
 		end
 		run.lastPunch = now
+		-- попал по стене или демону (клиент говорит, по какой опасности): трюк в комбо
+		if typeof(arg) == "number" then
+			local h = run.hazards[math.floor(arg)]
+			local hrp = hrpOf(p)
+			if h and h.t0 and not h.hit and not h.smashed and hrp then
+				local d = math.abs(progressOf(run, hrp.Position) - h.p)
+				if h.kind == "Smash" and d < Config.Punch.Reach + 8 + run.speed * 0.3 then
+					h.smashed = true
+					Runs.addAction(p, "Smash")
+				elseif h.kind == "Demon" and now >= h.t0 + 0.6 and d < 30 + run.speed * 0.5 then
+					h.smashed = true
+					Runs.addAction(p, "Demon Punch")
+				end
+			end
+		end
 		-- рядом стекло портала: удар его разбивает
 		local portal = run.portalQ[1]
 		local hrp = hrpOf(p)
@@ -784,9 +801,10 @@ local function onAbility(p: Player, name: any, arg: any)
 			end
 		end
 	elseif name == "Surge" then
-		if run.surge then
-			run.surge = false
-			run.surgeUntil = now + Config.Surge.Seconds
+		if run.surges > 0 then
+			run.surges -= 1
+			-- рывок во время рывка продлевает его
+			run.surgeUntil = math.max(run.surgeUntil or now, now) + Config.Surge.Seconds
 			run.speed = speedOf(run)
 			local h = humanoidOf(p)
 			if h then
@@ -884,13 +902,16 @@ function Runs.init(_, services)
 end
 
 function Runs.start()
-	Net.event("Begin").OnServerEvent:Connect(function(p)
+	local function onBegin(p: Player)
 		-- в пати старт жмёт только лидер, и бегут все (Party.onBegin решает)
 		if Runs.partyHook and Runs.partyHook(p) then
 			return
 		end
 		begin(p) -- стартовую локацию клиент не выбирает
-	end)
+	end
+	Net.event("Begin").OnServerEvent:Connect(onBegin)
+	-- вошёл в портал в лобби = то же, что кнопка BEGIN
+	Lobby.onEnter = onBegin
 	Net.event("Landed").OnServerEvent:Connect(onLanded)
 	Net.event("WallRun").OnServerEvent:Connect(onWallRun)
 	Net.event("Hit").OnServerEvent:Connect(onHit)

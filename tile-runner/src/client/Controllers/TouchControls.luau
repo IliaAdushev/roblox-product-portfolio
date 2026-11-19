@@ -152,7 +152,9 @@ local function refresh()
 	if show then
 		dashButton.Visible = (player:GetAttribute("TR_S_Dash") or 0) > 0
 		boostButton.Visible = (player:GetAttribute("TR_S_Boost") or 0) > 0
-		surgeButton.Visible = player:GetAttribute("TR_Surge") == true
+		local n = player:GetAttribute("TR_Surge") or 0
+		surgeButton.Visible = n > 0
+		surgeButton.Text = if n > 1 then "SURGE x" .. n else "SURGE"
 	end
 end
 

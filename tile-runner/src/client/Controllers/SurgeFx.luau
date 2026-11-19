@@ -111,6 +111,9 @@ local function glassAhead(): boolean
 	return false
 end
 
+local readyUntil = 0
+local lastSurges = 0
+
 function SurgeFx.start()
 	gui = Ui.screen({
 		Name = "TR_Surge",
@@ -158,15 +161,21 @@ function SurgeFx.start()
 		for _, e in edges do
 			e.BackgroundTransparency += (glow - e.BackgroundTransparency) * 0.25
 		end
-		-- подсказки
+		-- подсказки. «Рывок готов» мигает 3 секунды после нового рывка, дальше их видно в углу (Hud)
+		local n = player:GetAttribute("TR_Surge") or 0
+		if n > lastSurges then
+			readyUntil = os.clock() + 3
+		end
+		lastSurges = n
 		local text = nil
 		local touch = State.touchMode
 		if State.running() then
 			if glassAhead() then
 				text = if touch then "PUNCH THE GLASS!" else "PUNCH THE GLASS!  (Click / E)"
 				prompt.TextColor3 = Color3.fromRGB(255, 230, 120)
-			elseif player:GetAttribute("TR_Surge") == true then
-				text = if touch then "SURGE ready!" else "R  SURGE ready!"
+			elseif os.clock() < readyUntil then
+				local word = if n > 1 then "SURGE x" .. n .. " ready!" else "SURGE ready!"
+				text = if touch then word else "R  " .. word
 				prompt.TextColor3 = CYAN
 			end
 		end
