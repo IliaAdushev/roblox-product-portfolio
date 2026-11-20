@@ -75,6 +75,8 @@ local function buy(p: Player, id: any)
 		data.Money = p:GetAttribute("TR_Money") or data.Money
 		data.Shop[id] = (data.Shop[id] or 0) + 1
 	end)
+	-- покупку сохраняем сразу, а не через минуту: вышел из игры = не пропадёт
+	task.spawn(PlayerData.save, p)
 end
 
 -- покупка за Robux: сейчас только возрождение. Повторную выдачу отсекаем по PurchaseId.

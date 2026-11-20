@@ -1,0 +1,4 @@
+
+# локальные сохранения Studio (tools/devsave.py)
+tools/devsaves/
+tools/models/__pycache__/

@@ -1,9 +1,12 @@
 -- Способности из магазина в забеге:
 --   Double Jump  пробел в воздухе (один раз до следующего приземления)
---   Dash         Q или Shift: рывок вперёд, перезарядка Config.Shop.DashCooldown
+--   Dash         Q или Shift: рывок туда, куда идёшь (W/A/D, автобег); стоишь = куда смотришь.
+--                Перезарядка Config.Shop.DashCooldown
 --   Boost        F: +скорость, один за забег (тратит предмет)
 -- Двигает персонажа клиент, сервер (ремоут Ability) проверяет покупку и пишет трюк в комбо.
 -- Внизу слева подсказки: какие клавиши есть и готов ли рывок.
+-- Перед дырой для рывка (плитка с атрибутом DashP, Config.DashGap) по центру мигает
+-- «JUMP + DASH», а в воздухе над дырой «DASH NOW!».
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -25,6 +28,7 @@ local FORWARD = Vector3.new(0, 0, -1)
 
 local djUsed = false
 local dashUntil = 0
+local dashDir = FORWARD
 local dashReady = 0
 local boostUsed = false
 
@@ -66,6 +70,13 @@ local function dash()
 		return
 	end
 	dashUntil = os.clock() + SH.DashTime
+	-- направление: куда сейчас идёт персонаж (по ровной земле), иначе куда смотрит камера
+	local h = parts()
+	local move = if h then h.MoveDirection * Vector3.new(1, 0, 1) else Vector3.zero
+	if move.Magnitude < 0.2 then
+		move = workspace.CurrentCamera.CFrame.LookVector * Vector3.new(1, 0, 1)
+	end
+	dashDir = if move.Magnitude > 0.01 then move.Unit else FORWARD
 	dashReady = os.clock() + SH.DashCooldown
 	Sfx.play("Whoosh", { pitch = 1.25 })
 	Net.event("Ability"):FireServer("Dash")
@@ -79,7 +90,7 @@ local function boost()
 	Net.event("Ability"):FireServer("Boost")
 end
 
--- во время рывка держим скорость вперёд (и не падаем)
+-- во время рывка держим скорость по направлению рывка (и не падаем)
 local function step()
 	local h, root = parts()
 	if not h or not root then
@@ -89,15 +100,68 @@ local function step()
 		djUsed = false
 	end
 	if os.clock() < dashUntil and State.running() and not WallRun.isActive() then
-		local v = root.AssemblyLinearVelocity
-		local side = Vector3.new(v.X, 0, 0) * 0.5
-		root.AssemblyLinearVelocity = FORWARD * (h.WalkSpeed + SH.DashSpeed) + side
+		-- рывок по направлению движения; можно чуть подруливать (A/D), пока летишь
+		local move = h.MoveDirection * Vector3.new(1, 0, 1)
+		if move.Magnitude > 0.2 then
+			dashDir = dashDir:Lerp(move.Unit, 0.08).Unit
+		end
+		root.AssemblyLinearVelocity = dashDir * (h.WalkSpeed + SH.DashSpeed)
 	end
 end
 
 ---------------------------------------------------------------- подсказки
 
 local hints: Frame
+local gapLabel: TextLabel
+local dashedOver: number? = nil -- над какой дырой (DashP) уже сделали рывок (автопилот)
+
+-- ближайшая впереди дыра для рывка: где начинается и какой длины
+local function dashGapAhead(pp: number): (number?, number)
+	local track = State.track()
+	if not track then
+		return nil, 0
+	end
+	local best, len = nil, 0
+	for _, t in track:GetChildren() do
+		local dp = t:GetAttribute("DashP")
+		if dp and dp + (t:GetAttribute("DashLen") or 0) > pp and (not best or dp < best) then
+			best, len = dp, t:GetAttribute("DashLen") or 0
+		end
+	end
+	return best, len
+end
+
+local function gapStep()
+	local h, root = parts()
+	if not h or not root or not State.running() or owns("Dash") < 1 then
+		gapLabel.Visible = false
+		return
+	end
+	local pp = State.progress()
+	local dp, len = dashGapAhead(pp)
+	if not dp then
+		gapLabel.Visible = false
+		return
+	end
+	local d = dp - pp
+	local air = h.FloorMaterial == Enum.Material.Air
+	local over = d < 0.5 and d > -len
+	local blink = math.floor(os.clock() * 6) % 2 == 0
+	if over and air and os.clock() >= dashReady then
+		gapLabel.Text = "DASH NOW!"
+		gapLabel.Visible = true
+	elseif d > 0 and d < 55 then
+		gapLabel.Text = if State.touchMode then "JUMP + DASH »" else "JUMP + DASH (Q) »"
+		gapLabel.Visible = blink
+	else
+		gapLabel.Visible = false
+	end
+	-- автопилот для тестов: рывок, как только пролетел край
+	if player:GetAttribute("TR_DevAuto") == true and over and air and dashedOver ~= dp and d < -0.5 then
+		dashedOver = dp
+		dash()
+	end
+end
 local dashLabel: TextLabel
 local djLabel: TextLabel
 local boostLabel: TextLabel
@@ -154,6 +218,17 @@ function Abilities.start()
 		Padding = UDim.new(0, 4),
 		Parent = hints,
 	})
+	gapLabel = Ui.label({
+		Name = "DashGap",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.33),
+		Size = UDim2.fromOffset(560, 54),
+		Text = "",
+		TextColor3 = Color3.fromRGB(80, 220, 255),
+		Visible = false,
+		Parent = gui,
+	})
+	Ui.stroke(gapLabel, 3)
 	djLabel = hint(1)
 	dashLabel = hint(2)
 	boostLabel = hint(3)
@@ -173,6 +248,7 @@ function Abilities.start()
 	end)
 	RunService.PreSimulation:Connect(step)
 	RunService.RenderStepped:Connect(refreshHints)
+	RunService.RenderStepped:Connect(gapStep)
 	player:GetAttributeChangedSignal("TR_State"):Connect(function()
 		if State.get() == "countdown" then
 			boostUsed = false

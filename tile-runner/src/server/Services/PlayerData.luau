@@ -1,12 +1,17 @@
 -- Сохранения игрока в DataStore: деньги, рекорды, настройки.
 -- Грузим при входе (с повторами), сохраняем при выходе, раз в минуту и при выключении сервера.
 -- Если DataStore недоступен (в Studio выключен доступ к API), игра работает, но не сохраняет.
+-- Место ещё не опубликовано (PlaceId 0): DataStore в Studio не работает вообще, тогда сохраняем
+-- в локальный сервер tools/devsave.py (запустить: python3 tools/devsave.py). После публикации
+-- он не нужен.
 -- То, что видит клиент, лежит в атрибутах игрока: TR_Money, TR_BestTime, TR_BestDist, TR_AutoRun,
 -- магазин: TR_S_<id> (уровень или сколько штук), настройки TR_Set_<имя>,
 -- показанные подсказки обучения TR_Hints (",Jump,Fog,").
 
 local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 
@@ -25,7 +30,8 @@ local TEMPLATE = {
 	Onboard = nil, -- шаги аналитики новичка (таблица) или false для старых игроков
 }
 
-local store: DataStore? = nil
+-- настоящий DataStore или локальный devsave (у обоих GetAsync / SetAsync)
+local store: any = nil
 local profiles: { [Player]: any } = {}
 local canSave: { [Player]: boolean } = {}
 
@@ -119,7 +125,7 @@ function PlayerData.save(p: Player)
 	end
 	-- деньги кладём из атрибута: их меняет аналитика (An.add)
 	d.Money = p:GetAttribute("TR_Money") or d.Money
-	local s = store :: DataStore
+	local s = store
 	local ok, err = retry(function()
 		return s:SetAsync(key(p), d, { p.UserId })
 	end)
@@ -131,7 +137,7 @@ end
 local function load(p: Player)
 	local data = nil
 	if store then
-		local s = store :: DataStore
+		local s = store
 		local ok, res = retry(function()
 			return s:GetAsync(key(p))
 		end)
@@ -156,7 +162,39 @@ local function load(p: Player)
 	loadedEvent:Fire(p)
 end
 
+-- сохранения в tools/devsave.py (для неопубликованного места в Studio)
+local DEV_URL = "http://127.0.0.1:34884"
+local function devStore(): any
+	return {
+		GetAsync = function(_, k: string)
+			local body = HttpService:GetAsync(DEV_URL .. "/load?key=" .. k .. "&t=" .. os.clock(), true)
+			if body == "" or body == "null" then
+				return nil
+			end
+			return HttpService:JSONDecode(body)
+		end,
+		SetAsync = function(_, k: string, d: any)
+			return HttpService:PostAsync(DEV_URL .. "/save?key=" .. k, HttpService:JSONEncode(d))
+		end,
+	}
+end
+
 function PlayerData.init()
+	if RunService:IsStudio() and game.PlaceId == 0 then
+		local ok = pcall(function()
+			return HttpService:GetAsync(DEV_URL .. "/ping", true)
+		end)
+		if ok then
+			store = devStore()
+			print("[TR] place not published: saves go to tools/devsave.py")
+		else
+			warn(
+				"[TR] place not published, DataStore off. Purchases will NOT be saved. "
+					.. "Run `python3 tools/devsave.py` (or publish the place) to keep them."
+			)
+		end
+		return
+	end
 	local ok, res = pcall(function()
 		return DataStoreService:GetDataStore(Config.DataStoreName)
 	end)

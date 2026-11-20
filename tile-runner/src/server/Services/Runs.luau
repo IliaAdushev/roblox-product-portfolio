@@ -11,6 +11,7 @@
 --   TR_FogDelay сдвиг тумана (остановки при возрождении), TR_Speed, TR_Jumps
 --   TR_Actions, TR_Mult, TR_Chain  комбо-строка («Jump + Jump + ...»)
 --   TR_Loc     локация, в которой сейчас игрок (School / Hell / Parking)
+--   TR_Dist    сколько метров пробежал (для полоски игроков справа сверху, раз в 0,25 с)
 --
 -- Локации: через Config.Locations.PortalSeconds секунд в локации впереди строится стеклянный портал,
 -- за ним плитки уже новой локации. Пролетел стекло: +Portal в комбо, клиенту ремоут Portal (замедление).
@@ -40,6 +41,8 @@ type Source = {
 	locT: number?, -- когда первый из игроков попал в текущую локацию
 	portalP: number?, -- построенный, но ещё никем не пройденный портал
 	members: number,
+	dashAll: boolean?, -- у всех бегущих куплен Dash: можно ставить дыры для рывка
+	djAll: boolean?, -- у всех куплен двойной прыжок (дыра для рывка тогда длиннее)
 }
 
 type Run = {
@@ -80,6 +83,7 @@ type Run = {
 	revives: number,
 	pending: { reason: string, at: number, deadline: number, bought: boolean? }?, -- ждём ответа о возрождении -- опасности по номеру плитки
 	stuns: number,
+	distAt: number, -- когда последний раз публиковали TR_Dist
 }
 
 local runs: { [Player]: Run } = {}
@@ -158,16 +162,43 @@ local function otherLoc(rng: Random, cur: string?): string
 	return list[rng:NextInteger(1, #list)]
 end
 
+-- можно ли сейчас поставить дыру для рывка (Config.DashGap): у всех есть Dash, игрок давно
+-- без стана (прыжки копятся, скорость растёт), позади чисто (опасности и стены далеко),
+-- портал не скоро. Шанс растёт со скоростью. Возвращает длину дыры или nil
+local function dashGapFor(src: Source, run: Run?, speed: number, inLoc: number?, ahead: number): number?
+	local d = Config.DashGap
+	local g = src.gen
+	local i = g.index + 1
+	if not src.dashAll or not run or run.jumps < d.SteadyJumps then
+		return nil
+	end
+	if i < d.FirstTile or i - g.lastDash < d.MinTilesBetween or i - g.lastHazard < d.CleanTiles then
+		return nil
+	end
+	if i - g.lastChasm < 3 or g.forceWallX then
+		return nil
+	end
+	-- портал вот-вот (плитка за ним может уйти вбок)
+	if src.portalP or (inLoc and inLoc + ahead >= Config.Locations.PortalSeconds - 5) then
+		return nil
+	end
+	local chance = d.Chance * math.clamp(speed / Config.Move.BaseSpeed, 1, 2.5)
+	if g.rng:NextNumber() >= chance then
+		return nil
+	end
+	return Rules.dashGapLen(speed, src.djAll)
+end
+
 -- плитка номер i из источника (если её ещё нет, генерируем): обычная в текущей локации
 -- или портал в новую. Портал ставим так, чтобы игрок добежал до него примерно через
--- PortalSeconds в локации.
-local function sourceTile(src: Source, i: number, playerP: number, speed: number, now: number): TrackGen.Tile
+-- PortalSeconds в локации. run = чей забег достраивает (для дыры с рывком)
+local function sourceTile(src: Source, i: number, playerP: number, speed: number, now: number, run: Run?): TrackGen.Tile
 	while src.gen.index < i do
 		local scale = speed / Config.Move.BaseSpeed
 		local tile: TrackGen.Tile? = nil
-		if src.locT and not src.portalP then
-			local inLoc = now - src.locT
-			local ahead = (src.gen.nextP - playerP) / math.max(speed, 1)
+		local inLoc = if src.locT then now - src.locT else nil
+		local ahead = (src.gen.nextP - playerP) / math.max(speed, 1)
+		if inLoc and not src.portalP then
 			if inLoc + ahead >= Config.Locations.PortalSeconds then
 				local to = otherLoc(src.gen.rng, src.buildLoc)
 				src.buildLoc = to
@@ -175,7 +206,12 @@ local function sourceTile(src: Source, i: number, playerP: number, speed: number
 				src.portalP = (tile :: TrackGen.Tile).p0 + 2
 			end
 		end
-		local t = tile or TrackGen.next(src.gen, scale, TrackGen.optsFor(src.buildLoc))
+		if not tile then
+			local opts = TrackGen.optsFor(src.buildLoc)
+			opts.dashLen = dashGapFor(src, run, speed, inLoc, ahead)
+			tile = TrackGen.next(src.gen, scale, opts)
+		end
+		local t = tile :: TrackGen.Tile
 		src.tiles[t.i] = t
 	end
 	return src.tiles[i]
@@ -185,7 +221,7 @@ end
 local function maintain(run: Run, playerP: number, fogP: number, now: number)
 	local t = Config.Track
 	while true do
-		local tile = sourceTile(run.src, run.built + 1, playerP, run.speed, now)
+		local tile = sourceTile(run.src, run.built + 1, playerP, run.speed, now, run)
 		if tile.p0 >= playerP + t.AheadDistance then
 			break
 		end
@@ -293,6 +329,7 @@ local function endRun(run: Run, reason: string)
 	if p.Parent then
 		p:SetAttribute("TR_Surge", nil)
 		p:SetAttribute("TR_SurgeUntil", nil)
+		p:SetAttribute("TR_Dist", nil)
 		local d = PlayerData.get(p)
 		if d then
 			result.newBestTime = time > d.BestTime
@@ -377,6 +414,9 @@ local function begin(p: Player, startLoc: string?, shared: Source?)
 
 	local src = shared or newSource(startLoc)
 	src.members += 1
+	-- дыры для рывка только если Dash есть у всех, кто бежит по этим плиткам
+	src.dashAll = src.dashAll ~= false and Shop.has(p, "Dash")
+	src.djAll = src.djAll ~= false and Shop.has(p, "DoubleJump")
 	local seed = src.seed
 	local loc = src.buildLoc
 	local run: Run = {
@@ -417,6 +457,7 @@ local function begin(p: Player, startLoc: string?, shared: Source?)
 		boostUsed = false,
 		revives = 0,
 		pending = nil,
+		distAt = 0,
 	}
 	runs[p] = run
 	maintain(run, 0, -1e9, 0)
@@ -850,6 +891,10 @@ local function tick()
 		local pp = progressOf(run, pos)
 		if run.t0 then
 			run.maxP = math.max(run.maxP, pp)
+			if now - run.distAt >= 0.25 then
+				run.distAt = now
+				p:SetAttribute("TR_Dist", Rules.meters(run.maxP))
+			end
 			local fog = Rules.fogP(now - run.t0, run.fogDelay)
 			maintain(run, pp, fog, now)
 			triggerHazards(run, pp, now)

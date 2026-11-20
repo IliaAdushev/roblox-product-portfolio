@@ -13,6 +13,8 @@
 --   game.ServerStorage.TR_Dev:Invoke("stop")              -- закончить забег
 --   game.ServerStorage.TR_Dev:Invoke("kind", "Lamp")      -- в школе только эта опасность (Locker / Lamp)
 --   game.ServerStorage.TR_Dev:Invoke("ghost", true)       -- показать свою копию-призрака рядом (тест пати)
+--   game.ServerStorage.TR_Dev:Invoke("give", "Dash")      -- выдать покупку магазина (0 = забрать: "Dash:0")
+--   game.ServerStorage.TR_Dev:Invoke("dashgaps", 1)       -- дыры для рывка как можно чаще (0.1 = как было)
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -44,6 +46,20 @@ function DevHook.init(_, services)
 			return "ok"
 		elseif cmd == "money" then
 			p:SetAttribute("TR_Money", (p:GetAttribute("TR_Money") or 0) + (tonumber(a) or 1000))
+			return "ok"
+		elseif cmd == "give" then
+			local id, n = string.match(tostring(a), "^(%w+):?(%d*)$")
+			services.PlayerData.update(p, function(d)
+				d.Shop[id] = tonumber(n) or 1
+			end)
+			return "ok"
+		elseif cmd == "dashgaps" then
+			local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+			local hi = (tonumber(a) or 0) >= 0.5
+			Config.DashGap.Chance = tonumber(a) or 0.1
+			Config.DashGap.MinTilesBetween = if hi then 3 else 9
+			Config.DashGap.FirstTile = if hi then 3 else 8
+			Config.DashGap.SteadyJumps = if hi then 2 else 6
 			return "ok"
 		elseif cmd == "touch" then
 			p:SetAttribute("TR_DevTouch", a == true)

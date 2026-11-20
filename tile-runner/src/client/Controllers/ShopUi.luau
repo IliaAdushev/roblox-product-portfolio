@@ -424,7 +424,7 @@ end
 
 local REASONS = {
 	fall = "You fell into the abyss",
-	fog = "The fog caught you",
+	fog = "The tsunami caught you",
 	lava = "You fell into the lava",
 	asphalt = "You touched the asphalt",
 }

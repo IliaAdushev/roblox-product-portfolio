@@ -10,7 +10,7 @@
 - **Runs**: забег целиком. Решает, когда ставить портал и в какую локацию (`Config.Locations`). Строит плитки впереди, удаляет за туманом, проверяет смерть (бездна, туман),
   засчитывает прыжки (ремоут `Landed`), считает итог и шлёт `Result`.
   Комбо: `Runs.addAction(player, "Wall Run")`, сброс при стане: `Runs.resetCombo(player)`.
-- **PlayerData**: DataStore (деньги, рекорды, настройки), атрибуты `TR_Money`, `TR_BestTime`, `TR_BestDist`, `TR_AutoRun`, leaderstats.
+- **PlayerData**: DataStore (деньги, рекорды, настройки, покупки), атрибуты `TR_Money`, `TR_BestTime`, `TR_BestDist`, `TR_AutoRun`, leaderstats. Место не опубликовано (PlaceId 0) и это Studio: сохраняет в локальный `tools/devsave.py` (порт 34884, файлы `tools/devsaves/`). Shop сохраняет сразу после покупки.
 - **Lobby**: строит лобби (летающий остров со скалой снизу: углы школы, ада и парковки, киоск SHOP, табло, кадки, мост к порталу, облака; модели из TR_Models, если есть), `Lobby.teleport(player)`. Вход в портал зовёт `Lobby.onEnter` (Runs ставит туда старт, как кнопка BEGIN); упал с острова = обратно на точку появления.
 - **Shop**: покупки за деньги (ремоут `Buy`), Revive за Robux (`ProcessReceipt`), `Shop.has/take/passive` для забега.
 - **Leaderboard**: рекорды по времени в OrderedDataStore, глобальная и друзья, ремоут `Board`.
@@ -21,15 +21,16 @@
 ## Клиент (`Controllers`)
 - **Camera**: первое лицо в забеге, показывает кисти и ноги, угол обзора растёт со скоростью.
 - **Movement**: автобег, определение приземления на плитку, автопилот для тестов.
-- **Fog**: стена тумана (позиция по той же формуле, что на сервере).
-- **Abilities**: Double Jump, Dash, Speed Boost в забеге и подсказки клавиш (ремоут `Ability`).
+- **Fog**: цунами (позиция по той же формуле, что на сервере: подножие волны = `Rules.fogP`), детали двигает `BulkMoveTo`. На отсчёте вступление: камера смотрит назад на волну и разворачивается вперёд (подмена камеры после всех эффектов, снимается до модуля камеры Roblox).
+- **RaceBar**: полоска игроков справа сверху (аватарки на высоте `TR_Dist`, своё цунами, рекорд).
+- **Abilities**: Double Jump, Dash (по `Humanoid.MoveDirection`), Speed Boost в забеге и подсказки клавиш (ремоут `Ability`). Перед дырой для рывка (атрибут `DashP`) надпись JUMP + DASH.
 - **LeaderboardUi**: табло на стенде LEADERBOARD в лобби (вкладки GLOBAL / FRIENDS).
 - **TouchControls**: кнопки телефона (◀ ▶ JUMP DASH BOOST), `State.touchMode`, `State.touchStrafe`.
 - **SpeedFx**: линии скорости и размытие дали.
 - **Audio**: ветер, портал, стан, монеты, клики (звуки через модуль `Sfx`, список в `Config.Sounds`).
 - **Tutorial**: подсказки обучения (один раз каждая, список в `TR_Hints`, сервер помнит через `Setting "Hint"`).
 - **ShopUi**: окно магазина (вкладки ABILITIES / UPGRADES / ITEMS, карточки) и вопрос «Revive?» после смерти (ремоут `Revive`).
-- **Moves**: скольжение (C), удар (ЛКМ/E, разбивает стекло через `Scenery.punchShatter`), рывок (R, ремоут `Ability "Surge"`).
+- **Moves**: скольжение (C), удар (ЛКМ/E, разбивает стекло через `Scenery.punchShatter`, ветер от кулака `windFx`, попадание в момент `Pose.PUNCH_HIT`), рывок (R, ремоут `Ability "Surge"`).
 - **Pose**: свои позы бега, прыжка, скольжения, удара (Transform суставов R15 после Animator), `Pose.phase` = фаза шага.
 - **CameraFx**: качание, пружины просадки и кивка, тряска по `Fx.trauma`, крен при стрейфе, камера скольжения, частицы ветра. Толчки дают через модуль `Fx` (client/Fx). Сдвиг снимается перед камерой Roblox (иначе копится).
 - **SurgeFx**: эффект рывка на экране и подсказки «PUNCH THE GLASS» / «SURGE».
@@ -61,6 +62,9 @@
 (координаты дорожки), стена `RunWall` строится в стиле локации.
 Опасность: у плитки `hazard` (Locker / Fire / Train), на Part атрибуты `HazKind`, `HazP`, `HazX`, `HazW`, `HazSide`,
 `HazSafeP`. Runs ставит `HazT0`, когда игрок близко; клиент шлёт `Hit`, сервер делает `Runs.resetCombo` и `TR_StunUntil`.
+Дыра для рывка: Runs (`dashGapFor`) передаёт генератору `opts.dashLen`, у плитки `dashGap = true`, на Part атрибуты
+`DashGap`, `DashP` (край), `DashLen`; следующая плитка широкая и прямо напротив.
+Парковка: каждая плитка = фура (`semiTruck`: крыша = плитка, кабина под передним краем), у обочины те же фуры в режиме lite.
 
 ## Модели из Blender (`Shared/Models`)
 Модели строит код `tools/models/build_models.py` (Blender в фоне) в `tools/models/out/tr_models.glb`

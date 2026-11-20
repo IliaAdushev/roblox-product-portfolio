@@ -24,7 +24,7 @@ local HINTS = {
 	AutoRun = { key = "A D", text = "Auto-run is on: you run by yourself. A / D to move sideways" },
 	Jump = { key = "SPACE", text = "Jump over the gaps. Falling into the abyss = game over!" },
 	Speed = { key = "", text = "Every landing makes you faster. There is no speed limit!" },
-	Fog = { key = "", text = "The fog is chasing you and it gets faster. Don't slow down!" },
+	Fog = { key = "", text = "A TSUNAMI is chasing you and it gets faster. Run, don't slow down!" },
 	Style = { key = "", text = "Every trick raises your style. Money = distance × style" },
 	Wall = { key = "", text = "Too far to jump! Jump next to the wall to run along it" },
 	Hazard_Locker = { key = "SPACE", text = "Lockers fell across the road! Jump over them, or you get stunned" },
@@ -32,13 +32,14 @@ local HINTS = {
 	Hazard_Fire = { key = "A D", text = "Fire from the gap! Go around it on the other side" },
 	Hazard_Train = {
 		key = "A D",
-		text = "Train! Jump the gap behind its last car, on the side it came from",
+		text = "Train coming! Don't slow down: jump the gap before it gets there, on the far side",
 	},
 	Hazard_Smash = { key = "CLICK", text = "A wall blocks the road! Punch it (Click or E) to smash through" },
 	Hazard_Demon = {
 		key = "CLICK",
 		text = "A demon! It waits, then attacks. Punch it (Click or E) when it flies at you",
 	},
+	DashGap = { key = "Q", text = "Too far to jump! Jump, then DASH (Q) in the air to fly over" },
 	Portal = { key = "CLICK", text = "Glass portal ahead: punch it (Click or E) to smash through!" },
 	Surge = { key = "R", text = "Portal passed! Press R for a big SURGE of speed (they stack)" },
 	Shop = { key = "", text = "Spend your money in the SHOP: double jump, dash, revive..." },
@@ -85,7 +86,7 @@ local function display(id: string)
 	-- на телефоне вместо клавиш названия своих кнопок
 	local key = h.key
 	if State.touchMode then
-		key = ({ SPACE = "JUMP", ["A D"] = "◀ ▶", W = "AUTO", C = "SLIDE", CLICK = "PUNCH", R = "SURGE" })[key]
+		key = ({ SPACE = "JUMP", ["A D"] = "◀ ▶", W = "AUTO", C = "SLIDE", CLICK = "PUNCH", R = "SURGE", Q = "DASH" })[key]
 			or key
 	end
 	keyLabel.Text = key
@@ -134,6 +135,10 @@ local function scanTrack(pp: number)
 		local t0 = t:GetAttribute("HazT0")
 		if kind and t0 and now - t0 < Config.Hazards.Warn then
 			want("Hazard_" .. kind, true)
+		end
+		local dp = t:GetAttribute("DashP")
+		if dp and dp - pp < 60 and dp - pp > 0 then
+			want("DashGap", true)
 		end
 		if t:FindFirstChild("PortalGlass") then
 			local gp = (t :: any).PortalGlass:GetAttribute("P")

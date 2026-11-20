@@ -10,6 +10,8 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 local UserInputService = game:GetService("UserInputService")
 
 local State = require(script.Parent.Parent.State)
@@ -18,6 +20,7 @@ local Fx = require(script.Parent.Parent.Fx)
 local WallRun = require(script.Parent.WallRun)
 local Scenery = require(script.Parent.Scenery)
 local Hazards = require(script.Parent.Hazards)
+local Pose = require(script.Parent.Pose)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
@@ -63,6 +66,79 @@ local function glassAhead(reach: number): BasePart?
 	return nil
 end
 
+-- ветер от удара: пока кулак летит, вокруг него вперёд срываются струи воздуха,
+-- а там, где рука выпрямилась, расходится кольцо ударной волны. Только у себя на экране
+local windFolder: Folder? = nil
+local function windFx()
+	local c = player.Character
+	local hand = c and c:FindFirstChild("RightHand") :: BasePart?
+	local cam = workspace.CurrentCamera
+	if not hand or not cam then
+		return
+	end
+	if not windFolder or not windFolder.Parent then
+		local f = Instance.new("Folder")
+		f.Name = "TR_PunchWind"
+		f.Parent = workspace
+		windFolder = f
+	end
+	local rng = Random.new()
+	-- эффекты стоят в мире, а игрок бежит: добавляем его скорость, иначе ветер «отстаёт»
+	local root = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local vel = if root then root.AssemblyLinearVelocity else Vector3.zero
+	local look = cam.CFrame.LookVector
+	local right = cam.CFrame.RightVector
+	local up = cam.CFrame.UpVector
+	local function part(size: Vector3, cf: CFrame, transparency: number): BasePart
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Material = Enum.Material.Neon
+		p.Color = Color3.fromRGB(235, 245, 255)
+		p.Size = size
+		p.CFrame = cf
+		p.Transparency = transparency
+		p.Parent = windFolder
+		Debris:AddItem(p, 0.5)
+		return p
+	end
+	-- струи: тонкие белые штрихи вдоль удара, обгоняют кулак и тают
+	local fist = hand.Position + look * 0.6
+	for _ = 1, 9 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(0.35, 1.1)
+		local off = right * math.cos(a) * r + up * math.sin(a) * r
+		local len = rng:NextNumber(1.6, 3.2)
+		local start = fist + off + look * rng:NextNumber(-0.5, 0.8)
+		local p = part(Vector3.new(0.05, 0.05, len), CFrame.lookAt(start, start + look), 0.25)
+		local dist = rng:NextNumber(5, 9)
+		local fin = start + look * dist + off * 0.6 + vel * 0.2
+		TweenService:Create(p, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = CFrame.lookAt(fin, fin + look),
+			Size = Vector3.new(0.02, 0.02, len * 1.6),
+			Transparency = 1,
+		}):Play()
+	end
+	-- кольцо ударной волны чуть впереди кулака, растёт и тает (из 10 плоских дощечек)
+	task.delay(Pose.PUNCH_HIT - 0.07, function()
+		local h2 = c:FindFirstChild("RightHand") :: BasePart?
+		local center = (if h2 then h2.Position else fist) + look * 2.2
+		local basis = CFrame.lookAt(center, center + look)
+		for k = 0, 9 do
+			local ang = k / 10 * math.pi * 2
+			local seg = part(Vector3.new(0.5, 0.08, 0.08), basis * CFrame.Angles(0, 0, ang) * CFrame.new(0, 0.5, 0), 0.15)
+			TweenService:Create(seg, TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				CFrame = CFrame.new(vel * 0.24) * basis * CFrame.new(0, 0, -2.5) * CFrame.Angles(0, 0, ang) * CFrame.new(0, 2.4, 0),
+				Size = Vector3.new(1.6, 0.05, 0.05),
+				Transparency = 1,
+			}):Play()
+		end
+	end)
+end
+
 function Moves.slide()
 	local h = parts()
 	local now = os.clock()
@@ -87,8 +163,10 @@ function Moves.punch()
 	end
 	punchReady = now + PU.Cooldown
 	State.punchAt = now
-	Sfx.play("Whoosh", { pitch = 1.7, volume = 0.1 })
+	Sfx.play("Whoosh", { pitch = 1.7, volume = 0.16 })
 	Fx.pitch(-0.8)
+	-- ветер срывается, когда рука пошла вперёд (после замаха)
+	task.delay(0.07, windFx)
 	-- стена или демон рядом: удар по ним (сервер запишет трюк по номеру опасности)
 	local target = Hazards.target()
 	Net.event("Ability"):FireServer("Punch", if target then target.index else nil)
@@ -98,7 +176,7 @@ function Moves.punch()
 	local glass = glassAhead(PU.PortalReach)
 	if glass then
 		-- кулак долетает до стекла чуть позже нажатия (по позе руки)
-		task.delay(0.09, function()
+		task.delay(Pose.PUNCH_HIT - 0.02, function()
 			if glass.Parent and not Scenery.isBroken(glass) then
 				Scenery.punchShatter(glass)
 				Scenery.hitStop()

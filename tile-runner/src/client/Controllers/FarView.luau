@@ -182,11 +182,14 @@ local BUS = {
 	Color3.fromRGB(60, 140, 80),
 }
 
--- силуэт автобуса или фургона: кузов и полоса окон, верх на высоте плиток
+-- силуэт фуры: кузов, кабина впереди (другого цвета) с лобовым стеклом, верх на высоте плиток
 local function bus(m: Model, w: number, l: number, x: number, p: number, rng: Random): (BasePart, BasePart)
-	local body = part(m, Vector3.new(w, 10.5, l), x, -5.25, p, { Color = BUS[rng:NextInteger(1, #BUS)] })
-	local win = part(m, Vector3.new(w + 0.12, 2.8, l - 1.6), x, -2.3, p, { Color = Color3.fromRGB(26, 32, 42), Material = Enum.Material.Glass })
-	return body, win
+	local body = part(m, Vector3.new(w, 9.2, l), x, -4.6, p, { Color = BUS[rng:NextInteger(1, #BUS)] })
+	local cl = math.min(7, l * 0.35)
+	local cab = part(m, Vector3.new(w + 0.1, 10.6, cl), x, -5.3, p + l / 2 - cl / 2, { Color = BUS[rng:NextInteger(1, #BUS)] })
+	-- лобовое стекло прямо в кабине: тёмная полоса спереди
+	part(m, Vector3.new(w - 1.4, 3.4, 0.2), x, -4.9, p + l / 2 + 0.05, { Color = Color3.fromRGB(26, 32, 42), Material = Enum.Material.Glass }).Parent = cab
+	return body, cab
 end
 
 local function parking(m: Model, p0: number, len: number, rng: Random, ghost: (BasePart, number) -> ())
@@ -220,7 +223,7 @@ local function parking(m: Model, p0: number, len: number, rng: Random, ghost: (B
 		part(m, Vector3.new(0.5, 16, 0.5), s * (ROAD + 14), ASPHALT_Y + 8, p0 + 10, { Color = Color3.fromRGB(60, 62, 66) })
 		part(m, Vector3.new(2, 0.6, 1.2), s * (ROAD + 12.5), ASPHALT_Y + 16, p0 + 10, { Color = Color3.fromRGB(255, 220, 160), Material = Enum.Material.Neon })
 	end
-	-- автобусы-плитки посреди дороги
+	-- фуры-плитки посреди дороги
 	local pp = p0 + rng:NextNumber(0, 8)
 	while pp < p0 + len - 8 do
 		local l = rng:NextNumber(10, 24)

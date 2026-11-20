@@ -47,6 +47,32 @@ function Rules.speed(jumps: number, bonus: number?): number
 	return Config.Move.BaseSpeed + jumps * Config.Move.SpeedPerJump + (bonus or 0)
 end
 
+-- сколько секунд в воздухе после прыжка с места на ту же высоту (dj = с двойным прыжком в верхней точке)
+function Rules.jumpAir(dj: boolean?): number
+	local g = Config.DashGap.Gravity
+	local vy = Config.Move.JumpPower
+	if not dj then
+		return 2 * vy / g
+	end
+	local v2 = Config.Shop.DoubleJumpPower
+	local top = vy * vy / (2 * g) + v2 * v2 / (2 * g)
+	return vy / g + v2 / g + math.sqrt(2 * top / g)
+end
+
+-- длина дыры, которую берёт только прыжок с рывком (на скорости speed). nil = окна нет
+function Rules.dashGapLen(speed: number, dj: boolean?): number?
+	local d = Config.DashGap
+	local sh = Config.Shop
+	local noDash = speed * Rules.jumpAir(dj)
+	-- рывок в воздухе: DashTime секунд летишь со скоростью speed + DashSpeed и не падаешь
+	local extra = (speed + sh.DashSpeed) * sh.DashTime
+	local window = extra - d.Margin - d.Comfort
+	if window < 2 then
+		return nil
+	end
+	return noDash + d.Margin + window * 0.35
+end
+
 function Rules.formatTime(sec: number): string
 	sec = math.max(0, math.floor(sec))
 	return string.format("%d:%02d", sec // 60, sec % 60)

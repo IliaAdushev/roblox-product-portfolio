@@ -26,6 +26,7 @@ export type Tile = {
 	-- опасность на плитке (Locker / Fire / Train) и её сторона (-1 / 1)
 	hazard: string?,
 	hazSide: number?,
+	dashGap: boolean?, -- дыра после плитки берётся только прыжком с рывком (Config.DashGap)
 }
 
 -- что поменять для локации (пусто = как в Config.Track)
@@ -34,6 +35,7 @@ export type Opts = {
 	portal: boolean?,
 	widthMin: number?,
 	widthMax: number?,
+	dashLen: number?, -- сделать после плитки дыру для рывка такой длины (решает Runs)
 }
 
 export type Gen = {
@@ -48,6 +50,8 @@ export type Gen = {
 	biasSide: number?, -- следующая плитка сдвигается в эту сторону (обход поезда)
 	lastWidth: number,
 	lastGap: number, -- дыра перед следующей плиткой (вперёд)
+	lastDash: number, -- номер плитки с последней дырой для рывка
+	straight: boolean?, -- следующая плитка встаёт прямо напротив прошлой (за дырой для рывка)
 }
 
 local TrackGen = {}
@@ -68,6 +72,7 @@ function TrackGen.new(seed: number): Gen
 		lastX = 0,
 		lastChasm = -100,
 		lastHazard = -100,
+		lastDash = -100,
 		lastWidth = Config.Track.StartTileWidth,
 		lastGap = Config.Track.GapMin,
 	}
@@ -143,6 +148,13 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 			gen.biasSide = nil
 		end
 		local x = math.clamp(gen.lastX + dir * shift, -room, room)
+		if gen.straight then
+			-- за дырой для рывка: широкая плитка прямо напротив, прыжок по прямой
+			gen.straight = nil
+			width = math.max(width, Config.DashGap.LandWidth)
+			room = math.max(0, t.RoadHalfWidth - width / 2)
+			x = math.clamp(gen.lastX, -room, room)
+		end
 		local gapScale = 1 + (s - 1) * (t.GapSpeedShare or 0)
 		tile = {
 			i = gen.index,
@@ -155,12 +167,21 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 			portal = false,
 		}
 	end
+	-- дыра для рывка после этой плитки (Runs решил, что сейчас можно): длинный разбег,
+	-- ни стены, ни опасности
+	if o.dashLen and tile.i > 0 and not tile.portal and not gen.forceWallX then
+		tile.dashGap = true
+		tile.len = math.max(tile.len, Config.DashGap.RunwayLen * s)
+		tile.gapAfter = o.dashLen
+		gen.lastDash = tile.i
+		gen.straight = true
+	end
 	-- прибежал со стены: плитка встаёт вплотную к ней
 	if gen.forceWallX and gen.forceSide then
 		tile.x = gen.forceWallX - gen.forceSide * (tile.width / 2 + 0.5)
 		gen.forceWallX = nil
 		gen.forceSide = nil
-	elseif tile.i > 0 and not tile.portal then
+	elseif tile.i > 0 and not tile.portal and not tile.dashGap then
 		-- иногда вместо дыры пропасть со стеной сбоку; стена вплотную к краю плитки,
 		-- так что её начало всегда в зоне обычного прыжка
 		local w = Config.WallRun
@@ -184,6 +205,7 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 		tile.i >= hz.FirstTile
 		and not tile.portal
 		and not tile.wallSide
+		and not tile.dashGap
 		and tile.i - gen.lastChasm > 1
 		and tile.i - gen.lastHazard >= hz.MinTilesBetween
 		and rng:NextNumber() < hz.Chance
@@ -202,7 +224,7 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 				local room = math.max(0, t.RoadHalfWidth - tile.width / 2)
 				tile.x = math.clamp(tile.x, -room, room)
 			end
-			gen.biasSide = tile.hazSide
+			gen.biasSide = -(tile.hazSide :: number) -- поезд закроет эту сторону последней
 		end
 	end
 	gen.nextP = tile.p0 + tile.len + tile.gapAfter

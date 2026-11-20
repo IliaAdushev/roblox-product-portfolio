@@ -170,7 +170,7 @@ local function build()
 	rankLabel = Ui.label({
 		Name = "Rank",
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -36, 0.5, 0),
+		Position = UDim2.new(1, -36, 0.5, 72), -- ниже полоски игроков (RaceBar)
 		Size = UDim2.fromOffset(170, 130),
 		Text = "",
 		Parent = root,
@@ -179,7 +179,7 @@ local function build()
 	rankTitle = Ui.label({
 		Name = "RankTitle",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -36, 0.5, 66),
+		Position = UDim2.new(1, -36, 0.5, 138),
 		Size = UDim2.fromOffset(240, 28),
 		Font = Enum.Font.GothamBold,
 		TextXAlignment = Enum.TextXAlignment.Right,

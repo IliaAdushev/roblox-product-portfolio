@@ -8,9 +8,9 @@
 --               проскользи под ними (C), стоя или в прыжке не пройти. Проскользил = трюк Slide
 --   Warn ..            сама опасность: столб огня
 --   Поезд: сразу гудок, едет по рельсам на асфальте поперёк всей дороги со стороны HazSide
---          в сторону -HazSide и не останавливается. Скорость подстраивает под игрока: хвост
---          проходит середину дыры как раз к его прибегу (сторона HazSide свободна, на -HazSide
---          ещё вагоны), потом поезд уезжает за край дороги
+--          в сторону -HazSide с постоянной скоростью. Нос закрывает середину переезда через
+--          TrainMargin секунд после прибега игрока (по скорости в момент гудка): спеши и
+--          прыгай, лучше на сторону -HazSide. Замешкался = врезался в вагоны
 -- Пока идёт предупреждение, сверху экрана крупная надпись, что впереди (шкафчики, огонь, поезд).
 -- Задел: сообщаем серверу (он сбросит скорость и комбо), сами откидываемся назад и стоим StunSeconds.
 
@@ -198,6 +198,14 @@ local function surfaceText(part: BasePart, face: Enum.NormalId, text: string, co
 end
 
 -- стена поперёк плитки, выше прыжка. Каждая зона своя. Детали стоят на месте, пока не пробил
+-- реклама на щитах парковки (бренды выдуманные)
+local ADS = {
+	{ title = "FIZZ UP!", line = "THE COLA THAT RUNS", back = Color3.fromRGB(220, 30, 40), back2 = Color3.fromRGB(150, 10, 30), text = Color3.new(1, 1, 1) },
+	{ title = "BURGER BLAST", line = "2 FOR 1 TODAY", back = Color3.fromRGB(255, 200, 40), back2 = Color3.fromRGB(255, 120, 20), text = Color3.fromRGB(120, 20, 10) },
+	{ title = "ZOOM SHOES", line = "RUN FASTER. JUMP HIGHER.", back = Color3.fromRGB(30, 140, 255), back2 = Color3.fromRGB(20, 40, 160), text = Color3.new(1, 1, 1) },
+	{ title = "MEGA SALE", line = "-50% EVERYTHING", back = Color3.fromRGB(255, 70, 160), back2 = Color3.fromRGB(140, 30, 200), text = Color3.fromRGB(255, 255, 120) },
+	{ title = "TURBO GUM", line = "CHEW THE WIND", back = Color3.fromRGB(60, 210, 120), back2 = Color3.fromRGB(10, 120, 90), text = Color3.new(1, 1, 1) },
+}
 local WOOD = { Color3.fromRGB(150, 105, 60), Color3.fromRGB(125, 85, 48), Color3.fromRGB(170, 125, 75) }
 local function buildWall(e: Entry)
 	local H = HZ.SmashHeight
@@ -210,87 +218,150 @@ local function buildWall(e: Entry)
 		return p
 	end
 	if loc == "Hell" then
-		-- обсидиан: тёмные глыбы рядами, раскалённые трещины, острый верх
+		-- раскалённая стена: светлые глыбы остывшей лавы на ярком оранжевом жаре, жёлтая кайма
+		-- по краю и свет на игрока. В аду и так темно, поэтому стена светлая и хорошо видна
+		add({
+			Name = "Heat",
+			Size = Vector3.new(w, H, 0.4),
+			CFrame = at(e.x, H / 2, e.p + 0.5),
+			Color = Color3.fromRGB(255, 140, 40),
+			Material = Enum.Material.Neon,
+		})
 		local rows = 4
 		local rh = H / rows
 		for r = 0, rows - 1 do
-			local x0 = -w / 2
-			while x0 < w / 2 - 0.5 do
-				local bw = math.min(rng:NextNumber(3, 6), w / 2 - x0)
-				add({
-					Name = "Obsidian",
-					Size = Vector3.new(bw - 0.15, rh - 0.12, rng:NextNumber(1.2, 1.8)),
-					CFrame = at(e.x + x0 + bw / 2, r * rh + rh / 2, e.p) * CFrame.Angles(0, 0, math.rad(rng:NextNumber(-2, 2))),
-					Color = Color3.fromRGB(30, 22, 36):Lerp(Color3.fromRGB(60, 30, 40), rng:NextNumber()),
-					Material = Enum.Material.Glass,
-					Reflectance = 0.25,
-				})
+			local x0 = -w / 2 + (if r % 2 == 0 then 0 else -1.5)
+			while x0 < w / 2 - 0.3 do
+				local bw = rng:NextNumber(3, 5.5)
+				local l, rr = math.max(x0, -w / 2), math.min(x0 + bw, w / 2)
+				if rr - l > 0.6 then
+					add({
+						Name = "Crust",
+						Size = Vector3.new(rr - l - 0.45, rh - 0.45, rng:NextNumber(1, 1.5)),
+						CFrame = at(e.x + (l + rr) / 2, r * rh + rh / 2, e.p)
+							* CFrame.Angles(0, 0, math.rad(rng:NextNumber(-2, 2))),
+						Color = Color3.fromRGB(150, 82, 56):Lerp(Color3.fromRGB(196, 120, 80), rng:NextNumber()),
+						Material = Enum.Material.Slate,
+					})
+				end
 				x0 += bw
 			end
 		end
-		for _ = 1, math.floor(w / 3) do
+		-- жёлтая кайма по краям: силуэт стены читается на тёмном фоне
+		for _, b in {
+			{ Vector3.new(w + 0.8, 0.5, 1.8), 0, H },
+			{ Vector3.new(0.5, H, 1.8), -w / 2, H / 2 },
+			{ Vector3.new(0.5, H, 1.8), w / 2, H / 2 },
+		} do
 			add({
-				Name = "WallCrack",
-				Size = Vector3.new(0.2, rng:NextNumber(2, 5), 0.1),
-				CFrame = at(e.x + rng:NextNumber(-0.45, 0.45) * w, rng:NextNumber(1, H - 2), e.p - 1)
-					* CFrame.Angles(0, 0, math.rad(rng:NextNumber(-50, 50))),
-				Color = Color3.fromRGB(255, 100, 20),
+				Name = "Rim",
+				Size = b[1],
+				CFrame = at(e.x + b[2], b[3], e.p),
+				Color = Color3.fromRGB(255, 220, 80),
 				Material = Enum.Material.Neon,
 			})
 		end
 		for k = 0, math.floor(w / 4) do
-			local sh = rng:NextNumber(1.5, 3.5)
+			local sh = rng:NextNumber(1.5, 3)
 			add({
 				Name = "Spike",
-				Size = Vector3.new(1.6, sh, 1.2),
-				CFrame = at(e.x - w / 2 + k * 4 + rng:NextNumber(0, 1.5), H + sh / 2 - 0.2, e.p)
+				Size = Vector3.new(1.4, sh, 1),
+				CFrame = at(e.x - w / 2 + k * 4 + rng:NextNumber(0, 1.5), H + sh / 2, e.p)
 					* CFrame.Angles(0, 0, math.rad(rng:NextNumber(-12, 12))),
-				Color = Color3.fromRGB(26, 18, 30),
-				Material = Enum.Material.Basalt,
+				Color = Color3.fromRGB(255, 170, 60),
+				Material = Enum.Material.Neon,
 			})
 		end
+		local light = Instance.new("SurfaceLight")
+		light.Face = Enum.NormalId.Back
+		light.Range = 26
+		light.Brightness = 3
+		light.Angle = 120
+		light.Color = Color3.fromRGB(255, 170, 90)
+		light.Parent = e.body[1]
 	elseif loc == "Parking" then
-		-- дорожные щиты в бело-оранжевую полоску, табличка ROAD CLOSED, мигалки сверху
-		local rows = 3
-		local rh = H / rows
-		for r = 0, rows - 1 do
-			local n = math.max(2, math.floor(w / 4))
-			local pw = w / n
-			for k = 0, n - 1 do
-				add({
-					Name = "Barrier",
-					Size = Vector3.new(pw - 0.2, rh - 0.4, 0.5),
-					CFrame = at(e.x - w / 2 + (k + 0.5) * pw, r * rh + rh / 2, e.p),
-					Color = if (k + r) % 2 == 0 then Color3.fromRGB(255, 120, 20) else Color3.fromRGB(245, 245, 245),
-				})
-			end
-		end
-		for _, sx in { -1, 1 } do
+		-- рекламный щит на двух опорах поперёк крыши фуры: яркая реклама, рама, лампы подсветки
+		local ad = ADS[rng:NextInteger(1, #ADS)]
+		local legH = 3
+		local bh = H - legH
+		for _, sx in { -0.32, 0.32 } do
 			add({
-				Name = "Post",
-				Size = Vector3.new(0.6, H + 1, 0.6),
-				CFrame = at(e.x + sx * (w / 2 + 0.3), (H + 1) / 2, e.p),
-				Color = Color3.fromRGB(70, 70, 74),
+				Name = "Leg",
+				Size = Vector3.new(0.9, legH + 1, 0.9),
+				CFrame = at(e.x + sx * w, (legH + 1) / 2, e.p + 0.6),
+				Color = Color3.fromRGB(90, 92, 100),
 				Material = Enum.Material.Metal,
 			})
-			table.insert(
-				e.lights,
-				add({
-					Name = "Blinker",
-					Size = Vector3.new(1, 1, 1),
-					CFrame = at(e.x + sx * (w / 2 - 1.5), H + 0.5, e.p),
-					Color = Color3.fromRGB(255, 190, 30),
-					Material = Enum.Material.Neon,
-				})
-			)
 		end
-		local board = add({
-			Name = "Board",
-			Size = Vector3.new(math.min(12, w * 0.6), 3, 0.3),
-			CFrame = at(e.x, H * 0.55, e.p - 0.45),
-			Color = Color3.fromRGB(245, 245, 245),
+		local panel = add({
+			Name = "AdPanel",
+			Size = Vector3.new(w, bh, 0.6),
+			CFrame = at(e.x, legH + bh / 2, e.p),
+			Color = ad.back,
 		})
-		surfaceText(board, Enum.NormalId.Back, "ROAD CLOSED", Color3.fromRGB(200, 20, 20))
+		local gui = Instance.new("SurfaceGui")
+		gui.Face = Enum.NormalId.Back
+		gui.PixelsPerStud = 24
+		gui.LightInfluence = 0.15
+		gui.Parent = panel
+		Ui.new("UIGradient", {
+			Color = ColorSequence.new(ad.back, ad.back2),
+			Rotation = 90,
+			Parent = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), Parent = gui }),
+		})
+		Ui.label({
+			Position = UDim2.fromScale(0.05, 0.08),
+			Size = UDim2.fromScale(0.9, 0.5),
+			Text = ad.title,
+			TextColor3 = ad.text,
+			Font = Enum.Font.FredokaOne,
+			Parent = gui,
+		})
+		Ui.label({
+			Position = UDim2.fromScale(0.1, 0.62),
+			Size = UDim2.fromScale(0.8, 0.26),
+			Text = ad.line,
+			TextColor3 = ad.text,
+			Font = Enum.Font.GothamBold,
+			Parent = gui,
+		})
+		-- рама и мостик с лампами сверху
+		for _, b in {
+			{ Vector3.new(w + 0.8, 0.6, 1), 0, H },
+			{ Vector3.new(w + 0.8, 0.6, 1), 0, legH },
+			{ Vector3.new(0.6, bh, 1), -w / 2, legH + bh / 2 },
+			{ Vector3.new(0.6, bh, 1), w / 2, legH + bh / 2 },
+		} do
+			add({
+				Name = "Frame",
+				Size = b[1],
+				CFrame = at(e.x + b[2], b[3], e.p),
+				Color = Color3.fromRGB(235, 235, 240),
+				Material = Enum.Material.Metal,
+			})
+		end
+		add({
+			Name = "Catwalk",
+			Size = Vector3.new(w, 0.3, 1.6),
+			CFrame = at(e.x, H + 0.3, e.p - 0.9),
+			Color = Color3.fromRGB(80, 82, 90),
+			Material = Enum.Material.DiamondPlate,
+		})
+		for k = 0, math.max(1, math.floor(w / 6)) do
+			local lx = -w / 2 + 1.5 + k * (w - 3) / math.max(1, math.floor(w / 6))
+			add({
+				Name = "Spot",
+				Size = Vector3.new(1.2, 0.6, 0.8),
+				CFrame = at(e.x + lx, H + 0.75, e.p - 1.5) * CFrame.Angles(math.rad(-30), 0, 0),
+				Color = Color3.fromRGB(255, 245, 200),
+				Material = Enum.Material.Neon,
+			})
+		end
+		local light = Instance.new("SurfaceLight")
+		light.Face = Enum.NormalId.Back
+		light.Range = 18
+		light.Brightness = 1.5
+		light.Parent = panel
 	else
 		-- школа: дощатая баррикада со стойками, раскосами и табличкой KEEP OUT
 		local n = 9
@@ -537,8 +608,8 @@ local function build(part: BasePart): Entry
 		fire.Parent = col
 		e.fire = fire
 	elseif e.kind == "Train" then
-		-- красная рамка над той половиной дыры, где к прибегу ещё будут вагоны
-		local a0, a1 = e.x - e.side * (e.w / 2 + 3), e.x - e.side * HZ.TrainClear
+		-- красная рамка над той половиной дыры, которую поезд закроет первой
+		local a0, a1 = e.x + e.side * (e.w / 2 + 3), e.x
 		warning(e, math.abs(a1 - a0), HZ.TrainWidth + 1, 0.12, (a0 + a1) / 2)
 		-- старт: нос за краем дороги со стороны side, едет в сторону -side
 		e.tail = e.side * TRAIN_START + e.side * TRAIN_LEN
@@ -639,32 +710,21 @@ local function runner(): (number?, number)
 	return pp, math.max(v, if h then h.WalkSpeed * 0.8 else 8, 8)
 end
 
--- поезд едет в сторону -side. Скорость: чтобы хвост дошёл до (середина - side*TrainClear)
--- как раз к прибегу игрока. Игрок ускорился (рывок) = поезд тоже, плавно
-local function trainStep(e: Entry, dt: number)
-	local target = e.x - e.side * HZ.TrainClear
-	local left = (e.tail - target) * e.side -- сколько хвосту ещё ехать до цели
-	local pp, v = runner()
-	local want = HZ.TrainSpeedMin
-	if pp and pp < e.p and left > 0 then
-		local tRemain = math.max(0.15, (e.p - pp) / v)
-		want = left / tRemain
-	elseif left > 0 then
-		want = e.speed -- игрок уже пробежал или его нет: едем как ехали
-	else
-		want = math.max(e.speed, 60) -- хвост прошёл, разгоняемся и уезжаем
-	end
-	want = math.clamp(want, HZ.TrainSpeedMin, HZ.TrainSpeedMax)
-	if e.speed == 0 then
-		e.speed = want
-	else
-		e.speed += (want - e.speed) * math.min(1, dt * 4)
-	end
-	e.tail -= e.side * e.speed * dt
-end
-
 local function trainFront(e: Entry): number
 	return e.tail - e.side * TRAIN_LEN
+end
+
+-- поезд едет в сторону -side с постоянной скоростью. Её считаем один раз, в первом кадре:
+-- нос дойдёт до середины переезда через TrainMargin секунд после прибега игрока
+-- (по его скорости сейчас). Не ждёт: игрок затормозил = не успел
+local function trainStep(e: Entry, dt: number)
+	if e.speed == 0 then
+		local pp, v = runner()
+		local tArrive = if pp then math.max(0.3, (e.p - pp) / v) else 2
+		local dist = (trainFront(e) - e.x) * e.side
+		e.speed = math.clamp(dist / (tArrive + HZ.TrainMargin), HZ.TrainSpeedMin, HZ.TrainSpeedMax)
+	end
+	e.tail -= e.side * e.speed * dt
 end
 
 -- осколки: всё, что было стеной или демоном, разлетается вперёд и гаснет
@@ -850,7 +910,7 @@ local function update(e: Entry, t: number, root: BasePart?, frameDt: number)
 	if e.kind == "Demon" then
 		demonStep(e, t, root, frameDt)
 	elseif e.kind == "Smash" then
-		-- мигалки на щитах парковки
+		-- мигалки на стенах (если есть)
 		for k, l in e.lights do
 			l.Transparency = if (math.floor(os.clock() * 3) + k) % 2 == 0 then 0 else 0.7
 		end
@@ -947,7 +1007,8 @@ local function alertText(e: Entry): string
 	elseif e.kind == "Fire" then
 		return if e.side > 0 then "! FIRE: GO LEFT !" else "! FIRE: GO RIGHT !"
 	end
-	return if e.side > 0 then "! TRAIN: GO RIGHT !" else "! TRAIN: GO LEFT !"
+	-- поезд справа (+X) = прыгай левее: туда он доедет последним
+	return if e.side > 0 then "! TRAIN: HURRY, JUMP LEFT !" else "! TRAIN: HURRY, JUMP RIGHT !"
 end
 
 local function alertFor(e: Entry, t: number, pp: number?): boolean
@@ -961,7 +1022,8 @@ local function alertFor(e: Entry, t: number, pp: number?): boolean
 		return not e.broken and pp ~= nil and e.p - pp < 70
 	end
 	if e.kind == "Train" then
-		return (e.tail - (e.x - e.side * HZ.TrainClear)) * e.side > 0
+		-- пока нос не проехал всю ширину плитки
+		return (trainFront(e) - (e.x - e.side * e.w / 2)) * e.side > 0
 	end
 	if e.kind == "Locker" or e.kind == "Lamp" then
 		return true -- лежат и висят, пока не пробежал мимо
@@ -1105,10 +1167,10 @@ function Hazards.target(): Entry?
 	return nil
 end
 
--- удар попал: кулак долетает чуть позже нажатия
+-- удар попал: кулак долетает чуть позже нажатия (после замаха)
 function Hazards.punch(e: Entry)
 	e.smashed = true
-	task.delay(0.07, function()
+	task.delay(0.11, function() -- когда рука выпрямилась (Pose.PUNCH_HIT)
 		local from = if e.kind == "Demon" and e.demonPos
 			then e.demonPos
 			else State.origin() + Vector3.new(e.x, 5, -e.p)

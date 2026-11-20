@@ -7,7 +7,8 @@
 --   прыжок    одна нога вперёд коленом вверх, вторая сзади, руки навстречу ногам
 --   скольжение  корпус откинут назад и опущен к полу, ведущая нога вытянута вперёд,
 --             вторая подогнута, одна рука сзади у пола, вторая впереди для равновесия
---   удар      правая рука выбрасывается вперёд прямой, левая у лица, плечи доворачиваются
+--   удар      правая рука от плеча выбрасывается прямой в центр экрана, левая внизу, плечи
+--             доворачиваются за кулаком. От кулака летит ветер (Moves.windFx)
 -- Поза на стене (WallRun) сильнее всех: под ней эти позы гаснут.
 -- Pose.phase = фаза шага (по ней CameraFx качает камеру в такт ногам).
 
@@ -160,32 +161,37 @@ local function slidePose(t: number): { [string]: CFrame }
 	}
 end
 
--- удар: замах, выброс прямой рукой, задержка, возврат (t в секундах с нажатия)
+-- удар правой: замах к правому плечу, выброс прямой рукой в центр экрана, задержка, возврат
+-- (t в секундах с нажатия). Левая рука уходит вниз к поясу: от первого лица её не видно,
+-- и не кажется, что бьёшь левой
+Pose.PUNCH_HIT = 0.13 -- когда рука выпрямилась (кулак «долетел»)
 local function punchPose(t: number): ({ [string]: CFrame }, number)
 	local w
 	local ext -- 0 = замах, 1 = рука выпрямлена
-	if t < 0.06 then
-		w, ext = t / 0.06, 0
-	elseif t < 0.13 then
-		w, ext = 1, (t - 0.06) / 0.07
-	elseif t < 0.22 then
+	if t < 0.07 then
+		w, ext = t / 0.07, 0
+	elseif t < Pose.PUNCH_HIT then
+		w, ext = 1, (t - 0.07) / (Pose.PUNCH_HIT - 0.07)
+	elseif t < 0.25 then
 		w, ext = 1, 1
-	elseif t < 0.4 then
-		w, ext = 1 - (t - 0.22) / 0.18, 1
+	elseif t < 0.42 then
+		w, ext = 1 - (t - 0.25) / 0.17, 1
 	else
 		return {}, 0
 	end
 	ext = 1 - (1 - ext) ^ 3 -- резкий выброс, мягкий конец
-	local twist = rad(-8 - 16 * ext)
+	-- плечи: в замахе правое назад, в ударе вперёд (корпус доворачивается за кулаком)
+	local twist = rad(14 - 34 * ext)
+	-- замах: кулак у правого плеча; удар: прямая рука вперёд и чуть вверх к центру экрана
+	local cocked = Vector3.new(0.35, -0.75, 0.35)
+	local thrown = Vector3.new(-0.2, 0.22, -1)
 	return {
 		Waist = CFrame.Angles(0, twist, 0),
-		-- прямая рука к центру экрана, чуть внутрь
-		RightShoulder = aim(Vector3.new(-0.1 - 0.05 * ext, 0.12 * ext - 0.45 * (1 - ext), -1)),
-		RightElbow = swing(rad(115 * (1 - ext) + 4 * ext)),
+		RightShoulder = aim(cocked:Lerp(thrown, ext)),
+		RightElbow = swing(rad(125 * (1 - ext) + 2 * ext)),
 		RightWrist = CFrame.identity,
-		-- левая рука прикрывает лицо
-		LeftShoulder = swing(rad(62), -rad(8)),
-		LeftElbow = swing(rad(118)),
+		LeftShoulder = swing(-rad(18), -rad(12)),
+		LeftElbow = swing(rad(55)),
 	}, w
 end
 
