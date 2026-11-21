@@ -10,7 +10,7 @@
 - **Runs**: забег целиком. Решает, когда ставить портал и в какую локацию (`Config.Locations`). Строит плитки впереди, удаляет за туманом, проверяет смерть (бездна, туман),
   засчитывает прыжки (ремоут `Landed`), считает итог и шлёт `Result`.
   Комбо: `Runs.addAction(player, "Wall Run")`, сброс при стане: `Runs.resetCombo(player)`.
-- **PlayerData**: DataStore (деньги, рекорды, настройки, покупки), атрибуты `TR_Money`, `TR_BestTime`, `TR_BestDist`, `TR_AutoRun`, leaderstats. Место не опубликовано (PlaceId 0) и это Studio: сохраняет в локальный `tools/devsave.py` (порт 34884, файлы `tools/devsaves/`). Shop сохраняет сразу после покупки.
+- **PlayerData**: DataStore (деньги, рекорды, настройки, покупки), атрибуты `TR_Money`, `TR_BestTime`, `TR_BestDist`, `TR_AutoRun`, leaderstats. Место опубликовано (placeId 109143355564907), сохраняет в DataStore и в Studio. Запасной путь: если PlaceId 0 (неопубликованная копия) и это Studio, сохраняет в локальный `tools/devsave.py` (порт 34884, файлы `tools/devsaves/`). Shop сохраняет сразу после покупки.
 - **Lobby**: строит лобби (летающий остров со скалой снизу: углы школы, ада и парковки, киоск SHOP, табло, кадки, мост к порталу, облака; модели из TR_Models, если есть), `Lobby.teleport(player)`. Вход в портал зовёт `Lobby.onEnter` (Runs ставит туда старт, как кнопка BEGIN); упал с острова = обратно на точку появления.
 - **Shop**: покупки за деньги (ремоут `Buy`), Revive за Robux (`ProcessReceipt`), `Shop.has/take/passive` для забега.
 - **Leaderboard**: рекорды по времени в OrderedDataStore, глобальная и друзья, ремоут `Board`.
