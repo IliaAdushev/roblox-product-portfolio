@@ -30,6 +30,9 @@ local HINTS = {
 	Hazard_Locker = { key = "SPACE", text = "Lockers fell across the road! Jump over them, or you get stunned" },
 	Hazard_Lamp = { key = "C", text = "Lamps are falling! Slide under them (C or Ctrl)" },
 	Hazard_Fire = { key = "A D", text = "Fire from the gap! Go around it on the other side" },
+	Hazard_Tree = { key = "SPACE", text = "A tree is falling across the road! Jump over it, or you get stunned" },
+	Hazard_Stalactite = { key = "A D", text = "A stalactite is about to fall! Run past on the other side" },
+	Hazard_Bats = { key = "C", text = "Bats at head height! Slide under them (C or Ctrl)" },
 	Hazard_Train = {
 		key = "A D",
 		text = "Train coming! Don't slow down: jump the gap before it gets there, on the far side",

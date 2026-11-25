@@ -239,9 +239,9 @@ local function autopilot()
 		local kind = t:GetAttribute("HazKind")
 		if kind and t:GetAttribute("HazT0") then
 			local d = (t:GetAttribute("HazP") or 0) - pp
-			if kind == "Lamp" and d > 0 and d < speed * 0.3 + 1.5 then
+			if (kind == "Lamp" or kind == "Bats") and d > 0 and d < speed * 0.3 + 1.5 then
 				Moves.slide()
-			elseif kind == "Locker" and d > 0 and d < speed * 0.22 + 2.5 then
+			elseif (kind == "Locker" or kind == "Tree") and d > 0 and d < speed * 0.22 + 2.5 then
 				h.Jump = true
 			end
 		end

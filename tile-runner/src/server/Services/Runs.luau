@@ -10,7 +10,7 @@
 --   TR_OriginX, TR_OriginZ  где начало дорожки; TR_T0 время старта (workspace:GetServerTimeNow())
 --   TR_FogDelay сдвиг тумана (остановки при возрождении), TR_Speed, TR_Jumps
 --   TR_Actions, TR_Mult, TR_Chain  комбо-строка («Jump + Jump + ...»)
---   TR_Loc     локация, в которой сейчас игрок (School / Hell / Parking)
+--   TR_Loc     локация, в которой сейчас игрок (School / Hell / Parking / Forest / Cave)
 --   TR_Dist    сколько метров пробежал (для полоски игроков справа сверху, раз в 0,25 с)
 --
 -- Локации: через Config.Locations.PortalSeconds секунд в локации впереди строится стеклянный портал,
@@ -858,7 +858,7 @@ local function onAbility(p: Player, name: any, arg: any)
 		local i = math.floor(arg)
 		local h = run.hazards[i]
 		local hrp = hrpOf(p)
-		if h and h.kind == "Lamp" and h.t0 and not h.hit and not run.slid[i] and hrp then
+		if h and (h.kind == "Lamp" or h.kind == "Bats") and h.t0 and not h.hit and not run.slid[i] and hrp then
 			local pp = progressOf(run, hrp.Position)
 			if math.abs(pp - h.p) < 10 + run.speed * 0.3 then
 				run.slid[i] = true
@@ -869,7 +869,7 @@ local function onAbility(p: Player, name: any, arg: any)
 end
 
 -- чем кончился забег при падении, по локации (текст на экране итогов)
-local DEATH_REASON = { School = "fall", Hell = "lava", Parking = "asphalt" }
+local DEATH_REASON = { School = "fall", Hell = "lava", Parking = "asphalt", Forest = "river", Cave = "river" }
 
 local function tick()
 	local now = workspace:GetServerTimeNow()

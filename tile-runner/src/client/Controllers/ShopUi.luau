@@ -427,6 +427,7 @@ local REASONS = {
 	fog = "The tsunami caught you",
 	lava = "You fell into the lava",
 	asphalt = "You touched the asphalt",
+	river = "You fell into the river",
 }
 
 local revive: Frame

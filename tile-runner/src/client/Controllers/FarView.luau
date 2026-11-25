@@ -1,6 +1,7 @@
 -- Вид вдаль. Сервер строит дорожку только на Config.Track.AheadDistance вперёд, дальше была
 -- пустота. Здесь у себя на клиенте дорисовываем мир дальше, до портала: стены и потолок школы,
--- лаву и горы ада, дома и машины парковки, плюс силуэты плиток посреди дороги.
+-- лаву и горы ада, дома и машины парковки, овраг и деревья леса, стены и свод пещеры,
+-- плюс силуэты плиток посреди дороги.
 -- Всё простое (несколько деталей на отрезок) и тонет в дымке локации (Atmosphere в Scenery),
 -- поэтому чем дальше, тем хуже видно. Ближе к игроку всё это убирается: там уже настоящие плитки.
 -- За порталом ничего не рисуем: его закрывает завеса портала.
@@ -236,10 +237,87 @@ local function parking(m: Model, p0: number, len: number, rng: Random, ghost: (B
 	end
 end
 
+---------------------------------------------------------------- лес и пещера (как в Wilds.luau)
+
+local RIVER_Y = -24
+local LEAF = { Color3.fromRGB(64, 150, 64), Color3.fromRGB(86, 170, 70), Color3.fromRGB(50, 128, 60) }
+
+local function forest(m: Model, p0: number, len: number, rng: Random, ghost: (BasePart, number) -> ())
+	local pc = p0 + len / 2
+	part(m, Vector3.new(ROAD * 2 + 100, 1, len), 0, RIVER_Y, pc, { Color = Color3.fromRGB(70, 160, 210) })
+	for _, s in { -1, 1 } do
+		part(m, Vector3.new(len + 12, 29, 26), s * (ROAD + 21), RIVER_Y - 1 + 14.5, pc, {
+			Class = "WedgePart",
+			Color = Color3.fromRGB(132, 100, 66),
+			Material = Enum.Material.Ground,
+			Rot = CFrame.Angles(0, s * math.rad(90), 0),
+		})
+		part(m, Vector3.new(240, 2, len), s * (ROAD + 154), 3, pc, { Color = Color3.fromRGB(104, 172, 72), Material = Enum.Material.Grass })
+		local h = rng:NextNumber(50, 110)
+		part(m, Vector3.new(len + 12, h, 90), s * (ROAD + 250), 2 + h / 2, pc, {
+			Class = "WedgePart",
+			Color = Color3.fromRGB(96, 156, 84),
+			Material = Enum.Material.Grass,
+			Rot = CFrame.Angles(0, s * math.rad(90), 0),
+		})
+		-- кроны деревьев (без стволов: вдали их не видно)
+		for _, row in { { 12, ROAD + 40, 20, 1 }, { 18, ROAD + 70, 40, 1.6 } } do
+			for tp = p0 + rng:NextNumber(0, row[1]), p0 + len, row[1] do
+				local k = row[4] * rng:NextNumber(0.9, 1.3)
+				part(m, Vector3.new(8 * k, 16 * k, 8 * k), s * (row[2] + rng:NextNumber(0, row[3])), 4 + 9 * k, tp, {
+					Color = LEAF[rng:NextInteger(1, #LEAF)],
+					Material = Enum.Material.Grass,
+					Rot = CFrame.Angles(0, math.rad(45), 0),
+				})
+			end
+		end
+	end
+	local pp = p0 + rng:NextNumber(0, 8)
+	while pp < p0 + len - 8 do
+		local l = rng:NextNumber(10, 24)
+		local w = rng:NextNumber(14, 24)
+		local x = rng:NextNumber(-(ROAD - w / 2), ROAD - w / 2)
+		ghost(part(m, Vector3.new(w, 10, l), x, -5, pp + l / 2, { Color = Color3.fromRGB(232, 204, 156), Material = Enum.Material.Wood }), pp)
+		pp += l + rng:NextNumber(5, 8)
+	end
+end
+
+local CAVE_X = ROAD + 58
+local CEIL_Y = 64
+
+local function cave(m: Model, p0: number, len: number, rng: Random, ghost: (BasePart, number) -> ())
+	local pc = p0 + len / 2
+	part(m, Vector3.new(CAVE_X * 2, 1, len), 0, RIVER_Y - 0.9, pc, { Color = Color3.fromRGB(16, 120, 136), Material = Enum.Material.Neon })
+	part(m, Vector3.new(CAVE_X * 2 + 48, 8, len), 0, CEIL_Y + 4, pc, { Color = Color3.fromRGB(108, 100, 112), Material = Enum.Material.Slate })
+	for _, s in { -1, 1 } do
+		part(m, Vector3.new(24, CEIL_Y - RIVER_Y + 12, len), s * (CAVE_X + 12), (CEIL_Y + RIVER_Y) / 2, pc, {
+			Color = Color3.fromRGB(128, 118, 132),
+			Material = Enum.Material.Slate,
+		})
+		if rng:NextNumber() < 0.8 then
+			part(m, Vector3.new(4, rng:NextNumber(10, 20), 4), s * (CAVE_X - 7), RIVER_Y + rng:NextNumber(6, 12), p0 + rng:NextNumber(0, len), {
+				Color = if rng:NextNumber() < 0.5 then Color3.fromRGB(180, 120, 255) else Color3.fromRGB(100, 230, 255),
+				Material = Enum.Material.Neon,
+				Rot = CFrame.Angles(0, 0, s * math.rad(rng:NextNumber(10, 30))),
+			})
+		end
+	end
+	local pp = p0 + rng:NextNumber(0, 8)
+	while pp < p0 + len - 8 do
+		local l = rng:NextNumber(10, 24)
+		local w = rng:NextNumber(13, 22)
+		local x = rng:NextNumber(-(ROAD - w / 2), ROAD - w / 2)
+		ghost(part(m, Vector3.new(w, 26, l), x, -13, pp + l / 2, { Color = Color3.fromRGB(226, 214, 192), Material = Enum.Material.Limestone }), pp)
+		pp += l + rng:NextNumber(5, 8)
+	end
+end
+
 local BUILDERS = {
 	School = school,
 	Hell = hell,
 	Parking = parking,
+	Forest = forest,
+	Cave = cave,
 }
 
 ---------------------------------------------------------------- обновление

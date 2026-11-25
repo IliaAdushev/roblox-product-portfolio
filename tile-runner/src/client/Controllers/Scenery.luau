@@ -1,5 +1,6 @@
 -- Локации на клиенте:
---  * свет и дымка у каждой локации свои (Школа днём, Ад ночью в красной дымке, Парковка на закате)
+--  * свет и дымка у каждой локации свои (Школа днём, Ад ночью в красной дымке, Парковка на закате,
+--    Лес ярким днём с солнечными лучами, Пещера в светлой сиреневой дымке)
 --  * стеклянный портал: стекло разлетается на осколки, короткое замедление, крупно название локации
 -- Свет меняется только у себя, в лобби возвращается обычный.
 
@@ -62,7 +63,51 @@ local LIGHT = {
 			Glare = 0.4,
 		},
 	},
+	Forest = {
+		ClockTime = 14,
+		Brightness = 2.6,
+		Ambient = Color3.fromRGB(150, 160, 140),
+		OutdoorAmbient = Color3.fromRGB(172, 182, 152),
+		atmo = {
+			Density = 0.28,
+			Color = Color3.fromRGB(214, 236, 204),
+			Decay = Color3.fromRGB(150, 190, 140),
+			Haze = 1.2,
+			Glare = 0.3,
+		},
+		sunRays = 0.14, -- лучи от солнца (SunRaysEffect)
+	},
+	Cave = {
+		ClockTime = 12,
+		Brightness = 1.5,
+		Ambient = Color3.fromRGB(168, 160, 192),
+		OutdoorAmbient = Color3.fromRGB(178, 172, 202),
+		atmo = {
+			Density = 0.33,
+			Color = Color3.fromRGB(196, 182, 236),
+			Decay = Color3.fromRGB(110, 92, 150),
+			Haze = 1.6,
+			Glare = 0,
+		},
+	},
 }
+
+-- лучи солнца (только в лесу): свой эффект, в остальных локациях выключен
+local function sunRays(intensity: number)
+	local fx = Lighting:FindFirstChild("TR_SunRays") :: SunRaysEffect?
+	if not fx then
+		if intensity <= 0 then
+			return
+		end
+		local e = Instance.new("SunRaysEffect")
+		e.Name = "TR_SunRays"
+		e.Intensity = 0
+		e.Spread = 0.7
+		e.Parent = Lighting
+		fx = e
+	end
+	TweenService:Create(fx :: SunRaysEffect, TweenInfo.new(0.6), { Intensity = intensity }):Play()
+end
 
 local saved: { [string]: any } = {}
 local atmo: Atmosphere? = nil
@@ -102,7 +147,7 @@ local function applyLight(loc: string?)
 	if preset then
 		local props = {}
 		for k, v in preset do
-			if k ~= "atmo" then
+			if k ~= "atmo" and k ~= "sunRays" then
 				if saved[k] == nil then
 					saved[k] = (Lighting :: any)[k]
 				end
@@ -114,7 +159,9 @@ local function applyLight(loc: string?)
 		props.ClockTime = nil
 		TweenService:Create(Lighting, info, props):Play()
 		TweenService:Create(getAtmo(), info, preset.atmo):Play()
+		sunRays(preset.sunRays or 0)
 	else
+		sunRays(0)
 		for k, v in saved do
 			(Lighting :: any)[k] = v
 		end
@@ -164,6 +211,8 @@ local COLORS = {
 	School = Color3.fromRGB(120, 200, 255),
 	Hell = Color3.fromRGB(255, 110, 40),
 	Parking = Color3.fromRGB(255, 220, 90),
+	Forest = Color3.fromRGB(120, 230, 110),
+	Cave = Color3.fromRGB(175, 130, 255),
 }
 
 local bannerToken = 0

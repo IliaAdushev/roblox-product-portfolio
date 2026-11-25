@@ -44,6 +44,8 @@ local DUST = {
 	School = { color = Color3.fromRGB(235, 232, 220), glow = 0.2 },
 	Hell = { color = Color3.fromRGB(255, 140, 50), glow = 1 },
 	Parking = { color = Color3.fromRGB(255, 220, 180), glow = 0.3 },
+	Forest = { color = Color3.fromRGB(255, 245, 190), glow = 0.5 }, -- пыльца в солнце
+	Cave = { color = Color3.fromRGB(200, 170, 255), glow = 0.8 }, -- искры кристаллов
 }
 
 local function makeStreams()

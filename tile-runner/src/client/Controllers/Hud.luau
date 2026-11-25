@@ -1,7 +1,8 @@
 -- Экран забега:
---  * сверху: время забега и метры, справа скорость
---  * внизу по центру комбо как в Tony Hawk: «очки × множитель», под ним цепочка «Jump + Jump + ...»
---  * сбоку большая буква ранга как в Devil May Cry (D ... SSS)
+--  * сверху: время забега и метры
+--  * внизу по центру СПИДОМЕТР: крупная скорость (км/ч) и полоса разгона. Это главный элемент экрана
+--    (столп «скорость превыше всего»); на скорости цифра теплеет, полная полоса пульсирует
+--  * над ним мелко комбо: «ранг  очки × множитель» и цепочка «Jump + Jump + ...» (деньги = метры × множитель)
 --  * отсчёт 3-2-1 перед стартом и красные края экрана, когда туман близко
 
 local Players = game:GetService("Players")
@@ -20,15 +21,19 @@ local Hud = {}
 local player = Players.LocalPlayer
 local C = Ui.Colors
 
+-- спидометр: ширина и на какой скорости полоса полная (дальше она пульсирует, цифра растёт без потолка)
+local SPEEDO_W = 210
+local SPEED_FULL = 70
+
 local gui: Frame
 local root: Frame
 local timeLabel: TextLabel
 local distLabel: TextLabel
 local speedLabel: TextLabel
+local speedFill: Frame
+local speedGlow: UIStroke
 local comboLabel: TextLabel
 local chainLabel: TextLabel
-local rankLabel: TextLabel
-local rankTitle: TextLabel
 local countdown: TextLabel
 local vignette: ImageLabel
 local fogBar: Frame
@@ -121,37 +126,86 @@ local function build()
 	})
 	Ui.corner(fogBar, 4)
 
-	speedLabel = Ui.label({
-		Name = "Speed",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -24, 0, 56),
-		Size = UDim2.fromOffset(200, 40),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Text = "16",
+	-- спидометр внизу по центру (на телефоне между кнопками)
+	local speedo = Ui.new("Frame", {
+		Name = "Speedo",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -18),
+		Size = UDim2.fromOffset(SPEEDO_W, 112),
+		BackgroundTransparency = 1,
 		Parent = root,
 	})
-	Ui.stroke(speedLabel, 2)
+	speedLabel = Ui.label({
+		Name = "Speed",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0),
+		Size = UDim2.new(1, 0, 0, 80),
+		Text = "20",
+		Parent = speedo,
+	})
+	Ui.stroke(speedLabel, 4)
+	local speedBar = Ui.new("Frame", {
+		Name = "Bar",
+		Position = UDim2.fromOffset(0, 84),
+		Size = UDim2.new(1, 0, 0, 12),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
+		Parent = speedo,
+	})
+	Ui.corner(speedBar, 6)
+	speedGlow = Ui.stroke(speedBar, 2, Color3.fromRGB(240, 240, 245))
+	speedFill = Ui.new("Frame", {
+		Name = "Fill",
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BorderSizePixel = 0,
+		Parent = speedBar,
+	})
+	Ui.corner(speedFill, 6)
+	Ui.new("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(235, 245, 255)),
+			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(90, 210, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 150, 50)),
+		}),
+		Parent = speedFill,
+	})
+	local unit = Ui.label({
+		Name = "Unit",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 97),
+		Size = UDim2.new(1, 0, 0, 15),
+		Font = Enum.Font.GothamBold,
+		TextColor3 = C.Dim,
+		Text = "KM/H",
+		Parent = speedo,
+	})
+	Ui.stroke(unit, 1.5)
 
+	-- комбо мелко над спидометром: деньги считаются от множителя, но это не главное на экране
 	comboLabel = Ui.label({
 		Name = "Combo",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -70),
-		Size = UDim2.fromOffset(520, 56),
+		Position = UDim2.new(0.5, 0, 1, -138),
+		Size = UDim2.fromOffset(260, 24),
 		TextColor3 = C.Gold,
+		RichText = true,
 		Text = "",
 		Parent = root,
 	})
-	Ui.stroke(comboLabel, 3)
+	Ui.stroke(comboLabel, 2)
 	chainLabel = Ui.label({
 		Name = "Chain",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -36),
-		Size = UDim2.fromOffset(760, 30),
+		Position = UDim2.new(0.5, 0, 1, -164),
+		Size = UDim2.fromOffset(420, 16),
 		Font = Enum.Font.GothamBold,
+		TextColor3 = C.Dim,
 		Text = "",
 		Parent = root,
 	})
-	Ui.stroke(chainLabel, 2)
+	Ui.stroke(chainLabel, 1.5)
 
 	-- накопленные рывки (на телефоне вместо этого кнопка SURGE)
 	surgeLabel = Ui.label({
@@ -166,27 +220,6 @@ local function build()
 		Parent = root,
 	})
 	Ui.stroke(surgeLabel, 3)
-
-	rankLabel = Ui.label({
-		Name = "Rank",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -36, 0.5, 72), -- ниже полоски игроков (RaceBar)
-		Size = UDim2.fromOffset(170, 130),
-		Text = "",
-		Parent = root,
-	})
-	Ui.stroke(rankLabel, 4)
-	rankTitle = Ui.label({
-		Name = "RankTitle",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -36, 0.5, 138),
-		Size = UDim2.fromOffset(240, 28),
-		Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Text = "",
-		Parent = root,
-	})
-	Ui.stroke(rankTitle, 2)
 
 	countdown = Ui.label({
 		Name = "Countdown",
@@ -219,30 +252,53 @@ local function refreshStyle()
 	if actions == 0 then
 		comboLabel.Text = ""
 		chainLabel.Text = ""
-		rankLabel.Text = ""
-		rankTitle.Text = ""
 		lastRank = ""
 		return
 	end
 	local points = Rules.points(math.max(0, State.progress()))
-	comboLabel.Text = string.format("%d  ×  %.1f", points, mult)
+	local r = Rules.rank(mult)
+	-- ранг только маленькой цветной буквой в начале строки (без «Dull» и прочих подписей)
+	comboLabel.Text = string.format(
+		'<font color="#%s">%s</font>   %d  ×  %.1f',
+		r.color:ToHex(),
+		r.name,
+		points,
+		mult
+	)
 	local chain = player:GetAttribute("TR_Chain") or ""
 	if actions > Config.Style.ChainShown then
 		chain = "... + " .. chain
 	end
 	chainLabel.Text = chain
-	local r = Rules.rank(mult)
-	rankLabel.Text = r.name
-	rankLabel.TextColor3 = r.color
-	rankTitle.Text = r.title
-	rankTitle.TextColor3 = r.color
 	if r.name ~= lastRank then
 		if lastRank ~= "" and r.min > Rules.rank(0).min then
 			Sfx.play("RankUp") -- ранг вырос (сбрасывается он только в пусто при стане)
+			pop(comboLabel)
 		end
 		lastRank = r.name
-		pop(rankLabel)
 	end
+end
+
+local shownSpeed = 0
+local function refreshSpeed()
+	local speed = player:GetAttribute("TR_Speed") or Config.Move.BaseSpeed
+	-- 1 stud ≈ 0,28 м, поэтому stud/с почти равно км/ч: показываем как есть
+	local n = math.floor(speed + 0.5)
+	if n > shownSpeed and shownSpeed > 0 then
+		pop(speedLabel)
+	end
+	shownSpeed = n
+	speedLabel.Text = tostring(n)
+	local base = Config.Move.BaseSpeed
+	local k = math.clamp((speed - base) / (SPEED_FULL - base), 0, 1)
+	speedFill.Size = UDim2.fromScale(math.max(k, 0.04), 1)
+	-- цифра теплеет: белая -> голубая -> оранжевая
+	local cool = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(120, 225, 255), math.min(1, k * 2))
+	speedLabel.TextColor3 = cool:Lerp(Color3.fromRGB(255, 170, 60), math.max(0, k * 2 - 1))
+	-- полная полоса: рамка пульсирует
+	local hot = if k >= 1 then 0.5 + 0.5 * math.sin(os.clock() * 9) else 0
+	speedGlow.Color = Color3.fromRGB(240, 240, 245):Lerp(Color3.fromRGB(255, 170, 60), hot)
+	speedGlow.Thickness = 2 + 2 * hot
 end
 
 local function runCountdown()
@@ -284,8 +340,7 @@ function Hud.start()
 		local pp = State.progress()
 		timeLabel.Text = Rules.formatTime(State.elapsed())
 		distLabel.Text = Rules.meters(math.max(0, pp)) .. " m"
-		speedLabel.Text =
-			string.format("%d", player:GetAttribute("TR_Speed") or Config.Move.BaseSpeed)
+		refreshSpeed()
 		refreshStyle()
 		local surges = player:GetAttribute("TR_Surge") or 0
 		surgeLabel.Visible = surges > 0 and not State.touchMode

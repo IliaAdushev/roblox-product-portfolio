@@ -102,6 +102,10 @@ local function segment(ctx: Ctx): (number, number, number)
 	return p0, len, p0 + len / 2
 end
 
+-- помощники для локаций в отдельных модулях (Лес и Пещера в Wilds)
+local Wilds = require(script.Parent.Wilds)
+local KIT = { at = at, deco = deco, box = box, ridge = ridge, cells = cells, segment = segment, model = model }
+
 ---------------------------------------------------------------- Школа
 -- Холл американской школы, провалившийся посередине: вдоль стен узкий пол со шкафчиками,
 -- а под дорогой пропасть. Плитки = куски пола, обломанные снизу, с торчащей арматурой.
@@ -2258,6 +2262,8 @@ local LOC_COLORS = {
 	School = Color3.fromRGB(120, 200, 255),
 	Hell = Color3.fromRGB(255, 110, 40),
 	Parking = Color3.fromRGB(255, 220, 90),
+	Forest = Color3.fromRGB(120, 230, 110),
+	Cave = Color3.fromRGB(175, 130, 255),
 }
 
 -- Портал: тяжёлая стальная рама поперёк дороги, в ней толстое стекло с переливом
@@ -2703,6 +2709,8 @@ local function wallRunWall(ctx: Ctx)
 				}
 			)
 		end
+	elseif loc == "Forest" or loc == "Cave" then
+		Wilds.runWall(ctx, KIT, main, side, fx, wp0, wp1, WALL_TOP)
 	else
 		truckTrailer(ctx, main, side, fx, wp0, wp1)
 	end
@@ -2752,6 +2760,12 @@ local function hazardSpot(ctx: Ctx)
 		x = tile.x
 		w = tile.width
 		safeP = tile.p0 + tile.len - 4
+	elseif kind == "Stalactite" then
+		-- падает на половину плитки со стороны side: обход с другой стороны
+		p = tile.p0 + tile.len * 0.55
+		x = tile.x + side * tile.width / 4
+		w = Config.Hazards.StalactiteRadius * 2
+		safeP = math.max(tile.p0 + 3, p - 8)
 	else
 		p = tile.p0 + tile.len * 0.55
 		x = if kind == "Train" then 0 else tile.x
@@ -2905,6 +2919,12 @@ local BUILDERS = {
 	School = school,
 	Hell = hell,
 	Parking = parking,
+	Forest = function(ctx: Ctx)
+		Wilds.forest(ctx, KIT)
+	end,
+	Cave = function(ctx: Ctx)
+		Wilds.cave(ctx, KIT)
+	end,
 }
 
 -- декор позади старта (без самой плитки), чтобы обернувшись не видеть пустоту.
@@ -2913,6 +2933,18 @@ local BACKDROPS = {
 	School = { scene = schoolScene, len = 70 },
 	Hell = { scene = hellScene, len = 160 },
 	Parking = { scene = parkingScene, len = 110 },
+	Forest = {
+		scene = function(ctx: Ctx)
+			Wilds.forestScene(ctx, KIT)
+		end,
+		len = 80,
+	},
+	Cave = {
+		scene = function(ctx: Ctx)
+			Wilds.caveScene(ctx, KIT)
+		end,
+		len = 80,
+	},
 }
 
 -- Плитка с порталом уже в новой локации, а завеса стоит на p0 + 2. Всё новое, что торчит

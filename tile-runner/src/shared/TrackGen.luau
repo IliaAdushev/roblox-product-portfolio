@@ -18,7 +18,7 @@ export type Tile = {
 	width: number,
 	x: number,
 	gapAfter: number,
-	loc: string, -- локация (School / Hell / Parking)
+	loc: string, -- локация (School / Hell / Parking / Forest / Cave)
 	portal: boolean, -- за стеклянным порталом: длинная ровная плитка
 	-- после плитки пропасть со стеной (бег по стене): сторона -1 / 1 и где лицо стены по x
 	wallSide: number?,
@@ -215,6 +215,12 @@ function TrackGen.next(gen: Gen, scale: number?, opts: Opts?): Tile
 		tile.hazSide = if rng:NextNumber() < 0.5 then -1 else 1
 		tile.len = math.max(tile.len, hz.MinTileLen * s)
 		gen.lastHazard = tile.i
+		local minW = (hz.MinWidth or {})[tile.hazard :: string]
+		if minW and tile.width < minW then
+			tile.width = minW
+			local room = math.max(0, t.RoadHalfWidth - tile.width / 2)
+			tile.x = math.clamp(tile.x, -room, room)
+		end
 		if tile.hazard == "Train" then
 			-- поезд встаёт в дыре после плитки и закрывает сторону -hazSide: дыра шире поезда,
 			-- плитка шире, а следующая уходит на свободную сторону

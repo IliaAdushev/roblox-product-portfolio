@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local State = require(script.Parent.Parent.State)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Net = require(Shared.Net)
+local Config = require(Shared.Config)
 
 local Movement = {}
 
@@ -71,6 +72,21 @@ local function autopilotDir(): Vector3?
 		local half = cur.Size.X / 2 - 1.5
 		local tx = math.clamp(nextTile.Position.X, cur.Position.X - half, cur.Position.X + half)
 		target = Vector3.new(tx, root.Position.Y, cur.Position.Z - cur.Size.Z / 2)
+		-- сталактит на этой плитке: сначала мимо него по другой половине
+		if cur:GetAttribute("HazKind") == "Stalactite" then
+			local o = State.origin()
+			local hp = cur:GetAttribute("HazP") or 0
+			local R = Config.Hazards.StalactiteRadius
+			if o.Z - root.Position.Z < hp + R + 2 then
+				local side = cur:GetAttribute("HazSide") or 1
+				local hx = o.X + (cur:GetAttribute("HazX") or 0)
+				local ax = math.clamp(hx - side * (R + 3), cur.Position.X - half, cur.Position.X + half)
+				local pp = o.Z - root.Position.Z
+				-- ещё на его полосе и он впереди: резко вбок до него, потом прямо мимо
+				local aheadP = if math.abs(root.Position.X - hx) < R + 1.5 and pp < hp - R then hp - R - 0.5 else hp + R + 4
+				target = Vector3.new(ax, root.Position.Y, o.Z - aheadP)
+			end
+		end
 	end
 	local d = (target - root.Position) * Vector3.new(1, 0, 1)
 	if d.Magnitude < 0.1 then

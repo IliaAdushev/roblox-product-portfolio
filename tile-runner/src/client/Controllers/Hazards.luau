@@ -6,6 +6,10 @@
 --               дороги: перепрыгни, иначе стан (пока падают, не бьют: только лежащие)
 --   Лампа:       ряд ламп дневного света падает на цепях с фермы и повисает на высоте головы:
 --               проскользи под ними (C), стоя или в прыжке не пройти. Проскользил = трюк Slide
+--   Дерево (лес): скрипит и качается, к LockerFallAt падает поперёк плитки и лежит: перепрыгни
+--   Сталактит (пещера): трещит, сыплется пыль, в Warn падает на половину плитки и торчит: обойди
+--   Летучие мыши (пещера): кружат сбоку, к LampDropAt налетают и висят стаей на уровне головы
+--               поперёк плитки: проскользни под ними (как под лампами)
 --   Warn ..            сама опасность: столб огня
 --   Поезд: сразу гудок, едет по рельсам на асфальте поперёк всей дороги со стороны HazSide
 --          в сторону -HazSide с постоянной скоростью. Нос закрывает середину переезда через
@@ -74,6 +78,7 @@ type Entry = {
 	from: Vector3?, -- демон: откуда бросился
 	demonPos: Vector3?,
 	gone: boolean, -- демон: промахнулся, улетает
+	creaked: boolean, -- дерево/сталактит: первый звук (скрип, треск) уже был
 }
 
 -- движущаяся модель: держим её за центр, rot = поворот, k = где pivot относительно центра
@@ -362,6 +367,86 @@ local function buildWall(e: Entry)
 		light.Range = 18
 		light.Brightness = 1.5
 		light.Parent = panel
+	elseif loc == "Forest" then
+		-- завал из брёвен и веток: светлые сломанные ветки и листва сверху
+		local bark = { Color3.fromRGB(116, 80, 50), Color3.fromRGB(136, 96, 60), Color3.fromRGB(100, 68, 42) }
+		for k = 0, 4 do
+			local n = if k % 2 == 0 then 1 else 2
+			for j = 1, n do
+				local lw = (w + rng:NextNumber(0, 3)) / n
+				local cx = if n == 1 then 0 else (j - 1.5) * w / 2
+				add({
+					Name = "Log",
+					Shape = Enum.PartType.Cylinder,
+					Size = Vector3.new(lw, 2.5, 2.5),
+					CFrame = at(e.x + cx + rng:NextNumber(-0.6, 0.6), 1.25 + k * 2.45, e.p + rng:NextNumber(-0.4, 0.4))
+						* CFrame.Angles(0, rng:NextNumber(-0.12, 0.12), math.rad(rng:NextNumber(-4, 4))),
+					Color = bark[rng:NextInteger(1, #bark)],
+					Material = Enum.Material.Wood,
+				})
+			end
+		end
+		for _ = 1, 4 do
+			add({
+				Name = "Branch",
+				Size = Vector3.new(rng:NextNumber(7, 12), 0.6, 0.6),
+				CFrame = at(e.x + rng:NextNumber(-w / 3, w / 3), rng:NextNumber(4, H - 1), e.p - 1.4)
+					* CFrame.Angles(0, 0, math.rad(rng:NextNumber(-55, 55))),
+				Color = Color3.fromRGB(214, 176, 120),
+				Material = Enum.Material.Wood,
+			})
+		end
+		for _ = 1, 5 do
+			local d = rng:NextNumber(3.5, 5.5)
+			add({
+				Name = "Leaves",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(d, d, d),
+				CFrame = at(e.x + rng:NextNumber(-w / 2, w / 2), rng:NextNumber(H - 3, H + 0.5), e.p + rng:NextNumber(-1, 1)),
+				Color = Color3.fromRGB(90, 170, 70):Lerp(Color3.fromRGB(150, 200, 80), rng:NextNumber()),
+				Material = Enum.Material.Grass,
+			})
+		end
+	elseif loc == "Cave" then
+		-- кристаллическая преграда: светящиеся кристаллы стеной на каменном основании
+		add({
+			Name = "Base",
+			Size = Vector3.new(w + 1, 1.4, 2.6),
+			CFrame = at(e.x, 0.7, e.p),
+			Color = Color3.fromRGB(130, 120, 140),
+			Material = Enum.Material.Slate,
+		})
+		local colors = { Color3.fromRGB(180, 120, 255), Color3.fromRGB(110, 225, 255), Color3.fromRGB(255, 140, 225) }
+		local n = math.max(4, math.floor(w / 2.3))
+		for k = 0, n - 1 do
+			local cw = w / n
+			local ch = H * rng:NextNumber(0.78, 1.02)
+			local color = colors[rng:NextInteger(1, #colors)]
+			local cf = at(e.x - w / 2 + (k + 0.5) * cw, ch / 2 + 0.6, e.p)
+				* CFrame.Angles(math.rad(rng:NextNumber(-5, 5)), 0, math.rad(rng:NextNumber(-7, 7)))
+			add({
+				Name = "Crystal",
+				Size = Vector3.new(cw + 0.3, ch, 1.8),
+				CFrame = cf,
+				Color = color,
+				Material = Enum.Material.Glass,
+				Transparency = 0.2,
+			})
+			add({
+				Name = "Core",
+				Size = Vector3.new(cw * 0.35, ch * 0.8, 0.6),
+				CFrame = cf,
+				Color = color:Lerp(Color3.new(1, 1, 1), 0.3),
+				Material = Enum.Material.Neon,
+			})
+		end
+		local light = Instance.new("SurfaceLight")
+		light.Face = Enum.NormalId.Back
+		light.Range = 22
+		light.Brightness = 2
+		light.Angle = 120
+		light.Color = Color3.fromRGB(200, 160, 255)
+		light.Parent = e.body[1]
 	else
 		-- школа: дощатая баррикада со стойками, раскосами и табличкой KEEP OUT
 		local n = 9
@@ -477,6 +562,7 @@ local function build(part: BasePart): Entry
 		from = nil,
 		demonPos = nil,
 		gone = false,
+		creaked = false,
 	}
 	if e.kind == "Smash" then
 		buildWall(e)
@@ -607,6 +693,126 @@ local function build(part: BasePart): Entry
 		fire.Enabled = false
 		fire.Parent = col
 		e.fire = fire
+	elseif e.kind == "Tree" then
+		warning(e, e.w, 4.5, 0.1)
+		-- дерево стоит у края плитки на своём пне из оврага и падает поперёк неё
+		local L = e.w + 14
+		local trunk = newPart(part, {
+			Name = "TreeTrunk",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(L, 2.6, 2.6),
+			Color = Color3.fromRGB(104, 72, 46),
+			Material = Enum.Material.Wood,
+		})
+		table.insert(e.body, trunk)
+		local rng = Random.new(e.index * 17)
+		for k, o in { Vector3.new(0, 1, 0), Vector3.new(2.6, -1.6, 1.2), Vector3.new(-2.4, -1.2, -1.4), Vector3.new(0.4, -3.6, 0) } do
+			local d = if k == 1 then 9 else rng:NextNumber(6, 7.5)
+			local leaf = newPart(part, {
+				Name = "TreeLeaves",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(d, d, d),
+				Color = Color3.fromRGB(70, 160, 64):Lerp(Color3.fromRGB(120, 190, 76), rng:NextNumber()),
+				Material = Enum.Material.Grass,
+			})
+			leaf:SetAttribute("Ox", o.X)
+			leaf:SetAttribute("Oy", L + o.Y)
+			leaf:SetAttribute("Oz", o.Z)
+			table.insert(e.body, leaf)
+		end
+		local xb = e.x + e.side * (e.w / 2 + 3)
+		newPart(part, {
+			Name = "TreeStump",
+			Size = Vector3.new(3.6, 27, 3.6),
+			CFrame = at(xb, 1.4 - 13.5, e.p),
+			Color = Color3.fromRGB(88, 60, 38),
+			Material = Enum.Material.Wood,
+		})
+	elseif e.kind == "Stalactite" then
+		local d = HZ.StalactiteRadius * 2
+		warning(e, d + 1, d + 1, 0.1)
+		-- три бруска, книзу тоньше. Dy = центр бруска над остриём
+		local tipY = 0
+		for _, b in { { 1.2, 2.6 }, { 2.4, 3.8 }, { 3.6, 4.6 } } do
+			local piece = newPart(part, {
+				Name = "Stalactite",
+				Size = Vector3.new(b[1], b[2], b[1]),
+				Color = Color3.fromRGB(186, 150, 130), -- темнее и теплее декора: опасный
+				Material = Enum.Material.Limestone,
+			})
+			piece:SetAttribute("Dy", tipY + b[2] / 2)
+			tipY += b[2]
+			table.insert(e.body, piece)
+		end
+		-- корень сталактита: каменный столб от свода до места, где он висит (не падает)
+		local rootTop = 64
+		local rootBottom = HZ.StalactiteHang + tipY - 0.3
+		newPart(part, {
+			Name = "StalRoot",
+			Size = Vector3.new(4.4, rootTop - rootBottom, 4.4),
+			CFrame = at(e.x, (rootTop + rootBottom) / 2, e.p) * CFrame.Angles(0, math.rad(45), 0),
+			Color = Color3.fromRGB(176, 164, 160),
+			Material = Enum.Material.Limestone,
+		})
+		-- трещина, по которой он отломится
+		newPart(part, {
+			Name = "StalCrack",
+			Size = Vector3.new(4.6, 0.35, 4.6),
+			CFrame = at(e.x, rootBottom + 0.1, e.p) * CFrame.Angles(0, math.rad(45), 0),
+			Color = Color3.fromRGB(255, 90, 60),
+			Material = Enum.Material.Neon,
+		})
+		-- пыль сыплется из трещины, пока он трещит
+		local spot = newPart(part, {
+			Name = "DustSpot",
+			Size = Vector3.new(d, 0.2, d),
+			CFrame = at(e.x, HZ.StalactiteHang + tipY + 0.5, e.p),
+			Transparency = 1,
+		})
+		local dust = Instance.new("ParticleEmitter")
+		dust.Name = "Dust"
+		dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		dust.Rate = 30
+		dust.Lifetime = NumberRange.new(1.2, 1.8)
+		dust.Speed = NumberRange.new(2, 6)
+		dust.EmissionDirection = Enum.NormalId.Bottom
+		dust.Acceleration = Vector3.new(0, -25, 0)
+		dust.Size = NumberSequence.new(0.5, 1.4)
+		dust.Transparency = NumberSequence.new(0.2, 1)
+		dust.Color = ColorSequence.new(Color3.fromRGB(225, 214, 196))
+		dust.Enabled = false
+		dust.Parent = spot
+	elseif e.kind == "Bats" then
+		warning(e, e.w, 3.5, 0.1)
+		-- стая: тело, два крыла и красные глаза у каждой мыши
+		local rng = Random.new(e.index * 13)
+		local n = math.max(4, math.floor(e.w / 2.6))
+		for k = 1, n do
+			local slotX = -e.w / 2 + (k - 0.5) * e.w / n + rng:NextNumber(-0.4, 0.4)
+			local dy = rng:NextNumber(0, 1.6)
+			local dp = rng:NextNumber(-0.9, 0.9)
+			local phase = rng:NextNumber(0, 6)
+			for _, role in { "Body", "WingL", "WingR", "Eyes" } do
+				local bp = newPart(part, {
+					Name = "Bat" .. role,
+					Shape = if role == "Body" then Enum.PartType.Ball else Enum.PartType.Block,
+					Size = if role == "Body"
+						then Vector3.new(1.2, 1.2, 1.2)
+						elseif role == "Eyes" then Vector3.new(0.6, 0.16, 0.1)
+						else Vector3.new(1.9, 0.12, 1),
+					Color = if role == "Eyes"
+						then Color3.fromRGB(255, 50, 40)
+						elseif role == "Body" then Color3.fromRGB(64, 46, 76)
+						else Color3.fromRGB(46, 34, 58),
+					Material = if role == "Eyes" then Enum.Material.Neon else Enum.Material.SmoothPlastic,
+				})
+				bp:SetAttribute("Dx", slotX)
+				bp:SetAttribute("Dy", dy)
+				bp:SetAttribute("Dz", dp)
+				bp:SetAttribute("Ph", phase)
+				table.insert(e.body, bp)
+			end
+		end
 	elseif e.kind == "Train" then
 		-- красная рамка над той половиной дыры, которую поезд закроет первой
 		local a0, a1 = e.x + e.side * (e.w / 2 + 3), e.x
@@ -681,6 +887,28 @@ local function lockerBottom(t: number): number
 	end
 	local k = math.clamp((t - start) / fall, 0, 1)
 	return 22 * (1 - k * k)
+end
+
+-- угол дерева от вертикали: качается и скрипит, потом падает и к LockerFallAt лежит (90°)
+local TREE_FALL = 0.45
+local function treeAngle(t: number): number
+	local start = HZ.LockerFallAt - TREE_FALL
+	if t < start then
+		return math.sin(t * 6) * math.rad(3) * math.min(1, t / 0.3)
+	end
+	local k = math.clamp((t - start) / TREE_FALL, 0, 1)
+	return math.rad(90) * k * k
+end
+
+-- остриё сталактита над плиткой: висит и дрожит, в Warn падает и втыкается в плитку
+local STAL_FALL = 0.28
+local function stalTip(t: number): number
+	if t < HZ.Warn then
+		local shake = if t > HZ.Warn - 0.6 then math.sin(t * 60) * 0.12 else 0
+		return HZ.StalactiteHang + shake
+	end
+	local k = math.clamp((t - HZ.Warn) / STAL_FALL, 0, 1)
+	return HZ.StalactiteHang - (HZ.StalactiteHang + 1.5) * k * k
 end
 
 -- низ лампы над плиткой: висит у фермы и мигает, падает, отскакивает на цепях и качается
@@ -775,6 +1003,8 @@ local BURST_COLOR = {
 	School = Color3.fromRGB(210, 170, 110),
 	Hell = Color3.fromRGB(255, 110, 30),
 	Parking = Color3.fromRGB(255, 200, 120),
+	Forest = Color3.fromRGB(190, 150, 90),
+	Cave = Color3.fromRGB(190, 140, 255),
 }
 
 -- пробил (punched = кулаком: замедление и трюк) или врезался (стена всё равно ломается)
@@ -789,7 +1019,7 @@ local function breakIt(e: Entry, from: Vector3, punched: boolean)
 	Sfx.play("Hit", { pitch = if e.kind == "Demon" then 0.7 else 0.85, volume = 0.3 })
 	if e.kind == "Demon" then
 		Sfx.play("Fire", { pitch = 1.4, volume = 0.25 })
-	elseif loc == "School" then
+	elseif loc == "School" or loc == "Forest" then
 		Sfx.play("Metal", { pitch = 0.55, volume = 0.2 })
 	else
 		Sfx.play("Shatter", { pitch = if loc == "Hell" then 0.7 else 1.2 })
@@ -891,6 +1121,25 @@ local function update(e: Entry, t: number, root: BasePart?, frameDt: number)
 		elseif e.kind == "Fire" and t >= HZ.Warn then
 			e.sounded = true
 			Sfx.play("Fire", { at = spot })
+		elseif e.kind == "Tree" then
+			if not e.creaked then
+				e.creaked = true
+				Sfx.play("Metal", { at = spot + Vector3.new(e.side * e.w / 2, 10, 0), pitch = 0.32, volume = 0.4 })
+			elseif t >= HZ.LockerFallAt then
+				e.sounded = true
+				Sfx.play("Hit", { at = spot, pitch = 0.45, volume = 0.5 })
+			end
+		elseif e.kind == "Stalactite" then
+			if not e.creaked then
+				e.creaked = true
+				Sfx.play("Metal", { at = spot + Vector3.new(0, 20, 0), pitch = 1.9, volume = 0.2 })
+			elseif t >= HZ.Warn + STAL_FALL then
+				e.sounded = true
+				Sfx.play("Hit", { at = spot, pitch = 0.55, volume = 0.45 })
+			end
+		elseif e.kind == "Bats" and t >= HZ.LampDropAt then
+			e.sounded = true
+			Sfx.play("Whoosh", { at = spot + Vector3.new(e.side * 10, 3, 0), pitch = 1.8, volume = 0.4 })
 		end
 	end
 	-- предупреждение мигает, после срабатывания гаснет
@@ -947,6 +1196,50 @@ local function update(e: Entry, t: number, root: BasePart?, frameDt: number)
 				else
 					part.CFrame = base * CFrame.new(dx, dy, dz)
 				end
+			end
+		end
+	elseif e.kind == "Tree" then
+		local L = e.w + 14
+		local pivot = at(e.x + e.side * (e.w / 2 + 3), 1.4, e.p) * CFrame.Angles(0, 0, e.side * treeAngle(t))
+		for _, part in e.body do
+			if part.Name == "TreeTrunk" then
+				part.CFrame = pivot * CFrame.new(0, L / 2, 0) * CFrame.Angles(0, 0, math.rad(90))
+			elseif part.Name == "TreeLeaves" then
+				part.CFrame = pivot * CFrame.new(part:GetAttribute("Ox") or 0, part:GetAttribute("Oy") or 0, part:GetAttribute("Oz") or 0)
+			end
+		end
+	elseif e.kind == "Stalactite" then
+		local tip = stalTip(t)
+		for _, part in e.body do
+			if part.Name == "Stalactite" then
+				part.CFrame = at(e.x, tip + (part:GetAttribute("Dy") or 0), e.p) * CFrame.Angles(0, math.rad(45), 0)
+			end
+		end
+		local spot = e.part:FindFirstChild("DustSpot")
+		local dust = spot and spot:FindFirstChild("Dust") :: ParticleEmitter?
+		if dust then
+			dust.Enabled = t < HZ.Warn + 0.1
+		end
+	elseif e.kind == "Bats" then
+		local arrive = math.clamp((t - HZ.LampDropAt) / 0.35, 0, 1)
+		arrive = 1 - (1 - arrive) ^ 2
+		for _, part in e.body do
+			local dx, dy, dz = part:GetAttribute("Dx") or 0, part:GetAttribute("Dy") or 0, part:GetAttribute("Dz") or 0
+			local ph = part:GetAttribute("Ph") or 0
+			-- до налёта кружат сбоку от дороги, потом висят на своём месте поперёк плитки
+			local away = Vector3.new(e.x + e.side * (e.w / 2 + 34) + math.cos(t * 2 + ph) * 6, 15 + dy + math.sin(t * 3 + ph), e.p + 8 + math.sin(t * 2 + ph) * 6)
+			local slot = Vector3.new(e.x + dx + math.sin(t * 2.3 + ph) * 0.3, HZ.LampY + 0.9 + dy + math.sin(t * 5 + ph) * 0.3, e.p + dz)
+			local pos = away:Lerp(slot, arrive)
+			local body = at(pos.X, pos.Y, pos.Z)
+			local flap = math.sin(t * 28 + ph) * 0.7
+			if part.Name == "BatBody" then
+				part.CFrame = body
+			elseif part.Name == "BatEyes" then
+				part.CFrame = body * CFrame.new(0, 0.18, 0.55)
+			elseif part.Name == "BatWingL" then
+				part.CFrame = body * CFrame.new(-0.5, 0.1, 0) * CFrame.Angles(0, 0, flap) * CFrame.new(-0.95, 0, 0)
+			else
+				part.CFrame = body * CFrame.new(0.5, 0.1, 0) * CFrame.Angles(0, 0, -flap) * CFrame.new(0.95, 0, 0)
 			end
 		end
 	elseif e.kind == "Fire" then
@@ -1006,6 +1299,12 @@ local function alertText(e: Entry): string
 		return if State.touchMode then "! LAMPS: SLIDE UNDER !" else "! LAMPS: SLIDE UNDER (C) !"
 	elseif e.kind == "Fire" then
 		return if e.side > 0 then "! FIRE: GO LEFT !" else "! FIRE: GO RIGHT !"
+	elseif e.kind == "Tree" then
+		return if State.touchMode then "! TREE FALLING: JUMP OVER !" else "! TREE FALLING: JUMP OVER (SPACE) !"
+	elseif e.kind == "Stalactite" then
+		return if e.side > 0 then "! STALACTITE: GO LEFT !" else "! STALACTITE: GO RIGHT !"
+	elseif e.kind == "Bats" then
+		return if State.touchMode then "! BATS: SLIDE UNDER !" else "! BATS: SLIDE UNDER (C) !"
 	end
 	-- поезд справа (+X) = прыгай левее: туда он доедет последним
 	return if e.side > 0 then "! TRAIN: HURRY, JUMP LEFT !" else "! TRAIN: HURRY, JUMP RIGHT !"
@@ -1025,7 +1324,7 @@ local function alertFor(e: Entry, t: number, pp: number?): boolean
 		-- пока нос не проехал всю ширину плитки
 		return (trainFront(e) - (e.x - e.side * e.w / 2)) * e.side > 0
 	end
-	if e.kind == "Locker" or e.kind == "Lamp" then
+	if e.kind == "Locker" or e.kind == "Lamp" or e.kind == "Tree" or e.kind == "Bats" or e.kind == "Stalactite" then
 		return true -- лежат и висят, пока не пробежал мимо
 	end
 	return t < HZ.Warn
@@ -1082,8 +1381,9 @@ local function check(e: Entry, t: number, root: BasePart)
 	end
 	local guard = if e.kind == "Train"
 		then HZ.Warn - 0.45
-		elseif e.kind == "Locker" then HZ.LockerFallAt
-		elseif e.kind == "Lamp" then HZ.LampDropAt + 0.3
+		elseif e.kind == "Locker" or e.kind == "Tree" then HZ.LockerFallAt
+		elseif e.kind == "Lamp" or e.kind == "Bats" then HZ.LampDropAt + 0.3
+		elseif e.kind == "Stalactite" then HZ.Warn + 0.15
 		else HZ.Warn - 0.05
 	if e.hit or t < guard or os.clock() < State.stunUntil then
 		return
@@ -1094,7 +1394,7 @@ local function check(e: Entry, t: number, root: BasePart)
 	local pp = o.Z - pos.Z
 	local feet = pos.Y - 3 - o.Y
 	local head = pos.Y + 2 - o.Y
-	if e.kind == "Lamp" then
+	if e.kind == "Lamp" or e.kind == "Bats" then
 		local inside = math.abs(pp - e.p) < 1.8
 			and math.abs(lx - e.x) < e.w / 2 + 0.5
 			and feet < HZ.LampY + 6
@@ -1108,14 +1408,20 @@ local function check(e: Entry, t: number, root: BasePart)
 				hit(e, root, pp)
 			end
 		end
-	elseif e.kind == "Locker" then
-		local b = lockerBottom(t)
+	elseif e.kind == "Locker" or e.kind == "Tree" then
+		local b = if e.kind == "Tree" then 0 else lockerBottom(t)
 		if
 			math.abs(pp - e.p) < 3
 			and math.abs(lx - e.x) < e.w / 2 + 0.5
 			and feet < b + HZ.LockerHeight - 0.2
 			and head > b
 		then
+			hit(e, root, pp)
+		end
+	elseif e.kind == "Stalactite" then
+		-- упал и торчит из плитки: задевает, пока не обошёл (выше не перепрыгнуть)
+		local d = Vector2.new(lx - e.x, pp - e.p).Magnitude
+		if d < HZ.StalactiteRadius + 0.8 and feet < 9 then
 			hit(e, root, pp)
 		end
 	elseif e.kind == "Fire" then

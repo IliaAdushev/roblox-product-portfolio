@@ -5,7 +5,7 @@
 --   Loaded (клиент загрузился) > Begin (нажал Begin) > FirstJump > Jump10 > FirstWallRun > Survive30 (30 с в забеге)
 --   > FirstPortal (прошёл первый портал) > FirstDeath > SecondRun > Survive60 > Survive120
 -- Экономика: валюта Money (доход за забеги, причина Gameplay / Run)
--- События: RunEnd_fall / _fog / _lava / _asphalt (значение = секунды забега), Portal_<локация>, Stun_<опасность>, Revive, Robux_Revive; траты Money в магазине (Shop, id предмета)
+-- События: RunEnd_fall / _fog / _lava / _asphalt / _river (значение = секунды забега), Portal_<локация>, Stun_<опасность>, Revive, Robux_Revive; траты Money в магазине (Shop, id предмета)
 
 local An = require(script.Parent.Parent.Lib.Analytics)
 
@@ -94,7 +94,7 @@ function Metrics.start()
 		An.event(p, "Portal_" .. loc)
 	end)
 	Runs.ended:Connect(function(p: Player, result)
-		local deaths = { fall = true, fog = true, lava = true, asphalt = true }
+		local deaths = { fall = true, fog = true, lava = true, asphalt = true, river = true }
 		if not deaths[result.reason] then
 			return
 		end
