@@ -80,6 +80,7 @@ type Run = {
 	moneyBoost: number, -- пассивка Money Boost: +доля денег
 	djTile: number, -- на какой плитке уже был двойной прыжок
 	lastDash: number,
+	lastSlideJump: number,
 	boostUsed: boolean,
 	revives: number,
 	pending: { reason: string, at: number, deadline: number, bought: boolean? }?, -- ждём ответа о возрождении -- опасности по номеру плитки
@@ -461,6 +462,7 @@ local function begin(p: Player, startLoc: string?, shared: Source?)
 		moneyBoost = Shop.passive(p, "MoneyBoost"),
 		djTile = -1,
 		lastDash = -1e9,
+		lastSlideJump = -1e9,
 		boostUsed = false,
 		revives = 0,
 		pending = nil,
@@ -852,6 +854,20 @@ local function onAbility(p: Player, name: any, arg: any)
 				run.punchedP = portal.p
 			end
 		end
+	elseif name == "SlideJump" then
+		-- прыжок из скольжения: +10% скорости, не чаще раза в JumpCooldown секунд
+		local sl = Config.Slide
+		if now - run.lastSlideJump >= sl.JumpCooldown - 0.2 then
+			run.lastSlideJump = now
+			local surge = if run.surgeUntil then Config.Surge.Speed else 0
+			run.bonus += (run.speed - surge) * sl.JumpBoost
+			run.speed = speedOf(run)
+			local h = humanoidOf(p)
+			if h then
+				h.WalkSpeed = run.speed
+			end
+			Runs.addAction(p, "Slide Jump")
+		end
 	elseif name == "Surge" then
 		if run.surges > 0 then
 			run.surges -= 1
@@ -986,7 +1002,7 @@ function Runs.start()
 	Net.event("Ability").OnServerEvent:Connect(onAbility)
 	Net.event("Revive").OnServerEvent:Connect(onRevive)
 	-- настройки (вкл/выкл) и подсказки обучения: ("Hint", id) показана, ("ResetHints") показать заново
-	local BOOL_SETTINGS = { AutoRun = true, SpeedFov = true, WallTilt = true, Shake = true }
+	local BOOL_SETTINGS = { AutoRun = true, SpeedFov = true, WallTilt = true, Shake = true, Music = true }
 	Net.event("Setting").OnServerEvent:Connect(function(p, name, value)
 		if BOOL_SETTINGS[name] and typeof(value) == "boolean" then
 			PlayerData.update(p, function(d)

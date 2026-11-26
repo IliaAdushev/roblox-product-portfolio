@@ -197,7 +197,7 @@ local function step()
 	elseif s == "lobby" then
 		if
 			(player:GetAttribute("TR_Runs") or 0) >= 1
-			and (player:GetAttribute("TR_Money") or 0) >= 150
+			and (player:GetAttribute("TR_Money") or 0) >= 1200 -- хватает на самое дешёвое (Speed Boost)
 		then
 			want("Shop")
 		end

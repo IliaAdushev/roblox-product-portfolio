@@ -31,6 +31,7 @@ local SETTINGS = {
 	{ id = "SpeedFov", title = "Speed effects" },
 	{ id = "WallTilt", title = "Camera tilt on walls" },
 	{ id = "Shake", title = "Camera shake and sway" },
+	{ id = "Music", title = "Music" },
 }
 
 local function button(props: { [string]: any }, color: Color3): TextButton
@@ -165,7 +166,7 @@ local function build()
 		Name = "SettingsPanel",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.45),
-		Size = UDim2.fromOffset(460, 420),
+		Size = UDim2.fromOffset(460, 480),
 		BackgroundColor3 = C.Panel,
 		Visible = false,
 		ZIndex = 15,
@@ -283,6 +284,7 @@ local function build()
 			"TR_Set_SpeedFov",
 			"TR_Set_WallTilt",
 			"TR_Set_Shake",
+			"TR_Set_Music",
 		}
 	do
 		player:GetAttributeChangedSignal(a):Connect(refreshStats)

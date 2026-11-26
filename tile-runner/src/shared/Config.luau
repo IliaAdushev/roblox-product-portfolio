@@ -235,6 +235,10 @@ Config.Slide = {
 	Cooldown = 0.35, -- пауза до следующего
 	Push = 6, -- прибавка к скорости в начале скольжения (гаснет к концу)
 	CameraDrop = 2.3, -- насколько опускается камера
+	-- Slide Jump (как в Grace): прыжок во время скольжения или сразу после него = прибавка скорости
+	JumpWindow = 0.3, -- сколько секунд после конца скольжения прыжок ещё считается
+	JumpBoost = 0.1, -- прибавка: доля текущей скорости (+10%)
+	JumpCooldown = 2, -- не чаще раза в столько секунд (иначе просто прыжок)
 }
 
 -- Удар (ЛКМ или E): панч вперёд. Разбивает стекло портала (и потом препятствия)
@@ -265,6 +269,9 @@ Config.Party = {
 --   ability    способность навсегда, работает кнопкой
 --   passive    работает сама всегда, есть уровни (prices = цена каждого уровня)
 --   consumable тратится: ускорение (одно за забег) и возрождение
+-- Цены (26.11): минутный забег с новой скоростью даёт ~4300 (автопилот: 4210, 4501, 4234),
+-- каждый уровень улучшения и способность стоят 1-2 таких забега, дешёвые улучшения раньше
+-- способностей. Расходники дешевле (тратятся за забег): ускорение ~0.3 забега, возрождение ~0.6
 Config.Shop = {
 	Items = {
 		{
@@ -272,21 +279,21 @@ Config.Shop = {
 			kind = "ability",
 			title = "Double Jump",
 			desc = "Jump again in the air (Space)",
-			price = 600,
+			price = 5200,
 		},
 		{
 			id = "Dash",
 			kind = "ability",
 			title = "Dash",
 			desc = "Burst forward (Q or Shift)",
-			price = 900,
+			price = 5800,
 		},
 		{
 			id = "StartSpeed",
 			kind = "passive",
 			title = "Fast Start",
 			desc = "+6 km/h at the start of a run",
-			prices = { 300, 800, 1800 },
+			prices = { 4500, 5600, 7700 },
 			per = 2,
 		},
 		{
@@ -294,7 +301,7 @@ Config.Shop = {
 			kind = "passive",
 			title = "Money Boost",
 			desc = "+10% money for every run",
-			prices = { 400, 1000, 2200 },
+			prices = { 4700, 6000, 8600 },
 			per = 0.1,
 		},
 		{
@@ -302,14 +309,14 @@ Config.Shop = {
 			kind = "consumable",
 			title = "Speed Boost",
 			desc = "+18 km/h right now (F), one per run",
-			price = 150,
+			price = 1200,
 		},
 		{
 			id = "Revive",
 			kind = "consumable",
 			title = "Revive",
 			desc = "Get back up after dying, the tsunami waits",
-			price = 500,
+			price = 2500,
 		},
 	},
 	DoubleJumpPower = 46, -- скорость вверх второго прыжка
@@ -361,6 +368,24 @@ Config.Sounds = {
 	Land = { id = 18782451032, volume = 0.25 }, -- приземление (сильнее после высокого прыжка)
 	Slide = { id = 9120958242, volume = 0.2 }, -- шорох скольжения
 	Breath = { id = 8258601891, volume = 0.12 }, -- дыхание на бегу (петля, учащается со скоростью)
+}
+
+-- Музыка (Music.luau): бесплатные треки из Creator Store, лицензированные для Roblox
+-- (DistroKid). Все проверены: грузятся. Выбраны по названию, не на слух: если трек не
+-- нравится, поменять id здесь
+Config.Music = {
+	Tracks = {
+		Lobby = 84797666595507, -- Citrus Daydream (спокойный)
+		School = 91109027785901, -- Timed Trial
+		Parking = 113995348698193, -- Full Funk Mood
+		Hell = 130941504879177, -- QUANTUM DRIP
+		Forest = 120997854357984, -- AdventureLand
+		Cave = 136059519853363, -- Soft Chaos Theory
+	},
+	Volume = 0.12, -- в забеге (шаги ~0.22, предупреждения 0.3+); на скорости до ×1.25
+	LobbyVolume = 0.1,
+	TempoUp = 0.05, -- на полной скорости трек быстрее на 5%
+	FadeSeconds = 1.2, -- плавная смена трека
 }
 
 Config.CountdownSeconds = 3

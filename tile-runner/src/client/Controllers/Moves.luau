@@ -200,12 +200,52 @@ local function endSlide()
 	State.slideUntil = 0
 end
 
+-- Slide Jump: прыжок во время скольжения или в JumpWindow после него = +10% скорости
+-- (сервер прибавляет и пишет «Slide Jump» в цепочку). Не вовремя = обычный прыжок
+local lastSlidingAt = -1e9
+local lastSlideJump = -1e9
+local function onJumped()
+	local now = os.clock()
+	if not State.running() or State.stunned() then
+		return
+	end
+	if now - lastSlidingAt > SL.JumpWindow or now - lastSlideJump < SL.JumpCooldown then
+		return
+	end
+	lastSlideJump = now
+	Net.event("Ability"):FireServer("SlideJump")
+	Fx.fov(12)
+	Fx.pitch(0.7)
+	Fx.addTrauma(0.2)
+	Sfx.play("Whoosh", { pitch = 1.4, volume = 0.22 })
+	-- толчок сразу, не дожидаясь сервера: прибавка чувствуется в момент прыжка
+	local h, root = parts()
+	if h and root then
+		local v = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = v + Vector3.new(0, 0, -h.WalkSpeed * SL.JumpBoost)
+	end
+end
+
+local function hookJump(c: Model)
+	local h = c:WaitForChild("Humanoid", 10) :: Humanoid?
+	if h then
+		h.StateChanged:Connect(function(_, new)
+			if new == Enum.HumanoidStateType.Jumping then
+				onJumped()
+			end
+		end)
+	end
+end
+
 local function step()
 	local h, root = parts()
 	if not h or not root then
 		return
 	end
 	local now = os.clock()
+	if State.sliding() then
+		lastSlidingAt = now
+	end
 	-- тест: атрибут TR_DevSlideHold (ставит только MCP) держит скольжение, чтобы снять кадр
 	if player:GetAttribute("TR_DevSlideHold") == true and State.running() then
 		if not State.sliding() then
@@ -287,6 +327,10 @@ function Moves.start()
 		end
 	end)
 	RunService.PreSimulation:Connect(step)
+	if player.Character then
+		task.spawn(hookJump, player.Character)
+	end
+	player.CharacterAdded:Connect(hookJump)
 	-- в самом конце кадра, после стандартного управления (оно сбрасывает Jump)
 	RunService:BindToRenderStep("TR_MovesAuto", Enum.RenderPriority.Last.Value + 1, autopilot)
 	player:GetAttributeChangedSignal("TR_State"):Connect(function()
