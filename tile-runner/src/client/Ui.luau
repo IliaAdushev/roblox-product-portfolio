@@ -83,6 +83,25 @@ function Ui.stroke(parent: Instance, thickness: number?, color: Color3?)
 	})
 end
 
+-- значок слева на кнопке (эмодзи), текст сдвигается вправо. Кнопка с UIPadding сверху/снизу
+function Ui.icon(b: TextButton, glyph: string)
+	local pad = b:FindFirstChildOfClass("UIPadding") or Ui.new("UIPadding", { Parent = b })
+	pad.PaddingLeft = UDim.new(0, 50)
+	pad.PaddingRight = UDim.new(0, 10)
+	Ui.new("TextLabel", {
+		Name = "Icon",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, -44, 0.5, 0),
+		Size = UDim2.new(0, 38, 1.5, 0),
+		BackgroundTransparency = 1,
+		Text = glyph,
+		TextScaled = true,
+		Font = Enum.Font.GothamBlack,
+		ZIndex = b.ZIndex + 1,
+		Parent = b,
+	})
+end
+
 function Ui.corner(parent: Instance, r: number?)
 	return Ui.new("UICorner", { CornerRadius = UDim.new(0, r or 12), Parent = parent })
 end

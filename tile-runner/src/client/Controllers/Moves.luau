@@ -45,7 +45,7 @@ local function parts(): (Humanoid?, BasePart?)
 end
 
 local function canAct(): boolean
-	return State.running() and not State.stunned() and not WallRun.isActive()
+	return State.canMove() and not State.stunned() and not WallRun.isActive()
 end
 
 -- ближайшее целое стекло портала впереди не дальше reach
@@ -159,7 +159,7 @@ end
 
 function Moves.punch()
 	local now = os.clock()
-	if not State.running() or State.stunned() or now < punchReady then
+	if not State.canMove() or State.stunned() or now < punchReady then
 		return
 	end
 	punchReady = now + PU.Cooldown
@@ -218,7 +218,7 @@ local function step()
 	end
 	if State.sliding() then
 		local airborne = h.FloorMaterial == Enum.Material.Air and now - State.slideStart > 0.12
-		if not State.running() or State.stunned() or WallRun.isActive() or airborne then
+		if not State.canMove() or State.stunned() or WallRun.isActive() or airborne then
 			endSlide()
 			return
 		end

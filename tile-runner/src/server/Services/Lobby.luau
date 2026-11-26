@@ -5,6 +5,9 @@
 -- ад, парковка), киоск магазина, табло лидеров, кадки с деревьями и фонари. Вокруг летают
 -- плитки и облака, чтобы в небе не было пустоты. Упал с острова = вернуло на точку появления.
 -- Модели из Blender (ReplicatedStorage.TR_Models) ставятся, если есть; без них просто блоки.
+-- Слева от острова разгонная дорожка (практика): мостик через проём в левом борту, плитки
+-- с дырами, трамплин, стена для бега, низкая балка под скольжение, финиш возвращает на старт.
+-- Упал с неё = снова на старте дорожки (LobbyTrack.luau на клиенте). В лобби бегаешь быстро.
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -58,6 +61,9 @@ local YELLOW = Color3.fromRGB(255, 200, 60)
 local GAP = 7 -- проём в переднем борту (по x от -GAP до GAP): там начинается мост к порталу
 local BRIDGE_LEN = 52 -- длина моста от края острова
 local PORTAL_Z = -HALF - BRIDGE_LEN - 2
+-- разгонная дорожка: начало её осей (как у дорожки забега: вперёд = -Z, верх плиток y = 0)
+local PRACTICE_O = Vector3.new(-84, 0, 40)
+local SIDE_GAP = { 29, 37 } -- проём в левом борту к мостику (по z)
 
 -- окантовка краёв и рамок: раньше светилась, автор попросил убрать подсветку краёв везде,
 -- теперь это крашеный металл того же цвета, только темнее
@@ -98,17 +104,30 @@ local function text(p: BasePart, face: Enum.NormalId, str: string, color: Color3
 	l.Parent = gui
 end
 
--- пол из плиток двух тонов, светящиеся края, низ острова уходит вниз ступенями
+-- пол: сочная зелёная шахматка со студами (как в блочных играх Roblox), светящиеся края
+local LOBBY_STUDS = "rbxassetid://6348166067"
+local function studs(p: BasePart)
+	local t = Instance.new("Texture")
+	t.Texture = LOBBY_STUDS
+	t.Face = Enum.NormalId.Top
+	t.StudsPerTileU = 2
+	t.StudsPerTileV = 2
+	t.Color3 = p.Color:Lerp(Color3.new(0, 0, 0), 0.4)
+	t.Transparency = 0.4
+	t.Parent = p
+end
+
 local function island(m: Model)
 	local tile = 10
 	for i = 0, SIZE / tile - 1 do
 		for j = 0, SIZE / tile - 1 do
-			deco(m, {
+			local ft = deco(m, {
 				Name = "FloorTile",
-				Size = Vector3.new(tile - 0.15, 0.1, tile - 0.15),
+				Size = Vector3.new(tile, 0.1, tile),
 				CFrame = CFrame.new(-HALF + (i + 0.5) * tile, 0.05, -HALF + (j + 0.5) * tile),
-				Color = if (i + j) % 2 == 0 then Color3.fromRGB(78, 82, 96) else Color3.fromRGB(66, 70, 84),
+				Color = if (i + j) % 2 == 0 then Color3.fromRGB(128, 214, 96) else Color3.fromRGB(108, 196, 82),
 			})
+			studs(ft)
 		end
 	end
 	for _, d in { { 0, HALF, SIZE, 0.6 }, { 0, -HALF, SIZE, 0.6 }, { HALF, 0, 0.6, SIZE }, { -HALF, 0, 0.6, SIZE } } do
@@ -122,7 +141,8 @@ local function island(m: Model)
 		{ -GAP - half, -HALF, 1, SIZE / 2 - GAP },
 		{ GAP + half, -HALF, 1, SIZE / 2 - GAP },
 		{ HALF, 0, 0, SIZE },
-		{ -HALF, 0, 0, SIZE },
+		{ -HALF, (-HALF + SIDE_GAP[1]) / 2, 0, SIDE_GAP[1] + HALF },
+		{ -HALF, (SIDE_GAP[2] + HALF) / 2, 0, HALF - SIDE_GAP[2] },
 	}
 	for _, d in runs do
 		local along = d[3] == 1
@@ -143,6 +163,9 @@ local function island(m: Model)
 		for k = 0, 12 do
 			local o = -HALF + k * 10
 			if along and d[2] < 0 and math.abs(o) < GAP then
+				continue
+			end
+			if not along and d[1] < 0 and o > SIDE_GAP[1] - 1 and o < SIDE_GAP[2] + 1 then
 				continue
 			end
 			deco(m, {
@@ -167,7 +190,7 @@ local function runway(m: Model)
 			Name = "RunTile",
 			Size = Vector3.new(12, 0.3, len),
 			CFrame = CFrame.new(x, 0.2, z - len / 2),
-			Color = Color3.fromRGB(150, 154, 162),
+			Color = Color3.fromRGB(240, 242, 248),
 		})
 		for _, e in { -1, 1 } do
 			neon(m, Vector3.new(12, 0.1, 0.4), CFrame.new(x, 0.4, z - len / 2 + e * (len / 2 - 0.2)), YELLOW)
@@ -213,8 +236,8 @@ local function hellCorner(m: Model)
 		Name = "HellFloor",
 		Size = Vector3.new(30, 0.12, 36),
 		CFrame = CFrame.new(x0 - 15, 0.12, z0 - 18),
-		Color = Color3.fromRGB(92, 30, 28),
-		Material = Enum.Material.Rock,
+		Color = Color3.fromRGB(236, 196, 160),
+		Material = Enum.Material.Slate,
 	})
 	local lava = deco(m, {
 		Name = "Lava",
@@ -586,16 +609,215 @@ end
 -- кадки с деревьями по полу, чтобы середина не была пустой
 local function planters(m: Model)
 	for _, pos in { Vector3.new(-26, 0, 18), Vector3.new(26, 0, 18), Vector3.new(-24, 0, -34), Vector3.new(24, 0, -34), Vector3.new(-40, 0, -4), Vector3.new(40, 0, -4) } do
-		deco(m, { Name = "Planter", Size = Vector3.new(7, 1.6, 7), CFrame = CFrame.new(pos + Vector3.new(0, 0.8, 0)), Color = Color3.fromRGB(70, 74, 86), Material = Enum.Material.Concrete, CanCollide = true })
-		deco(m, { Name = "Soil", Size = Vector3.new(6, 0.2, 6), CFrame = CFrame.new(pos + Vector3.new(0, 1.65, 0)), Color = Color3.fromRGB(86, 140, 64), Material = Enum.Material.Grass })
+		deco(m, { Name = "Planter", Size = Vector3.new(7, 1.6, 7), CFrame = CFrame.new(pos + Vector3.new(0, 0.8, 0)), Color = Color3.fromRGB(240, 170, 80), CanCollide = true })
+		deco(m, { Name = "Soil", Size = Vector3.new(6, 0.2, 6), CFrame = CFrame.new(pos + Vector3.new(0, 1.65, 0)), Color = Color3.fromRGB(96, 170, 70) })
 		if not place("Tree", pos + Vector3.new(0, 1.6, 0), Vector3.new(0, 0, -1), m, { scale = 0.9 }) then
-			deco(m, { Name = "Bush", Shape = Enum.PartType.Ball, Size = Vector3.new(5, 5, 5), CFrame = CFrame.new(pos + Vector3.new(0, 4, 0)), Color = Color3.fromRGB(70, 140, 60), Material = Enum.Material.Grass })
+			deco(m, { Name = "Bush", Size = Vector3.new(5, 5, 5), CFrame = CFrame.new(pos + Vector3.new(0, 4, 0)), Color = Color3.fromRGB(90, 170, 70) })
 		end
+	end
+end
+
+-- разгонная дорожка слева от острова (см. шапку). Координаты в осях дорожки: lx вбок, pp вперёд
+local function practice(m: Model)
+	local f = Instance.new("Model")
+	f.Name = "Practice"
+	f:SetAttribute("Origin", PRACTICE_O)
+	f.Parent = m
+	local function at(lx: number, y: number, pp: number): CFrame
+		return CFrame.new(PRACTICE_O + Vector3.new(lx, y, -pp))
+	end
+	-- мостик от проёма в борту к стартовой площадке
+	local bz = (SIDE_GAP[1] + SIDE_GAP[2]) / 2
+	local bx0, bx1 = -HALF, PRACTICE_O.X - 7
+	local bridge = part({
+		Name = "PracticeBridge",
+		Size = Vector3.new(bx0 - bx1, 1, SIDE_GAP[2] - SIDE_GAP[1]),
+		CFrame = CFrame.new((bx0 + bx1) / 2, -0.5, bz),
+		Color = Color3.fromRGB(255, 200, 60),
+	}, f)
+	studs(bridge)
+	local colors = {
+		Color3.fromRGB(120, 220, 120),
+		Color3.fromRGB(110, 200, 255),
+		Color3.fromRGB(255, 150, 180),
+		Color3.fromRGB(255, 214, 90),
+	}
+	-- плитки: lx, начало pp, длина, ширина
+	local tiles = {
+		{ 0, 0, 14, 14 }, -- старт
+		{ -2, 18, 10, 12 },
+		{ 2, 32, 10, 12 },
+		{ 0, 46, 12, 14 }, -- трамплин
+		{ 2, 72, 12, 12 }, -- перед стеной
+		{ 0, 106, 16, 14 }, -- балка под скольжение
+		{ 0, 126, 12, 14 }, -- финиш: назад на старт
+	}
+	for i, t in tiles do
+		local p = part({
+			Name = "PracticeTile" .. i,
+			Size = Vector3.new(t[4], 2, t[3]),
+			CFrame = at(t[1], -1, t[2] + t[3] / 2),
+			Color = colors[(i - 1) % #colors + 1],
+		}, f)
+		studs(p)
+	end
+	-- табличка на старте
+	local sign = part({
+		Name = "PracticeSign",
+		Size = Vector3.new(14, 4, 0.5),
+		CFrame = at(0, 9, 2) * CFrame.Angles(0, math.pi, 0),
+		Color = Color3.fromRGB(30, 32, 40),
+	}, f)
+	text(sign, Enum.NormalId.Front, "SPEED TRACK", YELLOW)
+	for _, sx in { -1, 1 } do
+		part({ Name = "SignPost", Size = Vector3.new(0.6, 7, 0.6), CFrame = at(sx * 6, 3.5, 2), Color = Color3.fromRGB(40, 42, 50) }, f)
+	end
+	-- трамплин: наступил = подбрасывает вверх-вперёд (клиент, LobbyTrack)
+	local pad = part({
+		Name = "JumpPad",
+		Size = Vector3.new(10, 0.4, 7),
+		CFrame = at(0, 0.2, 54),
+		Color = Color3.fromRGB(120, 255, 120),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+	}, f)
+	for k = 0, 2 do
+		part({
+			Name = "PadArrow",
+			Class = "WedgePart",
+			Size = Vector3.new(1.4, 0.3, 1.2),
+			CFrame = at(0, 0.45, 48.5 + k * 1.6) * CFrame.Angles(0, math.pi, 0),
+			Color = Color3.fromRGB(40, 140, 40),
+			CanCollide = false,
+		}, f)
+	end
+	pad:SetAttribute("Boost", 72)
+	-- стена для бега над пропастью справа (атрибуты как у стен дорожки, WallRun.luau)
+	local wallX, wp0, wp1 = 10.5, 80, 109
+	local wall = part({
+		Name = "PracticeWall",
+		Size = Vector3.new(1, 22, wp1 - wp0),
+		CFrame = at(wallX + 0.5, 4, (wp0 + wp1) / 2),
+		Color = Color3.fromRGB(70, 150, 255),
+		CanCollide = true,
+	}, f)
+	studs(wall)
+	wall:SetAttribute("I", 1001)
+	wall:SetAttribute("WallSide", 1)
+	wall:SetAttribute("WallX", wallX)
+	wall:SetAttribute("WallP0", wp0)
+	wall:SetAttribute("WallP1", wp1)
+	for k = 0, 4 do
+		part({
+			Name = "WallArrow",
+			Size = Vector3.new(0.2, 0.6, 3),
+			CFrame = at(wallX - 0.05, 3, wp0 + 4 + k * 5),
+			Color = YELLOW,
+			Material = Enum.Material.Neon,
+			CanCollide = false,
+		}, f)
+	end
+	-- низкая балка: проскользни под ней (C). Не задевает, но без скольжения клиент даёт «бум»
+	local barP = 114
+	local bar = part({
+		Name = "SlideBar",
+		Size = Vector3.new(14, 0.8, 0.8),
+		CFrame = at(0, 3.9, barP),
+		Color = Color3.fromRGB(255, 90, 60),
+		CanCollide = false,
+	}, f)
+	bar:SetAttribute("P", barP)
+	for _, sx in { -1, 1 } do
+		part({ Name = "BarPost", Size = Vector3.new(0.6, 4.3, 0.6), CFrame = at(sx * 7.3, 2.15, barP), Color = Color3.fromRGB(40, 42, 50), CanCollide = false }, f)
+	end
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(160, 40)
+	bb.StudsOffset = Vector3.new(0, 1.6, 0)
+	bb.MaxDistance = 70 -- издалека (из лобби) не видно
+	bb.Parent = bar
+	local bl = Instance.new("TextLabel")
+	bl.Size = UDim2.fromScale(1, 1)
+	bl.BackgroundTransparency = 1
+	bl.Font = Enum.Font.GothamBlack
+	bl.TextScaled = true
+	bl.TextColor3 = Color3.fromRGB(255, 230, 120)
+	bl.TextStrokeTransparency = 0
+	bl.Text = "SLIDE  (C)"
+	bl.Parent = bb
+	-- финиш: светящееся кольцо, вошёл = снова на старт (петля)
+	local loop = part({
+		Name = "LoopPad",
+		Size = Vector3.new(10, 0.3, 6),
+		CFrame = at(0, 0.15, 132),
+		Color = Color3.fromRGB(255, 200, 60),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+	}, f)
+	local lb = bb:Clone()
+	lb.TextLabel.Text = "AGAIN!"
+	lb.StudsOffset = Vector3.new(0, 4, 0)
+	lb.Parent = loop
+end
+
+-- уголки-витрины леса и пещеры: передние углы острова (у портала), табличка смотрит к точке появления
+local function forestCorner(m: Model)
+	local x0, z0 = -HALF + 1, -HALF + 1
+	deco(m, { Name = "ForestFloor", Size = Vector3.new(28, 0.14, 22), CFrame = CFrame.new(x0 + 14, 0.13, z0 + 11), Color = Color3.fromRGB(150, 210, 90) })
+	-- пруд с бревном через него
+	deco(m, { Name = "Pond", Size = Vector3.new(9, 0.16, 7), CFrame = CFrame.new(x0 + 16, 0.15, z0 + 12), Color = Color3.fromRGB(80, 180, 230) })
+	deco(m, { Name = "Log", Shape = Enum.PartType.Cylinder, Size = Vector3.new(11, 1.6, 1.6), CFrame = CFrame.new(x0 + 16, 0.9, z0 + 12) * CFrame.Angles(0, math.rad(20), 0), Color = Color3.fromRGB(130, 90, 56), CanCollide = true })
+	-- пень со светлым срезом, как плитки леса
+	deco(m, { Name = "Stump", Size = Vector3.new(4, 2.4, 4), CFrame = CFrame.new(x0 + 6, 1.2, z0 + 17), Color = Color3.fromRGB(120, 84, 52), CanCollide = true })
+	deco(m, { Name = "StumpTop", Size = Vector3.new(3.6, 0.1, 3.6), CFrame = CFrame.new(x0 + 6, 2.45, z0 + 17), Color = Color3.fromRGB(232, 204, 156) })
+	-- блочные деревья
+	for _, t in { { 5, 6, 1.1 }, { 24, 4, 0.9 }, { 25, 18, 1.2 } } do
+		local x, z, k = x0 + t[1], z0 + t[2], t[3]
+		deco(m, { Name = "Trunk", Size = Vector3.new(1.6 * k, 9 * k, 1.6 * k), CFrame = CFrame.new(x, 4.5 * k, z), Color = Color3.fromRGB(120, 84, 52), CanCollide = true })
+		deco(m, { Name = "Leaves", Size = Vector3.new(7 * k, 5 * k, 7 * k), CFrame = CFrame.new(x, 10 * k, z), Color = Color3.fromRGB(90, 180, 70) })
+		deco(m, { Name = "Leaves", Size = Vector3.new(4.5 * k, 3 * k, 4.5 * k), CFrame = CFrame.new(x, 13.5 * k, z), Color = Color3.fromRGB(110, 200, 80) })
+	end
+	for _, b in { { 12, 3 }, { 3, 12 }, { 20, 20 } } do
+		deco(m, { Name = "Bush", Size = Vector3.new(2.6, 2, 2.6), CFrame = CFrame.new(x0 + b[1], 1, z0 + b[2]), Color = Color3.fromRGB(80, 170, 70) })
+	end
+	local sign = deco(m, { Name = "ForestSign", Size = Vector3.new(12, 3, 0.3), CFrame = CFrame.new(x0 + 14, 7, z0 + 1), Color = Color3.fromRGB(110, 76, 46) })
+	text(sign, Enum.NormalId.Back, "FOREST", Color3.fromRGB(170, 255, 120))
+	for _, dx in { -5, 5 } do
+		deco(m, { Name = "SignPost", Size = Vector3.new(0.5, 7, 0.5), CFrame = CFrame.new(x0 + 14 + dx, 3.5, z0 + 1), Color = Color3.fromRGB(90, 60, 36) })
+	end
+end
+
+local function caveCorner(m: Model)
+	local x0, z0 = HALF - 1, -HALF + 1
+	local rock = Color3.fromRGB(196, 186, 214)
+	deco(m, { Name = "CaveFloor", Size = Vector3.new(28, 0.14, 22), CFrame = CFrame.new(x0 - 14, 0.13, z0 + 11), Color = Color3.fromRGB(222, 214, 232) })
+	-- светящееся озерцо
+	deco(m, { Name = "CavePool", Size = Vector3.new(8, 0.16, 6), CFrame = CFrame.new(x0 - 12, 0.15, z0 + 12), Color = Color3.fromRGB(60, 200, 220), Material = Enum.Material.Neon, Transparency = 0.2 })
+	-- каменные глыбы по углу
+	for _, b in { { -3, 4, 6, 9 }, { -9, 3, 5, 6 }, { -3, 12, 5, 7 } } do
+		deco(m, { Name = "CaveRock", Size = Vector3.new(b[3], b[4], b[3]), CFrame = CFrame.new(x0 + b[1], b[4] / 2, z0 + b[2]) * CFrame.Angles(0, math.rad(15), 0), Color = rock, Material = Enum.Material.Slate, CanCollide = true })
+	end
+	-- сталагмиты
+	for _, s in { { -20, 6 }, { -23, 15 }, { -16, 19 } } do
+		for k, sz in { { 2.4, 2 }, { 1.7, 1.8 }, { 1, 1.6 } } do
+			deco(m, { Name = "Stalagmite", Size = Vector3.new(sz[1], sz[2], sz[1]), CFrame = CFrame.new(x0 + s[1], (k - 1) * 1.8 + sz[2] / 2, z0 + s[2]), Color = rock:Lerp(Color3.new(1, 1, 1), 0.3), Material = Enum.Material.Limestone })
+		end
+	end
+	-- кристаллы
+	for i, c in { { -8, 16, 5 }, { -5, 9, 4 }, { -14, 4, 3.5 }, { -25, 10, 4.5 } } do
+		local color = if i % 2 == 0 then Color3.fromRGB(110, 230, 255) else Color3.fromRGB(190, 130, 255)
+		deco(m, { Name = "Crystal", Size = Vector3.new(1.2, c[3], 1.2), CFrame = CFrame.new(x0 + c[1], c[3] / 2, z0 + c[2]) * CFrame.Angles(math.rad(18), math.rad(i * 40), math.rad(-14)), Color = color, Material = Enum.Material.Neon })
+	end
+	local sign = deco(m, { Name = "CaveSign", Size = Vector3.new(12, 3, 0.3), CFrame = CFrame.new(x0 - 14, 7, z0 + 1), Color = Color3.fromRGB(60, 50, 90) })
+	text(sign, Enum.NormalId.Back, "CAVE", Color3.fromRGB(200, 160, 255))
+	for _, dx in { -5, 5 } do
+		deco(m, { Name = "SignPost", Size = Vector3.new(0.5, 7, 0.5), CFrame = CFrame.new(x0 - 14 + dx, 3.5, z0 + 1), Color = Color3.fromRGB(60, 50, 90) })
 	end
 end
 
 local function decorate(m: Model)
 	island(m)
+	forestCorner(m)
+	caveCorner(m)
 	rockIsland(m)
 	gate(m)
 	planters(m)
@@ -605,6 +827,7 @@ local function decorate(m: Model)
 	parkingStrip(m)
 	stands(m)
 	sky(m)
+	practice(m)
 end
 
 local function build()
@@ -634,7 +857,14 @@ local function build()
 	}, m)
 	-- невидимые бортики, чтобы не упасть с края лобби (видно стеклянные перила)
 	local half = (SIZE / 2 - GAP) / 2
-	for _, d in { { 0, HALF, SIZE, 2 }, { -GAP - half, -HALF, SIZE / 2 - GAP, 2 }, { GAP + half, -HALF, SIZE / 2 - GAP, 2 }, { HALF, 0, 2, SIZE }, { -HALF, 0, 2, SIZE } } do
+	for _, d in {
+		{ 0, HALF, SIZE, 2 },
+		{ -GAP - half, -HALF, SIZE / 2 - GAP, 2 },
+		{ GAP + half, -HALF, SIZE / 2 - GAP, 2 },
+		{ HALF, 0, 2, SIZE },
+		{ -HALF, (-HALF + SIDE_GAP[1]) / 2, 2, SIDE_GAP[1] + HALF },
+		{ -HALF, (SIDE_GAP[2] + HALF) / 2, 2, HALF - SIDE_GAP[2] },
+	} do
 		part({
 			Name = "Rail",
 			Size = Vector3.new(d[3], 8, d[4]),
@@ -731,6 +961,8 @@ end
 -- упал с острова или моста (не в забеге): обратно на точку появления
 function Lobby.start()
 	local t = 0
+	-- в лобби бегаешь быстро (не медленнее старта забега): там разгонная дорожка
+	local lobbySpeed = Config.Move.BaseSpeed + 4
 	RunService.Heartbeat:Connect(function(dt)
 		t += dt
 		if t < 0.5 then
@@ -743,6 +975,10 @@ function Lobby.start()
 			local hrp = c and c:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp and (state == nil or state == "lobby") and hrp.Position.Y < -40 and hrp.Position.Y > -400 then
 				Lobby.teleport(p)
+			end
+			local h = c and c:FindFirstChildOfClass("Humanoid")
+			if h and (state == nil or state == "lobby") and h.WalkSpeed ~= lobbySpeed then
+				h.WalkSpeed = lobbySpeed
 			end
 		end
 	end)

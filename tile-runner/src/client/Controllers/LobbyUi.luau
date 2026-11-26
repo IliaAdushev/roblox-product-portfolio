@@ -63,7 +63,7 @@ local function refreshStats()
 	)
 	local on = player:GetAttribute("TR_AutoRun") == true
 	autoButton.Text = "Auto-run: " .. (if on then "ON" else "OFF")
-	autoButton.BackgroundColor3 = if on then C.Green else Color3.fromRGB(150, 155, 170)
+	autoButton.BackgroundColor3 = if on then C.Green else Color3.fromRGB(255, 160, 60)
 	for _, opt in SETTINGS do
 		local t = toggles[opt.id]
 		if t then
@@ -141,7 +141,8 @@ local function build()
 		Size = UDim2.fromOffset(220, 50),
 		Text = "Auto-run: OFF",
 		Parent = lobbyRoot,
-	}, C.Dim)
+	}, Color3.fromRGB(255, 160, 60))
+	Ui.icon(autoButton, "🏃")
 	autoButton.Activated:Connect(function()
 		local on = player:GetAttribute("TR_AutoRun") == true
 		Net.event("Setting"):FireServer("AutoRun", not on)
@@ -155,7 +156,8 @@ local function build()
 		Size = UDim2.fromOffset(220, 50),
 		Text = "Settings",
 		Parent = lobbyRoot,
-	}, C.Dim)
+	}, Color3.fromRGB(190, 140, 255))
+	Ui.icon(settingsButton, "⚙️")
 	settingsButton.Activated:Connect(function()
 		settings.Visible = not settings.Visible
 	end)
@@ -230,16 +232,47 @@ local function build()
 		settings.Visible = false
 	end)
 
-	Ui.label({
-		Name = "Hint",
+	-- управление: клавиши крупными «кнопками клавиатуры» над BEGIN (на телефоне свои кнопки)
+	local keys = Ui.new("Frame", {
+		Name = "Keys",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -146),
-		Size = UDim2.fromOffset(600, 26),
-		Font = Enum.Font.GothamBold,
-		TextColor3 = C.Dim,
-		Text = "W run   A/D strafe   Space jump   C slide   Click punch   R surge (1 per portal, stacks)",
+		Position = UDim2.new(0.5, 0, 1, -150),
+		Size = UDim2.fromOffset(900, 40),
+		BackgroundTransparency = 1,
 		Parent = lobbyRoot,
 	})
+	Ui.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 14),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = keys,
+	})
+	for i, k in { { "W", "run" }, { "A D", "move" }, { "SPACE", "jump" }, { "C", "slide" }, { "CLICK", "punch" }, { "R", "surge" } } do
+		local g = Ui.new("Frame", { Size = UDim2.fromOffset(0, 40), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, LayoutOrder = i, Parent = keys })
+		Ui.new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 6), Parent = g })
+		local cap = Ui.label({
+			Size = UDim2.fromOffset(if #k[1] > 2 then 76 else 40, 36),
+			BackgroundTransparency = 0,
+			BackgroundColor3 = Color3.fromRGB(250, 250, 252),
+			TextColor3 = Color3.fromRGB(25, 25, 30),
+			Text = k[1],
+			LayoutOrder = 1,
+			Parent = g,
+		})
+		Ui.corner(cap, 8)
+		Ui.new("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 3, Color = Color3.fromRGB(25, 25, 30), Parent = cap })
+		Ui.new("UIPadding", { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 9), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), Parent = cap })
+		local l = Ui.label({ Size = UDim2.fromOffset(62, 26), TextXAlignment = Enum.TextXAlignment.Left, Text = k[2], LayoutOrder = 2, Parent = g })
+		Ui.stroke(l, 2)
+	end
+	task.spawn(function()
+		while gui.Parent do
+			keys.Visible = not State.touchMode
+			task.wait(1)
+		end
+	end)
 
 	for _, a in
 		{

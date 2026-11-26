@@ -38,12 +38,18 @@ local function parts(): (Humanoid?, BasePart?)
 	return c:FindFirstChildOfClass("Humanoid"), c:FindFirstChild("HumanoidRootPart") :: BasePart?
 end
 
--- стена, рядом с которой сейчас игрок
-local function findWall(pp: number, lx: number): Wall?
-	local track = State.track()
-	if not track then
-		return nil
+-- где бежим: дорожка забега или разгонная дорожка лобби (у неё свои оси и свои стены)
+local function frame(): (Vector3?, Instance?)
+	if State.running() then
+		return State.origin(), State.track()
+	elseif State.get() == "lobby" then
+		return State.practice()
 	end
+	return nil, nil
+end
+
+-- стена, рядом с которой сейчас игрок
+local function findWall(track: Instance, pp: number, lx: number): Wall?
 	for _, t in track:GetChildren() do
 		local side = t:GetAttribute("WallSide")
 		if side then
@@ -72,7 +78,8 @@ local function detach()
 end
 
 local function step()
-	if not State.running() then
+	local o, track = frame()
+	if not o or not track then
 		if active then
 			detach()
 		end
@@ -82,15 +89,17 @@ local function step()
 	if not h or not root then
 		return
 	end
-	local o = State.origin()
 	local pp = o.Z - root.Position.Z
 	local lx = root.Position.X - o.X
+	if State.get() == "lobby" and pp < 12 then
+		table.clear(used) -- в лобби вернулся к началу дорожки: стену можно пробежать снова
+	end
 
 	if not active then
 		if h.FloorMaterial ~= Enum.Material.Air or root.Position.Y < o.Y - 2 then
 			return
 		end
-		local wall = findWall(pp, lx)
+		local wall = findWall(track, pp, lx)
 		if wall then
 			active = wall
 			attachedAt = os.clock()

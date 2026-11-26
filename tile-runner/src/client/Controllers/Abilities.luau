@@ -45,7 +45,7 @@ local function parts(): (Humanoid?, BasePart?)
 end
 
 local function canAct(): boolean
-	return State.running() and not State.stunned() and not WallRun.isActive()
+	return State.canMove() and not State.stunned() and not WallRun.isActive()
 end
 
 local function doubleJump()
@@ -100,7 +100,7 @@ local function step()
 	if h.FloorMaterial ~= Enum.Material.Air or WallRun.isActive() then
 		djUsed = false
 	end
-	if os.clock() < dashUntil and State.running() and not WallRun.isActive() then
+	if os.clock() < dashUntil and State.canMove() and not WallRun.isActive() then
 		-- рывок по направлению движения; можно чуть подруливать (A/D), пока летишь
 		local move = h.MoveDirection * Vector3.new(1, 0, 1)
 		if move.Magnitude > 0.2 then

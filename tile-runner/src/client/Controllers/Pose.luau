@@ -210,7 +210,7 @@ local function step(dt: number)
 	if not joints.RightShoulder or not joints.Root then
 		return -- не R15
 	end
-	local onTrack = State.running() and not State.stunned()
+	local onTrack = State.canMove() and not State.stunned() -- и в лобби (разгонная дорожка)
 	local grounded = h.FloorMaterial ~= Enum.Material.Air
 	if grounded ~= Pose.grounded and not grounded then
 		-- оторвался от земли: вперёд та нога, что была впереди
@@ -235,7 +235,7 @@ local function step(dt: number)
 	wAir = approach(wAir, if onTrack and not grounded and not sliding then free else 0, 9, dt)
 	wRun = approach(wRun, if onTrack and grounded and speed > 4 and not sliding then free else 0, 10, dt)
 	local pp, pw = punchPose(tPunch)
-	wPunch = if State.onTrack() then pw * free else 0
+	wPunch = if State.onTrack() or State.canMove() then pw * free else 0
 	if wRun + wAir + wSlide + wPunch < 0.002 then
 		return
 	end

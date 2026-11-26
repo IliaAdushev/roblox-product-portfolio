@@ -3019,6 +3019,139 @@ local function clipBefore(ctx: Ctx, cutP: number)
 end
 
 -- построить плитку с декором. nextP = где начнётся следующая плитка.
+---------------------------------------------------------------- скорость глазами (26.11)
+-- Чтобы скорость читалась, мимо должно часто проноситься что-то рядом (столбы, деревья,
+-- сталагмиты у края плиток, балки и провода над головой), а пол должен «бежать»
+-- (крупные студы на верху плитки). Всё без столкновений, ниже глаз или выше прыжка.
+
+local STUDS = "rbxassetid://6348166067" -- классические студы Roblox (бесплатная текстура)
+
+local function studs(p: BasePart)
+	local tex = Instance.new("Texture")
+	tex.Name = "Studs"
+	tex.Texture = STUDS
+	tex.Face = Enum.NormalId.Top
+	tex.StudsPerTileU = 2
+	tex.StudsPerTileV = 2
+	tex.Color3 = p.Color:Lerp(Color3.new(0, 0, 0), 0.45)
+	tex.Transparency = 0.35
+	tex.Parent = p
+end
+
+-- столбик у края плитки: от низа (ниже бездны) до top над верхом плитки
+local function edgePost(ctx: Ctx, x: number, p: number, bottom: number, top: number, wdt: number, props)
+	local h = top - bottom
+	return box(ctx, Vector3.new(wdt, h, wdt), x, bottom + h / 2, p, props)
+end
+
+local EDGE = {}
+
+function EDGE.School(ctx: Ctx, x: number, p: number)
+	-- колонна с жёлто-чёрной полосой наверху
+	edgePost(ctx, x, p, -34, 1.2, 1.6, { Color = Color3.fromRGB(214, 214, 220), Material = Enum.Material.Concrete })
+	box(ctx, Vector3.new(1.75, 0.7, 1.75), x, 1.55, p, { Color = Color3.fromRGB(250, 200, 40) })
+	box(ctx, Vector3.new(1.75, 0.7, 1.75), x, 2.25, p, { Color = Color3.fromRGB(40, 40, 46) })
+	box(ctx, Vector3.new(1.75, 0.6, 1.75), x, 2.9, p, { Color = Color3.fromRGB(250, 200, 40) })
+end
+
+function EDGE.Parking(ctx: Ctx, x: number, p: number)
+	-- столбик со знаком: красно-белые полосы, синяя табличка на уровне пояса
+	local g = Config.Locations.Parking.GroundY
+	for k = 0, 8 do
+		local y0 = g + k * 1.8
+		if y0 > 2.5 then
+			break
+		end
+		box(ctx, Vector3.new(0.6, 1.8, 0.6), x, y0 + 0.9, p, {
+			Color = if k % 2 == 0 then Color3.fromRGB(230, 40, 40) else Color3.fromRGB(245, 245, 245),
+		})
+	end
+	box(ctx, Vector3.new(0.2, 1.6, 2.2), x, 2.6, p, { Color = Color3.fromRGB(40, 110, 220) })
+end
+
+function EDGE.Hell(ctx: Ctx, x: number, p: number)
+	-- обсидиановый шип из лавы, кончик раскалён
+	edgePost(ctx, x, p, LAVA_Y - 1, 0.5, 1.8, { Color = Color3.fromRGB(60, 34, 34), Material = Enum.Material.Basalt })
+	box(ctx, Vector3.new(1.8, 2.2, 1.8), x, 1.6, p, {
+		Class = "WedgePart",
+		Color = Color3.fromRGB(210, 90, 40),
+		Material = Enum.Material.CrackedLava,
+		Rot = CFrame.Angles(0, math.rad(ctx.rng:NextNumber(0, 360)), 0),
+	})
+end
+
+function EDGE.Forest(ctx: Ctx, x: number, p: number)
+	-- берёзовый пень из реки с кустом сверху: ниже взгляда, не закрывает следующие плитки
+	edgePost(ctx, x, p, Wilds.RIVER_Y - 1, 1.2, 1.3, { Color = Color3.fromRGB(236, 232, 222), Material = Enum.Material.Wood })
+	for _ = 1, 2 do
+		box(ctx, Vector3.new(1.35, 0.3, 0.6), x, ctx.rng:NextNumber(-5, 0.5), p, {
+			Color = Color3.fromRGB(40, 38, 36),
+			Rot = CFrame.Angles(0, ctx.rng:NextNumber(0, 3), 0),
+		})
+	end
+	local k = ctx.rng:NextNumber(2, 2.8)
+	box(ctx, Vector3.new(k, k * 0.8, k), x, 1.2 + k * 0.35, p, {
+		Color = Color3.fromRGB(96, 180, 74),
+		Material = Enum.Material.Grass,
+		Rot = CFrame.Angles(0, ctx.rng:NextNumber(0, 1.5), 0),
+	})
+end
+
+function EDGE.Cave(ctx: Ctx, x: number, p: number)
+	-- сталагмит из воды: три яруса, светлый известняк; иногда с кристаллом
+	local c = Color3.fromRGB(214, 204, 196)
+	edgePost(ctx, x, p, Wilds.RIVER_Y - 1, -2, 2.2, { Color = c, Material = Enum.Material.Limestone })
+	edgePost(ctx, x, p, -2, 0.8, 1.6, { Color = c, Material = Enum.Material.Limestone })
+	edgePost(ctx, x, p, 0.8, 2.6, 0.9, { Color = c, Material = Enum.Material.Limestone })
+	if ctx.rng:NextNumber() < 0.35 then
+		box(ctx, Vector3.new(0.7, 2.4, 0.7), x, 1.2, p + 1.2, {
+			Color = Color3.fromRGB(190, 150, 255),
+			Material = Enum.Material.Glass,
+			Transparency = 0.15,
+			Rot = CFrame.Angles(0, 0, math.rad(25)),
+		})
+	end
+end
+
+-- над головой поперёк дороги (выше прыжка): балка, провод, ветка, каменное ребро
+local OVER = {
+	School = { y = 15, h = 0.7, color = Color3.fromRGB(240, 240, 244), mat = Enum.Material.SmoothPlastic },
+	Parking = { y = 17, h = 0.18, color = Color3.fromRGB(30, 30, 34), mat = Enum.Material.SmoothPlastic },
+	Hell = { y = 18, h = 1.6, color = Color3.fromRGB(78, 40, 36), mat = Enum.Material.Basalt },
+	Forest = { y = 16, h = 0.9, color = Color3.fromRGB(110, 78, 50), mat = Enum.Material.Wood },
+	Cave = { y = 19, h = 2.2, color = Color3.fromRGB(150, 140, 156), mat = Enum.Material.Slate },
+}
+
+local function speedProps(ctx: Ctx)
+	local tile, rng = ctx.tile, ctx.rng
+	if tile.i < 1 or tile.portal then
+		return
+	end
+	local edge = EDGE[tile.loc]
+	if edge and not tile.hazard then
+		for _, s in { -1, 1 } do
+			if tile.wallSide ~= s then
+				local n = if tile.len > 18 then 2 else 1
+				for k = 1, n do
+					local x = tile.x + s * (tile.width / 2 + rng:NextNumber(2, 3.5))
+					local p = tile.p0 + tile.len * (k - 0.5) / n + rng:NextNumber(-2, 2)
+					edge(ctx, x, p)
+				end
+			end
+		end
+	end
+	local o = OVER[tile.loc]
+	if o and tile.i % 2 == 0 then
+		local span = tile.width + 18
+		box(ctx, Vector3.new(span, o.h, o.h + 0.4), tile.x, o.y + rng:NextNumber(-1, 1.5), tile.p0 + rng:NextNumber(2, math.max(2.5, tile.len - 2)), {
+			Name = "Overhead",
+			Color = o.color,
+			Material = o.mat,
+			Rot = CFrame.Angles(0, math.rad(rng:NextNumber(-12, 12)), math.rad(rng:NextNumber(-4, 4))),
+		})
+	end
+end
+
 function Locations.build(
 	origin: Vector3,
 	tile: TrackGen.Tile,
@@ -3049,6 +3182,11 @@ function Locations.build(
 	}
 	local build = BUILDERS[tile.loc] or school
 	build(ctx)
+	if tile.i >= 0 then
+		local top = part:FindFirstChild("TopCap") or part:FindFirstChild("RoofCap") or part
+		studs(top :: BasePart)
+	end
+	speedProps(ctx)
 	local back = BACKDROPS[tile.loc]
 	if tile.i == 0 and back then
 		local ghost = table.clone(tile)

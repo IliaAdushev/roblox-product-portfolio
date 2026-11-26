@@ -278,6 +278,7 @@ local function build()
 		Text = "PARTY",
 		Parent = gui,
 	}, BLUE)
+	Ui.icon(partyButton, "👥")
 	local dim = Ui.new("TextButton", {
 		Name = "PartyDim",
 		Size = UDim2.fromScale(1, 1),

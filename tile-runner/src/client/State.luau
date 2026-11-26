@@ -43,6 +43,22 @@ function State.running(): boolean
 	return State.get() == "run"
 end
 
+-- можно двигаться по-паркурному: забег или лобби (там разгонная дорожка)
+function State.canMove(): boolean
+	local s = State.get()
+	return s == "run" or s == "lobby"
+end
+
+-- разгонная дорожка лобби: начало её осей (как State.origin у дорожки забега) и папка
+function State.practice(): (Vector3?, Instance?)
+	local lobby = workspace:FindFirstChild("Lobby")
+	local f = lobby and lobby:FindFirstChild("Practice")
+	if not f then
+		return nil, nil
+	end
+	return f:GetAttribute("Origin"), f
+end
+
 function State.onTrack(): boolean
 	local s = State.get()
 	return s == "run" or s == "countdown" or s == "revive"
