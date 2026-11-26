@@ -21,7 +21,7 @@ local Hud = {}
 local player = Players.LocalPlayer
 local C = Ui.Colors
 
--- спидометр: ширина и на какой скорости полоса полная (дальше она пульсирует, цифра растёт без потолка)
+-- спидометр: ширина и на какой настоящей скорости (stud/с, на экране ×3) полоса полная (дальше она пульсирует, цифра растёт без потолка)
 local SPEEDO_W = 210
 local SPEED_FULL = 70
 
@@ -140,7 +140,7 @@ local function build()
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromScale(0.5, 0),
 		Size = UDim2.new(1, 0, 0, 80),
-		Text = "20",
+		Text = "60",
 		Parent = speedo,
 	})
 	Ui.stroke(speedLabel, 4)
@@ -282,9 +282,10 @@ end
 local shownSpeed = 0
 local function refreshSpeed()
 	local speed = player:GetAttribute("TR_Speed") or Config.Move.BaseSpeed
-	-- 1 stud ≈ 0,28 м, поэтому stud/с почти равно км/ч: показываем как есть
-	local n = math.floor(speed + 0.5)
-	if n > shownSpeed and shownSpeed > 0 then
+	-- на экране «крутые» цифры: stud/с × ShownMult (старт 60). Полоса считается от настоящей скорости
+	local n = math.floor(speed * Config.Move.ShownMult + 0.5)
+	-- цифра подпрыгивает, когда перешла очередной десяток (скорость растёт почти непрерывно)
+	if shownSpeed > 0 and n // 10 > shownSpeed // 10 then
 		pop(speedLabel)
 	end
 	shownSpeed = n

@@ -42,9 +42,18 @@ function Rules.money(points: number, mult: number): number
 	return math.floor(points * mult)
 end
 
--- скорость после n успешных прыжков (+ бонус, например за бег по стене)
-function Rules.speed(jumps: number, bonus: number?): number
-	return Config.Move.BaseSpeed + jumps * Config.Move.SpeedPerJump + (bonus or 0)
+-- прибавка за cleanSecs секунд чистого бега (без стана)
+function Rules.ramp(cleanSecs: number): number
+	local m = Config.Move
+	return m.Ramp * (1 - math.exp(-math.max(0, cleanSecs) / m.RampTime))
+end
+
+-- скорость после n успешных прыжков (+ бонус, например за бег по стене, + разгон за чистый бег)
+function Rules.speed(jumps: number, bonus: number?, cleanSecs: number?): number
+	return Config.Move.BaseSpeed
+		+ jumps * Config.Move.SpeedPerJump
+		+ (bonus or 0)
+		+ (if cleanSecs then Rules.ramp(cleanSecs) else 0)
 end
 
 -- сколько секунд в воздухе после прыжка с места на ту же высоту (dj = с двойным прыжком в верхней точке)

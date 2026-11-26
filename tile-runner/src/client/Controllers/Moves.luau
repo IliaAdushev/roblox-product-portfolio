@@ -21,6 +21,7 @@ local WallRun = require(script.Parent.WallRun)
 local Scenery = require(script.Parent.Scenery)
 local Hazards = require(script.Parent.Hazards)
 local Pose = require(script.Parent.Pose)
+local Viewmodel = require(script.Parent.Viewmodel)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
@@ -76,6 +77,7 @@ local function windFx()
 	if not hand or not cam then
 		return
 	end
+	local handPos = Viewmodel.fistPosition() or hand.Position
 	if not windFolder or not windFolder.Parent then
 		local f = Instance.new("Folder")
 		f.Name = "TR_PunchWind"
@@ -106,7 +108,7 @@ local function windFx()
 		return p
 	end
 	-- струи: тонкие белые штрихи вдоль удара, обгоняют кулак и тают
-	local fist = hand.Position + look * 0.6
+	local fist = handPos + look * 0.6
 	for _ = 1, 9 do
 		local a = rng:NextNumber(0, math.pi * 2)
 		local r = rng:NextNumber(0.35, 1.1)
@@ -124,8 +126,7 @@ local function windFx()
 	end
 	-- кольцо ударной волны чуть впереди кулака, растёт и тает (из 10 плоских дощечек)
 	task.delay(Pose.PUNCH_HIT - 0.07, function()
-		local h2 = c:FindFirstChild("RightHand") :: BasePart?
-		local center = (if h2 then h2.Position else fist) + look * 2.2
+		local center = (Viewmodel.fistPosition() or fist) + look * 2.2
 		local basis = CFrame.lookAt(center, center + look)
 		for k = 0, 9 do
 			local ang = k / 10 * math.pi * 2
@@ -205,6 +206,16 @@ local function step()
 		return
 	end
 	local now = os.clock()
+	-- тест: атрибут TR_DevSlideHold (ставит только MCP) держит скольжение, чтобы снять кадр
+	if player:GetAttribute("TR_DevSlideHold") == true and State.running() then
+		if not State.sliding() then
+			Moves.slide()
+		end
+		State.slideUntil = math.max(State.slideUntil, now + 0.3)
+	end
+	if player:GetAttribute("TR_DevPunchHold") == true then
+		State.punchAt = now - 0.18 -- кулак в крайней точке удара
+	end
 	if State.sliding() then
 		local airborne = h.FloorMaterial == Enum.Material.Air and now - State.slideStart > 0.12
 		if not State.running() or State.stunned() or WallRun.isActive() or airborne then

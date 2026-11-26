@@ -678,7 +678,7 @@ local function build()
 	sub.Position = UDim2.fromScale(0, 0.68)
 	sub.Size = UDim2.fromScale(1, 0.25)
 	sub.Font = Enum.Font.GothamBold
-	sub.Text = "jump the tiles, outrun the fog"
+	sub.Text = "jump the tiles, outrun the tsunami"
 	sub.TextColor3 = Color3.fromRGB(220, 220, 230)
 	sub.Parent = gui
 

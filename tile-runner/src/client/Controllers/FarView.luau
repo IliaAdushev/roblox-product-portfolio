@@ -121,12 +121,12 @@ local function hell(m: Model, p0: number, len: number, rng: Random, ghost: (Base
 			local h = rng:NextNumber(row[2], row[3])
 			part(m, Vector3.new(len + 12, h, row[4]), s * row[1], LAVA_Y - 2 + h / 2, pc, {
 				Class = "WedgePart",
-				Color = if k == 1 then Color3.fromRGB(46, 30, 28) else Color3.fromRGB(30, 20, 20),
+				Color = if k == 1 then Color3.fromRGB(118, 56, 44) else Color3.fromRGB(96, 48, 42),
 				Material = Enum.Material.Basalt,
 				Rot = CFrame.Angles(0, s * math.rad(90), 0),
 			})
 			part(m, Vector3.new(row[4] * 0.8, h, len + 12), s * (row[1] + row[4] * 0.85), LAVA_Y - 2 + h / 2, pc, {
-				Color = if k == 1 then Color3.fromRGB(46, 30, 28) else Color3.fromRGB(30, 20, 20),
+				Color = if k == 1 then Color3.fromRGB(118, 56, 44) else Color3.fromRGB(96, 48, 42),
 				Material = Enum.Material.Basalt,
 			})
 		end
@@ -135,7 +135,7 @@ local function hell(m: Model, p0: number, len: number, rng: Random, ghost: (Base
 			local w = rng:NextNumber(16, 40)
 			local h = rng:NextNumber(6, 34)
 			part(m, Vector3.new(w, h + 6, rng:NextNumber(14, 34)), s * (ROAD + 18 + w / 2 + rng:NextNumber(0, 70)), LAVA_Y - 6 + (h + 6) / 2, p0 + rng:NextNumber(0, len), {
-				Color = Color3.fromRGB(52, 18, 17),
+				Color = Color3.fromRGB(104, 48, 38),
 				Material = Enum.Material.Basalt,
 				Rot = CFrame.Angles(0, rng:NextNumber(-0.4, 0.4), 0),
 			})
@@ -158,7 +158,7 @@ local function hell(m: Model, p0: number, len: number, rng: Random, ghost: (Base
 		local l = rng:NextNumber(10, 24)
 		local w = rng:NextNumber(12, 20)
 		local x = rng:NextNumber(-(ROAD - w / 2), ROAD - w / 2)
-		ghost(part(m, Vector3.new(w, 26, l), x, -13, pp + l / 2, { Color = Color3.fromRGB(80, 26, 24), Material = Enum.Material.Rock }), pp)
+		ghost(part(m, Vector3.new(w, 26, l), x, -13, pp + l / 2, { Color = Color3.fromRGB(214, 172, 140), Material = Enum.Material.Slate }), pp) -- светлый верх, как у плиток
 		pp += l + rng:NextNumber(5, 8)
 	end
 end
@@ -204,18 +204,18 @@ local function parking(m: Model, p0: number, len: number, rng: Random, ghost: (B
 			part(m, Vector3.new(26, h, 29.6), s * (HOUSE_X + 13), ASPHALT_Y + h / 2, hp + 15, { Color = BRICK[rng:NextInteger(1, #BRICK)], Material = Enum.Material.Brick })
 			for wy = ASPHALT_Y + 8, ASPHALT_Y + h - 4, 8 do
 				part(m, Vector3.new(0.2, 1.6, 24), s * (HOUSE_X - 0.15), wy, hp + 15, {
-					Color = Color3.fromRGB(205, 165, 105),
-					Material = Enum.Material.Neon,
+					Color = Color3.fromRGB(120, 170, 214),
+					Material = Enum.Material.Glass,
 				})
 			end
 		end
 		-- высотки за домами
 		local th = rng:NextNumber(80, 170)
-		part(m, Vector3.new(37, th, 37), s * (HOUSE_X + 60), ASPHALT_Y + th / 2, pc, { Color = Color3.fromRGB(62, 70, 88), Material = Enum.Material.Glass })
+		part(m, Vector3.new(37, th, 37), s * (HOUSE_X + 60), ASPHALT_Y + th / 2, pc, { Color = Color3.fromRGB(120, 160, 200), Material = Enum.Material.Glass })
 		for wy = ASPHALT_Y + 12, ASPHALT_Y + th - 6, 14 do
 			part(m, Vector3.new(0.2, 1.4, 34), s * (HOUSE_X + 41.4), wy, pc, {
-				Color = Color3.fromRGB(185, 165, 120),
-				Material = Enum.Material.Neon,
+				Color = Color3.fromRGB(220, 230, 240),
+				Material = Enum.Material.SmoothPlastic,
 			})
 		end
 		-- машины у обочины и фонарь

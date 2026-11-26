@@ -37,31 +37,35 @@ local LIGHT = {
 			Glare = 0,
 		},
 	},
+	-- ад светлый (26.11): тёплый вечерний день, оранжевая дымка вместо чёрного неба
 	Hell = {
-		ClockTime = 0.3,
-		Brightness = 1,
-		Ambient = Color3.fromRGB(130, 52, 36),
-		OutdoorAmbient = Color3.fromRGB(150, 62, 42),
+		ClockTime = 16.8,
+		Brightness = 2.4,
+		Ambient = Color3.fromRGB(176, 104, 80),
+		OutdoorAmbient = Color3.fromRGB(205, 128, 96),
 		atmo = {
-			Density = 0.42,
-			Color = Color3.fromRGB(255, 110, 60),
-			Decay = Color3.fromRGB(120, 28, 18),
-			Haze = 2,
-			Glare = 0,
+			Density = 0.36,
+			Color = Color3.fromRGB(255, 166, 104),
+			Decay = Color3.fromRGB(240, 110, 60),
+			Haze = 1.8,
+			Glare = 0.5,
 		},
+		tint = Color3.fromRGB(255, 232, 214), -- тёплый оттенок всей сцены (ColorCorrection)
 	},
+	-- парковка днём (26.11): солнце, голубое небо, яркие фуры и дома
 	Parking = {
-		ClockTime = 18.2,
-		Brightness = 1.6,
-		Ambient = Color3.fromRGB(112, 100, 116),
-		OutdoorAmbient = Color3.fromRGB(150, 124, 128),
+		ClockTime = 13.5,
+		Brightness = 2.6,
+		Ambient = Color3.fromRGB(150, 152, 162),
+		OutdoorAmbient = Color3.fromRGB(178, 180, 190),
 		atmo = {
-			Density = 0.3,
-			Color = Color3.fromRGB(255, 182, 140),
-			Decay = Color3.fromRGB(110, 78, 120),
-			Haze = 1.2,
-			Glare = 0.4,
+			Density = 0.26,
+			Color = Color3.fromRGB(205, 224, 240),
+			Decay = Color3.fromRGB(150, 182, 222),
+			Haze = 1,
+			Glare = 0.2,
 		},
+		sunRays = 0.08,
 	},
 	Forest = {
 		ClockTime = 14,
@@ -109,6 +113,21 @@ local function sunRays(intensity: number)
 	TweenService:Create(fx :: SunRaysEffect, TweenInfo.new(0.6), { Intensity = intensity }):Play()
 end
 
+-- тёплый/холодный оттенок локации (ключ tint в LIGHT)
+local function tint(color: Color3?)
+	local fx = Lighting:FindFirstChild("TR_LocTint") :: ColorCorrectionEffect?
+	if not fx then
+		if not color then
+			return
+		end
+		local e = Instance.new("ColorCorrectionEffect")
+		e.Name = "TR_LocTint"
+		e.Parent = Lighting
+		fx = e
+	end
+	TweenService:Create(fx :: ColorCorrectionEffect, TweenInfo.new(0.6), { TintColor = color or Color3.new(1, 1, 1) }):Play()
+end
+
 local saved: { [string]: any } = {}
 local atmo: Atmosphere? = nil
 local savedAtmo: { [string]: any }? = nil
@@ -147,7 +166,7 @@ local function applyLight(loc: string?)
 	if preset then
 		local props = {}
 		for k, v in preset do
-			if k ~= "atmo" and k ~= "sunRays" then
+			if k ~= "atmo" and k ~= "sunRays" and k ~= "tint" then
 				if saved[k] == nil then
 					saved[k] = (Lighting :: any)[k]
 				end
@@ -160,8 +179,10 @@ local function applyLight(loc: string?)
 		TweenService:Create(Lighting, info, props):Play()
 		TweenService:Create(getAtmo(), info, preset.atmo):Play()
 		sunRays(preset.sunRays or 0)
+		tint(preset.tint)
 	else
 		sunRays(0)
+		tint(nil)
 		for k, v in saved do
 			(Lighting :: any)[k] = v
 		end

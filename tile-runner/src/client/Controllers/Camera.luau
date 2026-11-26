@@ -42,11 +42,9 @@ local function setFirstPerson(on: boolean, force: boolean?)
 	end
 end
 
--- от первого лица Roblox прячет всё тело; возвращаем кисти, предплечья и ноги.
--- Плечи и туловище не показываем: у камеры они закрывают пол-экрана.
+-- от первого лица Roblox прячет всё тело; возвращаем ноги (видны в скольжении и прыжке).
+-- Руки свои, у камеры (Viewmodel.luau), настоящие руки остаются спрятанными.
 local VISIBLE = {
-	LowerArm = true,
-	Hand = true,
 	UpperLeg = true,
 	LowerLeg = true,
 	Foot = true,

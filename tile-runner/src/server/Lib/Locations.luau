@@ -838,8 +838,11 @@ local function crack(ctx: Ctx, start: CFrame, n: number, segLen: number, width: 
 end
 
 -- адский камень: тёмно-багровая порода с раскалёнными трещинами (не застывшая лава)
-local HELLSTONE = Color3.fromRGB(92, 30, 28)
-local HELLSTONE_DARK = Color3.fromRGB(46, 14, 14)
+-- ад светлый (26.11): столбы тёплого красного камня, верх плиток светлый с яркой кромкой
+local HELLSTONE = Color3.fromRGB(150, 62, 46)
+local HELLSTONE_DARK = Color3.fromRGB(92, 34, 28)
+local HELL_TOP = Color3.fromRGB(236, 206, 172) -- светлый камень верха плитки
+local HELL_RIM = Color3.fromRGB(255, 150, 50) -- раскалённая кромка вокруг верха
 
 local function hellTile(ctx: Ctx)
 	local tile, rng = ctx.tile, ctx.rng
@@ -848,10 +851,28 @@ local function hellTile(ctx: Ctx)
 	local w, l = tile.width, tile.len
 	part.Color = HELLSTONE:Lerp(HELLSTONE_DARK, rng:NextNumber(0, 0.25))
 	part.Material = Enum.Material.Rock
+	-- светлый верх: читается за несколько плиток (столп «светло и читаемо»)
+	deco(ctx, {
+		Name = "TopCap",
+		Size = Vector3.new(w - 0.4, 0.2, l - 0.4),
+		CFrame = part.CFrame * CFrame.new(0, t.Thickness / 2 + 0.02, 0),
+		Color = HELL_TOP:Lerp(Color3.fromRGB(214, 176, 140), rng:NextNumber(0, 0.4)),
+		Material = Enum.Material.Slate,
+	})
+	-- яркая кромка по краю верха
+	for _, e in { { 0, l / 2 - 0.2, w, 0.4 }, { 0, -l / 2 + 0.2, w, 0.4 }, { w / 2 - 0.2, 0, 0.4, l }, { -w / 2 + 0.2, 0, 0.4, l } } do
+		deco(ctx, {
+			Name = "TopRim",
+			Size = Vector3.new(e[3], 0.26, e[4]),
+			CFrame = part.CFrame * CFrame.new(e[1], t.Thickness / 2 + 0.03, e[2]),
+			Color = HELL_RIM,
+			Material = Enum.Material.Neon,
+		})
+	end
 	hellFloor(ctx)
-	local top = t.Thickness / 2 + 0.03
-	-- трещины по верху: светятся сквозь камень
-	for _ = 1, math.clamp(math.floor(w * l / 90), 2, 6) do
+	local top = t.Thickness / 2 + 0.15
+	-- трещины по верху: светятся сквозь камень (немного, верх должен оставаться светлым)
+	for _ = 1, math.clamp(math.floor(w * l / 200), 1, 3) do
 		crack(
 			ctx,
 			part.CFrame
@@ -893,8 +914,9 @@ local function hellTile(ctx: Ctx)
 			Material = Enum.Material.Rock,
 		})
 	end
-	-- раскалённые жилы по граням столба (видны, когда подбегаешь и в прыжке)
-	for _ = 1, rng:NextInteger(3, 6) do
+	-- раскалённые жилы по граням столба (видны, когда подбегаешь и в прыжке). Немного:
+	-- ярче всего должен быть путь, а не декор
+	for _ = 1, rng:NextInteger(1, 2) do
 		local face = rng:NextInteger(1, 4)
 		-- только на верхнем поясе столба (он шире нижнего): ниже жила висела бы в воздухе
 		local fx = if face == 1 then w * 0.47 + 0.05 elseif face == 2 then -w * 0.47 - 0.05 else rng:NextNumber(-0.4, 0.4) * w
@@ -908,8 +930,8 @@ local function hellTile(ctx: Ctx)
 			CFrame = part.CFrame
 				* CFrame.new(fx, -t.Thickness / 2 - top0 - vh / 2, fz)
 				* CFrame.Angles(0, 0, math.rad(rng:NextNumber(-15, 15))),
-			Color = Color3.fromRGB(255, 80, 15),
-			Material = Enum.Material.Neon,
+			Color = Color3.fromRGB(200, 70, 25),
+			Material = Enum.Material.CrackedLava,
 		})
 	end
 	-- у лавы столб раскалён: светящийся пояс
@@ -976,9 +998,8 @@ end
 -- Ближе ROAD + 16 ничего высокого нет: плиткам и стенам для бега не мешает
 local function hellTerrain(ctx: Ctx, s: number, p0: number, len: number)
 	local rng = ctx.rng
-	local glow = Color3.fromRGB(255, 90, 15)
 	local function rock(k: number): Color3
-		return HELLSTONE_DARK:Lerp(Color3.fromRGB(70, 26, 24), k)
+		return Color3.fromRGB(96, 44, 36):Lerp(Color3.fromRGB(140, 70, 52), k)
 	end
 	-- плато: 0-2 на отрезок
 	for _ = 1, rng:NextInteger(0, 2) do
@@ -1002,8 +1023,8 @@ local function hellTerrain(ctx: Ctx, s: number, p0: number, len: number)
 			Name = "MesaCrack",
 			Size = Vector3.new(cw, 0.2, 0.6),
 			CFrame = topCf * CFrame.new(0, 0.08, 0) * CFrame.Angles(0, rng:NextNumber(-0.25, 0.25), 0),
-			Color = glow,
-			Material = Enum.Material.Neon,
+			Color = Color3.fromRGB(190, 70, 30),
+			Material = Enum.Material.CrackedLava, -- не светится: светится только путь и лава
 		})
 		-- ступенька сверху
 		if rng:NextNumber() < 0.45 then
@@ -1076,8 +1097,8 @@ local function hellTerrain(ctx: Ctx, s: number, p0: number, len: number)
 			})
 		end
 		box(ctx, Vector3.new(fw * 0.5, 0.3, fw * 0.4), fx, fy - fw * 0.23, fp, {
-			Color = glow,
-			Material = Enum.Material.Neon,
+			Color = Color3.fromRGB(190, 70, 30),
+			Material = Enum.Material.CrackedLava,
 			Rot = CFrame.Angles(0, spin, 0),
 		})
 	end
@@ -1215,8 +1236,8 @@ local function hellScene(ctx: Ctx)
 		local e = Instance.new("ParticleEmitter")
 		e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 		e.Color = ColorSequence.new(Color3.fromRGB(255, 150, 40), Color3.fromRGB(255, 60, 10))
-		e.LightEmission = 1
-		e.Rate = 14
+		e.LightEmission = 0.4 -- искр мало и они тусклее пути
+		e.Rate = 4
 		e.Lifetime = NumberRange.new(3, 6)
 		e.Speed = NumberRange.new(4, 10)
 		e.SpreadAngle = Vector2.new(25, 25)
@@ -1348,12 +1369,13 @@ local function railCrossing(ctx: Ctx, x: number, p: number)
 end
 
 -- край парковки: тротуар с деревьями, дальше дома с окнами, за ними высотки
+-- днём дома яркие и сочные
 local BUILDING_COLORS = {
-	Color3.fromRGB(150, 118, 100),
-	Color3.fromRGB(120, 124, 134),
-	Color3.fromRGB(176, 160, 136),
-	Color3.fromRGB(96, 92, 104),
-	Color3.fromRGB(140, 86, 70),
+	Color3.fromRGB(236, 150, 110),
+	Color3.fromRGB(120, 178, 230),
+	Color3.fromRGB(246, 214, 140),
+	Color3.fromRGB(150, 210, 160),
+	Color3.fromRGB(214, 110, 96),
 }
 local SIDEWALK_X = ROAD + 34 -- где начинается тротуар
 local HOUSE_X = ROAD + 52 -- фасады домов
@@ -1379,9 +1401,8 @@ local function building(
 	for y = y0 + 6, y0 + h - 4, 7 do
 		local on = rng:NextNumber() < lit
 		box(ctx, Vector3.new(0.2, 3, math.max(0.5, len - 3)), fx, y, p, {
-			Color = if on then Color3.fromRGB(255, 214, 140) else Color3.fromRGB(40, 50, 66),
-			Material = if on then Enum.Material.Neon else Enum.Material.Glass,
-			Transparency = if on then 0.15 else 0,
+			Color = if on then Color3.fromRGB(255, 236, 190) else Color3.fromRGB(120, 170, 214),
+			Material = Enum.Material.Glass, -- день: окна отражают небо, не светятся
 		})
 	end
 	-- простенки между окнами
@@ -1460,9 +1481,9 @@ local function blockCity(ctx: Ctx, p0: number, seg: number, pc: number)
 		for _, pc2 in pieces do
 			local a, b = pc2[1], pc2[2]
 			if b - a > 1 then
-				building(ctx, side, HOUSE_X, 36, h, (a + b) / 2, b - a, 0.35)
+				building(ctx, side, HOUSE_X, 36, h, (a + b) / 2, b - a, 0.1)
 				-- высотки дальше, выше крыш домов
-				building(ctx, side, HOUSE_X + 50, 40, h2, (a + b) / 2, b - a, 0.25)
+				building(ctx, side, HOUSE_X + 50, 40, h2, (a + b) / 2, b - a, 0.1)
 			end
 		end
 		-- рекламный щит на крыше дома
@@ -1841,6 +1862,14 @@ local function vehicle(ctx: Ctx)
 	part.Color = livery[1]
 	part.Material = Enum.Material.SmoothPlastic
 	part.Reflectance = 0.05
+	-- крыша светлая при любом цвете фуры (читается издалека), по краю полоса цвета фуры
+	deco(ctx, {
+		Name = "RoofCap",
+		Size = Vector3.new(tile.width - 1.2, 0.02, tile.len - 0.6),
+		CFrame = ctx.part.CFrame * CFrame.new(0, Config.Track.Thickness / 2 + 0.01, 0),
+		Color = Color3.fromRGB(238, 240, 244),
+		Material = Enum.Material.SmoothPlastic,
+	})
 	roofFloor(ctx, true)
 	semiTruck(ctx, tile.x, tile.p0 + tile.len / 2, tile.width, tile.len, 1, livery, false)
 end
@@ -2165,8 +2194,8 @@ function hellFloor(ctx: Ctx)
 		deco(ctx, {
 			Name = "StoneSlab",
 			Size = Vector3.new(sw, 0.08, sl),
-			CFrame = topCF(ctx, rng:NextNumber(-0.5, 0.5) * (w - sw), rng:NextNumber(-0.5, 0.5) * (l - sl), 0.08, rng:NextNumber(-0.4, 0.4)),
-			Color = HELLSTONE:Lerp(HELLSTONE_DARK, rng:NextNumber(0.1, 0.6)),
+			CFrame = topCF(ctx, rng:NextNumber(-0.5, 0.5) * (w - sw), rng:NextNumber(-0.5, 0.5) * (l - sl), 0.3, rng:NextNumber(-0.4, 0.4)),
+			Color = HELL_TOP:Lerp(Color3.fromRGB(190, 140, 110), rng:NextNumber(0.2, 0.7)),
 			Material = Enum.Material.Rock,
 		})
 	end
@@ -2212,7 +2241,7 @@ end
 function roofFloor(ctx: Ctx, bus: boolean)
 	local tile, rng = ctx.tile, ctx.rng
 	local w, l = tile.width, tile.len
-	local seam = ctx.part.Color:Lerp(Color3.new(0, 0, 0), 0.25)
+	local seam = Color3.fromRGB(176, 182, 192) -- стыки по светлой крыше
 	local step = if bus then 3.2 else 2
 	local n = math.floor(l / step)
 	for k = 1, n - 1 do

@@ -61,6 +61,7 @@ type Run = {
 	speed: number,
 	t0: number?,
 	fogDelay: number,
+	cleanFrom: number?, -- с какого момента бег чистый (старт или последний стан), для разгона
 	maxP: number,
 	ended: boolean,
 	seed: number,
@@ -93,7 +94,8 @@ local Shop
 -- текущая скорость: прыжки + бонусы (стена, ускорение) + пассивка
 local function speedOf(run: Run): number
 	local surge = if run.surgeUntil then Config.Surge.Speed else 0
-	return Rules.speed(run.jumps, run.bonus + run.passive + surge)
+	local clean = if run.cleanFrom then workspace:GetServerTimeNow() - run.cleanFrom else 0
+	return Rules.speed(run.jumps, run.bonus + run.passive + surge, clean)
 end
 local usedSlots: { [number]: boolean } = {}
 
@@ -265,15 +267,20 @@ function Runs.addAction(p: Player, name: string)
 	publishStyle(run)
 end
 
--- сброс комбо и скорости (стан). Смерть заканчивает забег целиком.
+-- сброс комбо и части скорости (стан). Смерть заканчивает забег целиком.
 function Runs.resetCombo(p: Player)
 	local run = runs[p]
 	if not run then
 		return
 	end
+	local surge = if run.surgeUntil then Config.Surge.Speed else 0
+	local gained = math.max(0, run.speed - surge - run.passive - Config.Move.BaseSpeed)
 	run.actions = 0
 	run.jumps = 0
-	run.bonus = 0
+	run.bonus = gained * Config.Move.StunKeep
+	if run.cleanFrom then
+		run.cleanFrom = workspace:GetServerTimeNow()
+	end
 	table.clear(run.chain)
 	run.speed = speedOf(run)
 	local h = humanoidOf(p)
@@ -484,6 +491,7 @@ local function begin(p: Player, startLoc: string?, shared: Source?)
 			return
 		end
 		run.t0 = workspace:GetServerTimeNow()
+		run.cleanFrom = run.t0
 		if not run.src.locT then
 			run.src.locT = run.t0
 		end
@@ -522,7 +530,7 @@ local function onLanded(p: Player, index: any)
 	local pos = hrp.Position
 	local pp = progressOf(run, pos)
 	local lx = pos.X - run.origin.X
-	local margin = 4 + run.speed * 0.15
+	local margin = 4 + run.speed * 0.3 -- ~0,3 с запаздывания: на высокой скорости это 15+ stud
 	if not (pp > tile.p0 - margin and pp < tile.p0 + tile.len + margin) then
 		return reject(
 			p,
@@ -722,6 +730,9 @@ local function revive(run: Run)
 	-- пауза не считается во время забега
 	local pause = now - pending.at
 	run.t0 = (run.t0 :: number) + pause
+	if run.cleanFrom then
+		run.cleanFrom += pause
+	end
 	if run.src.locT and run.src.members <= 1 then
 		run.src.locT += pause
 	end
@@ -895,6 +906,14 @@ local function tick()
 				run.distAt = now
 				p:SetAttribute("TR_Dist", Rules.meters(run.maxP))
 			end
+			-- цунами не отстаёт дальше MaxBehind: подтягиваем его за игроком
+			local lagged = run.maxP - Config.Fog.MaxBehind
+			if Rules.fogP(now - run.t0, run.fogDelay) < lagged then
+				run.fogDelay = Rules.fogP(now - run.t0, 0) - lagged
+				if math.abs(run.fogDelay - (p:GetAttribute("TR_FogDelay") or 0)) > 2 then
+					p:SetAttribute("TR_FogDelay", run.fogDelay)
+				end
+			end
 			local fog = Rules.fogP(now - run.t0, run.fogDelay)
 			maintain(run, pp, fog, now)
 			triggerHazards(run, pp, now)
@@ -904,7 +923,11 @@ local function tick()
 			end
 			if run.surgeUntil and now >= run.surgeUntil then
 				run.surgeUntil = nil
-				run.speed = speedOf(run)
+			end
+			-- скорость растёт и сама (разгон за чистый бег): обновляем 4 раза в секунду
+			local want = speedOf(run)
+			if math.abs(want - run.speed) > 0.25 then
+				run.speed = want
 				h.WalkSpeed = run.speed
 				publishStyle(run)
 			end

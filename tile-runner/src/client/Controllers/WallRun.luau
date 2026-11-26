@@ -245,6 +245,11 @@ function WallRun.poseWeight(): number
 	return pose
 end
 
+-- с какой стороны стена (1 справа, -1 слева), последняя, на которой был
+function WallRun.side(): number
+	return poseSide
+end
+
 function WallRun.start()
 	RunService.PreSimulation:Connect(step)
 	-- после Animator (он пишет Transform раньше), поэтому поза ложится поверх анимации

@@ -70,6 +70,7 @@ local function dash()
 		return
 	end
 	dashUntil = os.clock() + SH.DashTime
+	State.dashUntil = dashUntil
 	-- направление: куда сейчас идёт персонаж (по ровной земле), иначе куда смотрит камера
 	local h = parts()
 	local move = if h then h.MoveDirection * Vector3.new(1, 0, 1) else Vector3.zero
@@ -255,6 +256,7 @@ function Abilities.start()
 			djUsed = false
 			dashReady = 0
 			dashUntil = 0
+			State.dashUntil = 0
 		end
 	end)
 end

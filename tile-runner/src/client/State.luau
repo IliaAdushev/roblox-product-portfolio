@@ -22,6 +22,8 @@ State.slideStart = 0
 State.slideUntil = 0
 -- когда был удар (os.clock), по нему рисуется поза руки
 State.punchAt = -1e9
+-- до какого момента (os.clock) идёт рывок Dash (ставит Abilities)
+State.dashUntil = 0
 -- прибавка к углу обзора сверх скорости (скольжение, рывок), её ставит CameraFx
 State.fovExtra = 0
 

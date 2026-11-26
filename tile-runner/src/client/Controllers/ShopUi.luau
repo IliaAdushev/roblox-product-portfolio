@@ -42,7 +42,7 @@ local pending: { id: string, at: number }? = nil
 local LOOK = {
 	DoubleJump = { icon = "2x", color = Color3.fromRGB(110, 200, 255) },
 	Dash = { icon = "»", color = Color3.fromRGB(255, 150, 90) },
-	StartSpeed = { icon = "+2", color = Color3.fromRGB(120, 230, 150) },
+	StartSpeed = { icon = "+6", color = Color3.fromRGB(120, 230, 150) },
 	MoneyBoost = { icon = "$", color = C.Gold },
 	Boost = { icon = "⚡", color = Color3.fromRGB(200, 160, 255) },
 	Revive = { icon = "♥", color = Color3.fromRGB(255, 100, 120) },

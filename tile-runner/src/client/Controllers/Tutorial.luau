@@ -2,6 +2,9 @@
 -- и при первой встрече с остальным (стена у пропасти, каждая опасность, портал, магазин).
 -- Каждая подсказка показывается один раз за всё время: сервер запоминает (Setting "Hint", id),
 -- список показанных в атрибуте TR_Hints. В настройках «Replay tutorial» показывает всё заново.
+-- В забеге подсказка сверху под таймером, полупрозрачная, не закрывает дорогу (26.11):
+-- в первом забеге полный текст (text), дальше коротко (short, до ~6 слов), а про опасности
+-- после первого забега не пишем вовсе: хватает знака «!» с подписью действия (Hazards).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -20,32 +23,32 @@ local C = Ui.Colors
 
 -- тексты: key = крупная клавиша слева (или пусто), text = что делать
 local HINTS = {
-	Run = { key = "W", text = "Hold W to run. A / D to move left and right" },
-	AutoRun = { key = "A D", text = "Auto-run is on: you run by yourself. A / D to move sideways" },
-	Jump = { key = "SPACE", text = "Jump over the gaps. Falling into the abyss = game over!" },
-	Speed = { key = "", text = "Every landing makes you faster. There is no speed limit!" },
-	Fog = { key = "", text = "A TSUNAMI is chasing you and it gets faster. Run, don't slow down!" },
-	Style = { key = "", text = "Every trick raises your style. Money = distance × style" },
-	Wall = { key = "", text = "Too far to jump! Jump next to the wall to run along it" },
-	Hazard_Locker = { key = "SPACE", text = "Lockers fell across the road! Jump over them, or you get stunned" },
-	Hazard_Lamp = { key = "C", text = "Lamps are falling! Slide under them (C or Ctrl)" },
-	Hazard_Fire = { key = "A D", text = "Fire from the gap! Go around it on the other side" },
-	Hazard_Tree = { key = "SPACE", text = "A tree is falling across the road! Jump over it, or you get stunned" },
-	Hazard_Stalactite = { key = "A D", text = "A stalactite is about to fall! Run past on the other side" },
-	Hazard_Bats = { key = "C", text = "Bats at head height! Slide under them (C or Ctrl)" },
+	Run = { key = "W", text = "Hold W to run. A / D to move left and right", short = "W run, A / D move" },
+	AutoRun = { key = "A D", text = "Auto-run is on: you run by yourself. A / D to move sideways", short = "Auto-run on. A / D move" },
+	Jump = { key = "SPACE", text = "Jump over the gaps. Falling into the abyss = game over!", short = "Jump over the gaps!" },
+	Speed = { key = "", text = "Every landing makes you faster. There is no speed limit!", short = "Every landing = more speed" },
+	Fog = { key = "", text = "A TSUNAMI is chasing you and it gets faster. Run, don't slow down!", short = "Tsunami behind you: keep running!" },
+	Style = { key = "", text = "Every trick raises your style. Money = distance × style", short = "Tricks multiply your money" },
+	Wall = { key = "", text = "Too far to jump! Jump next to the wall to run along it", short = "Jump at the wall: wall run" },
+	Hazard_Locker = { key = "SPACE", text = "Lockers fell across the road! Jump over them, or you get stunned", short = "Jump over the lockers" },
+	Hazard_Lamp = { key = "C", text = "Lamps are falling! Slide under them (C or Ctrl)", short = "Slide under the lamps" },
+	Hazard_Fire = { key = "A D", text = "Fire from the gap! Go around it on the other side", short = "Fire! Go around it" },
+	Hazard_Tree = { key = "SPACE", text = "A tree is falling across the road! Jump over it, or you get stunned", short = "Jump over the tree" },
+	Hazard_Stalactite = { key = "A D", text = "A stalactite is about to fall! Run past on the other side", short = "Stalactite! Pass on the other side" },
+	Hazard_Bats = { key = "C", text = "Bats at head height! Slide under them (C or Ctrl)", short = "Slide under the bats" },
 	Hazard_Train = {
 		key = "A D",
-		text = "Train coming! Don't slow down: jump the gap before it gets there, on the far side",
+		text = "Train coming! Don't slow down: jump the gap before it gets there, on the far side", short = "Train! Jump before it",
 	},
-	Hazard_Smash = { key = "CLICK", text = "A wall blocks the road! Punch it (Click or E) to smash through" },
+	Hazard_Smash = { key = "CLICK", text = "A wall blocks the road! Punch it (Click or E) to smash through", short = "Punch the wall!" },
 	Hazard_Demon = {
 		key = "CLICK",
-		text = "A demon! It waits, then attacks. Punch it (Click or E) when it flies at you",
+		text = "A demon! It waits, then attacks. Punch it (Click or E) when it flies at you", short = "Punch the demon when it attacks",
 	},
-	DashGap = { key = "Q", text = "Too far to jump! Jump, then DASH (Q) in the air to fly over" },
-	Portal = { key = "CLICK", text = "Glass portal ahead: punch it (Click or E) to smash through!" },
-	Surge = { key = "R", text = "Portal passed! Press R for a big SURGE of speed (they stack)" },
-	Shop = { key = "", text = "Spend your money in the SHOP: double jump, dash, revive..." },
+	DashGap = { key = "Q", text = "Too far to jump! Jump, then DASH (Q) in the air to fly over", short = "Jump, then dash across" },
+	Portal = { key = "CLICK", text = "Glass portal ahead: punch it (Click or E) to smash through!", short = "Punch the glass portal!" },
+	Surge = { key = "R", text = "Portal passed! Press R for a big SURGE of speed (they stack)", short = "Speed SURGE ready!" },
+	Shop = { key = "", text = "Spend your money in the SHOP: double jump, dash, revive...", short = "Spend money in the SHOP" },
 }
 
 local gui: Frame
@@ -80,12 +83,26 @@ local function want(id: string, urgent: boolean?)
 	end
 end
 
+local function firstRun(): boolean
+	return (player:GetAttribute("TR_Runs") or 0) < 1
+end
+
 local function display(id: string)
 	local h = HINTS[id]
 	if not h then
 		return
 	end
+	if State.onTrack() and not firstRun() and string.sub(id, 1, 7) == "Hazard_" then
+		return -- не первый забег: про опасность говорит только её знак
+	end
 	Net.event("Setting"):FireServer("Hint", id)
+	local inRun = State.onTrack()
+	local long = not inRun or firstRun()
+	-- в забеге сверху под таймером и прозрачнее, в лобби по центру
+	box.AnchorPoint = if inRun then Vector2.new(0.5, 0) else Vector2.new(0.5, 0.5)
+	box.Position = if inRun then UDim2.new(0.5, 0, 0, 142) else UDim2.fromScale(0.5, 0.66)
+	box.Size = if long then UDim2.fromOffset(600, 70) else UDim2.fromOffset(440, 50)
+	box.BackgroundTransparency = if inRun then 0.5 else 0.15
 	-- на телефоне вместо клавиш названия своих кнопок
 	local key = h.key
 	if State.touchMode then
@@ -94,9 +111,12 @@ local function display(id: string)
 	end
 	keyLabel.Text = key
 	keyLabel.Visible = h.key ~= ""
-	textLabel.Position = if h.key ~= "" then UDim2.fromOffset(150, 0) else UDim2.fromOffset(20, 0)
-	textLabel.Size = if h.key ~= "" then UDim2.new(1, -170, 1, 0) else UDim2.new(1, -40, 1, 0)
-	textLabel.Text = h.text
+	local kw = if long then 110 else 80
+	keyLabel.Position = UDim2.fromOffset(10, 8)
+	keyLabel.Size = UDim2.new(0, kw, 1, -16)
+	textLabel.Position = if h.key ~= "" then UDim2.fromOffset(kw + 22, 0) else UDim2.fromOffset(18, 0)
+	textLabel.Size = if h.key ~= "" then UDim2.new(1, -kw - 36, 1, 0) else UDim2.new(1, -36, 1, 0)
+	textLabel.Text = if long then h.text else (h.short or h.text)
 	box.Visible = true
 	box.GroupTransparency = 1
 	TweenService:Create(box, TweenInfo.new(0.2), { GroupTransparency = 0 }):Play()
@@ -206,8 +226,8 @@ function Tutorial.start()
 	Ui.corner(box, 14)
 	Ui.stroke(box, 2, C.Gold)
 	keyLabel = Ui.label({
-		Position = UDim2.fromOffset(14, 14),
-		Size = UDim2.fromOffset(120, 56),
+		Position = UDim2.fromOffset(10, 8),
+		Size = UDim2.fromOffset(110, 54),
 		BackgroundTransparency = 0,
 		BackgroundColor3 = C.Gold,
 		TextColor3 = Color3.fromRGB(25, 25, 30),
@@ -217,7 +237,7 @@ function Tutorial.start()
 	Ui.corner(keyLabel, 10)
 	Ui.new(
 		"UIPadding",
-		{ PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), Parent = keyLabel }
+		{ PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), Parent = keyLabel }
 	)
 	textLabel = Ui.label({
 		Font = Enum.Font.GothamBold,
@@ -227,7 +247,7 @@ function Tutorial.start()
 	})
 	Ui.new(
 		"UIPadding",
-		{ PaddingTop = UDim.new(0, 18), PaddingBottom = UDim.new(0, 18), Parent = textLabel }
+		{ PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12), Parent = textLabel }
 	)
 
 	-- в начале забега: как бежать
