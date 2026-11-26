@@ -1,17 +1,19 @@
--- Руки от первого лица (как в Grace и шутерах): две блочные руки (предплечье + кулак) живут
+-- Руки от первого лица (как в Grace и шутерах): две блочные руки (рукав + кулак) живут
 -- у камеры, а не в теле персонажа, поэтому их положение в кадре полностью под контролем.
 -- Настоящие руки персонажа от первого лица спрятаны (Camera.luau), ноги видны как раньше.
---   бег        кулаки по очереди поднимаются из нижних углов к центру, в такт шагам (Pose.phase),
---              на скорости чаще; локоть «за кадром», предплечье идёт по диагонали вперёд
+--   бег        кулаки по очереди поднимаются из нижних углов, в такт шагам (Pose.phase)
 --   прыжок     обе руки вверх-вперёд; приземление: короткий провал рук вниз
 --   скольжение правая рука в сторону для равновесия, левая у пола (за кадром)
 --   стена      рука со стороны стены тянется к ней
---   удар       правый кулак выбрасывается в центр экрана (тайминг как у Pose.PUNCH_HIT)
+--   удар       правый кулак выбрасывается к центру (тайминг как у Pose.PUNCH_HIT)
 --   рывок      руки отведены назад (уходят из кадра)
--- Рукав: копия предплечья персонажа + его Shirt (Humanoid в модели надевает рубашку на копию),
--- кулак: копия кисти. Если копировать нечего (R6), простые блоки цвета тела.
--- Положение задаётся в осях камеры: X вправо, Y вверх, -Z вперёд. W = запястье, D = направление
--- предплечья от локтя к запястью.
+-- Пропорции как в Grace (задача 26.11): толстое квадратное предплечье (~22% высоты экрана у кисти),
+-- видна короткая часть, рука ВСЕГДА выходит из нижнего угла (локоть за кадром, ближе к камере,
+-- поэтому край рукава у угла крупный) и идёт по диагонали ~40°. Кулак крупнее рукава и тёмный
+-- (перчатка), чтобы читался. Рукав: копия предплечья персонажа + его Shirt (Humanoid R15 в
+-- модели надевает рубашку на копию); если копировать нечего (R6), блок цвета торса.
+-- Положение задаётся в долях экрана (NDC: x от -1 слева до 1 справа, y от -1 снизу до 1 сверху)
+-- и глубине d (stud от камеры), поэтому на ПК и телефоне рука на том же месте экрана при любом FOV.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -25,12 +27,15 @@ local Viewmodel = {}
 
 local player = Players.LocalPlayer
 
--- размеры (stud): толщина рукава, длина предплечья, кулак. Подкрутить, если руки велики/малы
-local ARM_T = 0.22
-local ARM_LEN = 0.95
-local FIST = 0.26
+-- Подкрутить: толщина рукава у кисти в долях высоты экрана, кулак во сколько раз толще рукава,
+-- цвет перчатки, где локоть относительно кисти (в долях экрана) и как близко он к камере
+local ARM_H = 0.2
+local FIST_K = 1.1
+local GLOVE = Color3.fromRGB(70, 72, 84)
+local ELBOW_DX, ELBOW_DY = 0.62, -0.95
+local ELBOW_D = 0.72 -- глубина локтя = глубина кисти × это (меньше = край рукава у угла крупнее)
 
-type Arm = { sleeve: BasePart, fist: BasePart, w: Vector3, d: Vector3 }
+type Arm = { sleeve: BasePart, fist: BasePart, w: Vector3 } -- w = (ndcX, ndcY, глубина) кисти
 
 local model: Model? = nil
 local builtFor: Model? = nil
@@ -98,25 +103,18 @@ local function build(c: Model)
 	local bc = c:FindFirstChildOfClass("BodyColors")
 	for s, side in { [1] = "Right", [-1] = "Left" } do
 		local srcArm = c:FindFirstChild(side .. "LowerArm") :: BasePart?
-		local srcHand = c:FindFirstChild(side .. "Hand") :: BasePart?
 		local sleeve: BasePart
-		local fist: BasePart
-		if srcArm and srcHand then
+		if srcArm then
 			sleeve = srcArm:Clone()
-			fist = srcHand:Clone()
 		else
-			local skin = if bc then bc.RightArmColor3 else Color3.fromRGB(240, 200, 160)
-			local cloth = if bc then bc.TorsoColor3 else Color3.fromRGB(60, 120, 220)
-			sleeve = box(side .. "LowerArm", cloth)
-			fist = box(side .. "Hand", skin)
+			sleeve = box(side .. "LowerArm", if bc then bc.TorsoColor3 else Color3.fromRGB(60, 120, 220))
 		end
 		strip(sleeve)
+		local fist = box(side .. "Fist", GLOVE)
 		strip(fist)
-		sleeve.Size = Vector3.new(ARM_T, ARM_LEN, ARM_T)
-		fist.Size = Vector3.new(FIST, FIST * 0.95, FIST)
 		sleeve.Parent = m
 		fist.Parent = m
-		arms[s] = { sleeve = sleeve, fist = fist, w = Vector3.new(s, -2, -1), d = Vector3.new(0, 1, -1).Unit }
+		arms[s] = { sleeve = sleeve, fist = fist, w = Vector3.new(s * 0.7, -1.6, 1.6) }
 	end
 	m.Parent = workspace.CurrentCamera
 	model = m
@@ -128,44 +126,40 @@ local function hide()
 	end
 end
 
----------------------------------------------------------------- позы (W, D в осях камеры)
+---------------------------------------------------------------- позы: кисть (ndcX, ndcY, глубина)
+-- для правой руки (s = 1); левая зеркально по X
 
-local function v(x: number, y: number, z: number): Vector3
-	return Vector3.new(x, y, z)
+local function v(x: number, y: number, d: number): Vector3
+	return Vector3.new(x, y, d)
 end
 
--- бег: a = 0 кулак у бедра (за кадром), 1 кулак впереди у груди
-local function runPose(s: number, a: number, k: number): (Vector3, Vector3)
+-- бег: a = 0 кулак у бедра (за кадром снизу), 1 кулак впереди (~63% ширины, ~70% высоты сверху)
+local function runPose(s: number, a: number, k: number): Vector3
 	a = a * a * (3 - 2 * a) -- мягко в крайних точках
-	local back = v(s * 1.0, -1.5, -1.1)
-	local front = v(s * (0.78 - 0.06 * k), -0.74 + 0.05 * k, -1.65)
-	local w = back:Lerp(front, a) + v(0, 0.1 * math.sin(math.pi * a), 0)
-	local dBack = v(-s * 0.12, 0.3, -0.95)
-	local dFront = v(-s * 0.32, 0.55, -0.78)
-	return w, dBack:Lerp(dFront, a).Unit
+	local back = v(s * 0.62, -1.35, 1.5)
+	local front = v(s * (0.27 - 0.03 * k), -0.4 + 0.03 * k, 1.65)
+	return back:Lerp(front, a) + v(0, 0.06 * math.sin(math.pi * a), 0)
 end
 
-local function airPose(s: number): (Vector3, Vector3)
-	return v(s * 0.92, -0.42, -1.75), v(-s * 0.15, 0.7, -0.7).Unit
+local function airPose(s: number): Vector3
+	return v(s * 0.56, -0.36, 1.8)
 end
 
-local function slidePose(s: number): (Vector3, Vector3)
+local function slidePose(s: number): Vector3
 	if s > 0 then
-		-- правая в сторону и чуть вперёд, для равновесия
-		return v(1.15, -0.6, -1.45), v(0.7, 0.15, -0.7).Unit
+		return v(0.62, -0.42, 1.7) -- правая в сторону для равновесия
 	end
-	return v(-1.25, -1.6, -0.7), v(-0.4, -0.5, -0.75).Unit
+	return v(-0.9, -1.6, 1.4)
 end
 
-local function wallPose(s: number, side: number, ph: number): (Vector3, Vector3)
+local function wallPose(s: number, side: number, ph: number): Vector3
 	if s == side then
-		-- ладонь к стене: рука уходит в сторону стены, вперёд и вверх
-		return v(s * 1.3, 0.12, -1.35), v(s * 0.85, 0.35, -0.4).Unit
+		return v(s * 0.78, -0.05, 1.7) -- рука к стене: в сторону и вверх
 	end
-	return runPose(s, 0.35 + 0.25 * math.sin(ph), 0)
+	return runPose(s, 0.3 + 0.2 * math.sin(ph), 0)
 end
 
--- удар правой: замах у плеча, выброс в центр экрана, задержка, возврат (как Pose.punchPose)
+-- удар правой: замах у плеча, выброс к центру, задержка, возврат (как Pose.punchPose)
 local function punchWeight(t: number): (number, number)
 	if t < 0 then
 		return 0, 0
@@ -181,38 +175,52 @@ local function punchWeight(t: number): (number, number)
 	return 0, 0
 end
 
-local function punchPose(s: number, ext: number): (Vector3, Vector3)
+local function punchPose(s: number, ext: number): Vector3
 	if s > 0 then
-		local w = v(0.75, -0.95, -1.0):Lerp(v(0.1, -0.22, -1.95), ext)
-		local d = v(-0.2, 0.9, -0.4):Lerp(v(-0.1, 0.12, -1), ext).Unit
-		return w, d
+		-- рука всё равно идёт из правого нижнего угла, кулак до ~57% ширины
+		return v(0.6, -0.85, 1.4):Lerp(v(0.14, -0.22, 2.0), ext)
 	end
-	return v(-1.0, -1.5, -0.9), v(0.1, 0.4, -0.9).Unit
+	return v(-0.8, -1.5, 1.4)
 end
 
-local function backPose(s: number): (Vector3, Vector3)
-	return v(s * 1.2, -1.75, -0.6), v(s * 0.2, -0.6, 0.75).Unit
+local function backPose(s: number): Vector3
+	return v(s * 0.95, -1.7, 1.3)
 end
 
-local function readyPose(s: number, t: number): (Vector3, Vector3)
-	return v(s * 0.8, -0.95 + 0.03 * math.sin(t * 1.7), -1.6), v(-s * 0.3, 0.6, -0.74).Unit
+local function readyPose(s: number, t: number): Vector3
+	return v(s * 0.42, -0.62 + 0.02 * math.sin(t * 1.7), 1.6)
 end
 
 ---------------------------------------------------------------- кадр
 
-local function place(arm: Arm, cam: CFrame)
-	local d = arm.d
-	local x = d:Cross(Vector3.new(0, 0, 1))
+-- точка в осях камеры по доле экрана и глубине
+local function toCam(n: Vector3, tanV: number, aspect: number): Vector3
+	return Vector3.new(n.X * n.Z * tanV * aspect, n.Y * n.Z * tanV, -n.Z)
+end
+
+local function place(s: number, arm: Arm, cam: CFrame, tanV: number, aspect: number)
+	local wn = arm.w
+	local wrist = toCam(wn, tanV, aspect)
+	-- локоть за нижним углом и ближе к камере: край рукава у угла выглядит крупным
+	local en = Vector3.new(wn.X + s * ELBOW_DX, wn.Y + ELBOW_DY, wn.Z * ELBOW_D)
+	local elbow = toCam(en, tanV, aspect)
+	local dir = wrist - elbow
+	local len = dir.Magnitude
+	dir = dir.Unit
+	-- толщина: доля высоты экрана на глубине кисти
+	local t = ARM_H * 2 * wn.Z * tanV
+	local up = -dir -- у предплечья Roblox верх (+Y) смотрит к локтю
+	local x = up:Cross(Vector3.new(0, 0, 1))
 	if x.Magnitude < 1e-3 then
 		x = Vector3.new(1, 0, 0)
 	end
 	x = x.Unit
-	local z = x:Cross(d).Unit
-	local wrist = arm.w
-	local sleeveCf = CFrame.fromMatrix(wrist - d * (ARM_LEN / 2), x, d, z)
-	local fistCf = CFrame.fromMatrix(wrist + d * (FIST * 0.45), x, d, z)
-	arm.sleeve.CFrame = cam * sleeveCf
-	arm.fist.CFrame = cam * fistCf
+	local z = x:Cross(up).Unit
+	arm.sleeve.Size = Vector3.new(t, len, t)
+	arm.sleeve.CFrame = cam * CFrame.fromMatrix(elbow + dir * (len / 2), x, up, z)
+	local f = t * FIST_K
+	arm.fist.Size = Vector3.new(f, f * 0.95, f)
+	arm.fist.CFrame = cam * CFrame.fromMatrix(wrist + dir * (f * 0.42), x, up, z)
 end
 
 local function step(dt: number)
@@ -229,17 +237,21 @@ local function step(dt: number)
 		build(c)
 	end
 	local m = model :: Model
-	if m.Parent ~= workspace.CurrentCamera then
-		m.Parent = workspace.CurrentCamera
+	local camera = workspace.CurrentCamera
+	if m.Parent ~= camera then
+		m.Parent = camera
 	end
-	local cam = workspace.CurrentCamera.CFrame
+	local cam = camera.CFrame
+	local tanV = math.tan(math.rad(camera.FieldOfView) / 2)
+	local vp = camera.ViewportSize
+	local aspect = if vp.Y > 0 then vp.X / vp.Y else 16 / 9
 	local now = os.clock()
 
 	-- приземление: руки проваливаются вниз и возвращаются
 	local vy = root.AssemblyLinearVelocity.Y
 	local air = h.FloorMaterial == Enum.Material.Air
 	if wasAir and not air and lastVy < -8 then
-		landDip = -math.clamp(0.18 + (-lastVy - 8) / 90, 0.18, 0.5)
+		landDip = -math.clamp(0.12 + (-lastVy - 8) / 160, 0.12, 0.3)
 	end
 	wasAir = air
 	lastVy = vy
@@ -255,8 +267,8 @@ local function step(dt: number)
 			dYaw += 2 * math.pi
 		end
 		local dPitch = math.asin(math.clamp(look.Y, -1, 1)) - math.asin(math.clamp(lastLook.Y, -1, 1))
-		swayX = math.clamp(swayX + dYaw * 0.9, -0.25, 0.25)
-		swayY = math.clamp(swayY - dPitch * 0.9, -0.2, 0.2)
+		swayX = math.clamp(swayX + dYaw * 0.6, -0.12, 0.12)
+		swayY = math.clamp(swayY - dPitch * 0.6, -0.1, 0.1)
 	end
 	lastLook = look
 	swayX += (0 - swayX) * math.min(1, dt * 8)
@@ -274,37 +286,32 @@ local function step(dt: number)
 	local pw, ext = punchWeight(now - State.punchAt)
 
 	for s, arm in arms do
-		local w, d
+		local w
 		if not running then
-			w, d = readyPose(s, now)
+			w = readyPose(s, now)
 		elseif stunned then
-			-- оглушило: руки разлетаются вверх
-			w, d = v(s * 0.8, -0.1 + 0.08 * math.sin(now * 18 + s), -1.4), v(s * 0.3, 0.9, -0.3).Unit
+			w = v(s * 0.5, -0.1 + 0.05 * math.sin(now * 18 + s), 1.6) -- оглушило: руки вверх
 		elseif sliding then
-			w, d = slidePose(s)
+			w = slidePose(s)
 		elseif dashing or surging then
-			w, d = backPose(s)
+			w = backPose(s)
 		elseif air then
-			w, d = airPose(s)
+			w = airPose(s)
 		else
 			local lp = Pose.phase + (if s > 0 then 0 else math.pi)
-			w, d = runPose(s, (1 - math.sin(lp)) / 2, k)
+			w = runPose(s, (1 - math.sin(lp)) / 2, k)
 		end
 		if wall > 0.01 then
-			local ww, wd = wallPose(s, wallSide, now * 11)
-			w, d = w:Lerp(ww, wall), d:Lerp(wd, wall).Unit
+			w = w:Lerp(wallPose(s, wallSide, now * 11), wall)
 		end
 		if pw > 0.001 then
-			local pw2, pd = punchPose(s, ext)
-			w, d = w:Lerp(pw2, pw), d:Lerp(pd, pw).Unit
+			w = w:Lerp(punchPose(s, ext), pw)
 		end
 		w += v(swayX, swayY + landDip, 0)
 		-- удар не сглаживаем (должен быть резким), остальное плавно
 		local rate = if pw > 0.5 then 60 else 16
-		local a = math.min(1, dt * rate)
-		arm.w = arm.w:Lerp(w, a)
-		arm.d = arm.d:Lerp(d, a).Unit
-		place(arm, cam)
+		arm.w = arm.w:Lerp(w, math.min(1, dt * rate))
+		place(s, arm, cam, tanV, aspect)
 	end
 end
 
