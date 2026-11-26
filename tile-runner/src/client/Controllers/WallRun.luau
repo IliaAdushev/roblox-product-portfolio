@@ -239,9 +239,11 @@ local function wallPose(dt: number)
 		want[leg .. "Hip"] = aim(Vector3.new(s * 0.65, -0.7, -0.45 * math.sin(ph)))
 		want[leg .. "Knee"] = CFrame.Angles(-math.rad(15 + 55 * math.max(0, math.cos(ph))), 0, 0)
 	end
+	-- от первого лица руки ставит ArmsIK (через Pose), здесь только ноги
+	local fp = player.CameraMode == Enum.CameraMode.LockFirstPerson
 	for name, cf in want do
 		local m = joints[name]
-		if m then
+		if m and not (fp and (string.find(name, "Shoulder") or string.find(name, "Elbow"))) then
 			m.Transform = m.Transform:Lerp(cf, pose)
 		end
 	end

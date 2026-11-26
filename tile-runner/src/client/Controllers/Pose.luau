@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 
 local State = require(script.Parent.Parent.State)
 local WallRun = require(script.Parent.WallRun)
+local ArmsIK = require(script.Parent.ArmsIK)
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 
 local Pose = {}
@@ -237,6 +238,7 @@ local function step(dt: number)
 	local pp, pw = punchPose(tPunch)
 	wPunch = if State.onTrack() or State.canMove() then pw * free else 0
 	if wRun + wAir + wSlide + wPunch < 0.002 then
+		ArmsIK.apply(joints, Pose.phase, dt) -- руки от первого лица (отсчёт, стан)
 		return
 	end
 	local out: { [string]: CFrame } = {}
@@ -250,6 +252,8 @@ local function step(dt: number)
 	for name, cf in out do
 		joints[name].Transform = cf
 	end
+	-- от первого лица руки ставит IK поверх поз тела (кисть в нужном месте экрана)
+	ArmsIK.apply(joints, Pose.phase, dt)
 end
 
 function Pose.start()

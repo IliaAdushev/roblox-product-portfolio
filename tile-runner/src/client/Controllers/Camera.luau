@@ -42,9 +42,12 @@ local function setFirstPerson(on: boolean, force: boolean?)
 	end
 end
 
--- от первого лица Roblox прячет всё тело; возвращаем ноги (видны в скольжении и прыжке).
--- Руки свои, у камеры (Viewmodel.luau), настоящие руки остаются спрятанными.
+-- от первого лица Roblox прячет всё тело; возвращаем предплечья, кисти и ноги (руки аватара
+-- ставит ArmsIK, чтобы шли из нижних углов). Плечи и туловище не показываем: у камеры они
+-- закрывают пол-экрана.
 local VISIBLE = {
+	LowerArm = true,
+	Hand = true,
 	UpperLeg = true,
 	LowerLeg = true,
 	Foot = true,
@@ -68,9 +71,17 @@ local function showBody()
 	if not c then
 		return
 	end
+	local cam = workspace.CurrentCamera.CFrame.Position
 	for _, d in c:GetChildren() do
 		if d:IsA("BasePart") and isVisiblePart(d.Name) then
-			d.LocalTransparencyModifier = 0
+			-- рука у самой камеры закрыла бы пол-экрана: такую плавно прячем
+			local near = 0
+			if string.find(d.Name, "Arm") then
+				near = math.clamp(1 - ((d.Position - cam).Magnitude - 1.1) / 0.3, 0, 1)
+			elseif string.find(d.Name, "Hand") then
+				near = math.clamp(1 - ((d.Position - cam).Magnitude - 0.85) / 0.35, 0, 1)
+			end
+			d.LocalTransparencyModifier = near
 		end
 	end
 end
