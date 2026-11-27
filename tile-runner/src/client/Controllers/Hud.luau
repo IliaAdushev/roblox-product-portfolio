@@ -249,21 +249,26 @@ end
 local function refreshStyle()
 	local actions = player:GetAttribute("TR_Actions") or 0
 	local mult = player:GetAttribute("TR_Mult") or 1
+	-- деньги, зафиксированные при стане: не сгорают, показываем их зелёным в конце строки
+	local banked = player:GetAttribute("TR_Banked") or 0
+	local saved = if banked > 0 then string.format('   <font color="#7CFF8A">+$%d</font>', banked) else ""
 	if actions == 0 then
-		comboLabel.Text = ""
+		comboLabel.Text = if banked > 0 then string.format('<font color="#7CFF8A">$%d saved</font>', banked) else ""
 		chainLabel.Text = ""
 		lastRank = ""
 		return
 	end
-	local points = Rules.points(math.max(0, State.progress()))
+	local bankedStuds = player:GetAttribute("TR_BankedStuds") or 0
+	local points = Rules.points(math.max(0, State.progress())) - Rules.points(bankedStuds)
 	local r = Rules.rank(mult)
 	-- ранг только маленькой цветной буквой в начале строки (без «Dull» и прочих подписей)
 	comboLabel.Text = string.format(
-		'<font color="#%s">%s</font>   %d  ×  %.1f',
+		'<font color="#%s">%s</font>   %d  ×  %.1f%s',
 		r.color:ToHex(),
 		r.name,
-		points,
-		mult
+		math.max(0, points),
+		mult,
+		saved
 	)
 	local chain = player:GetAttribute("TR_Chain") or ""
 	if actions > Config.Style.ChainShown then

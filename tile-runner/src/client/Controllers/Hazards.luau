@@ -73,7 +73,8 @@ type Entry = {
 	lastT: number?,
 	smashed: boolean, -- стена/демон: попал кулаком (стана не будет)
 	broken: boolean, -- уже разлетелся
-	rig: { { p: BasePart, off: CFrame, wing: number? } }?, -- демон: детали и их место
+	rig: { DemonBit }?, -- демон: детали и их место
+	windT: number?, -- демон: когда начал замах
 	chargeT: number?, -- демон: когда начал бросок
 	from: Vector3?, -- демон: откуда бросился
 	demonPos: Vector3?,
@@ -490,35 +491,127 @@ local function buildWall(e: Entry)
 	end
 end
 
--- демон: шар-тело, голова с рогами, жёлтые глаза, крылья машут. rig: деталь и её место
--- относительно центра (смотрит вперёд = -Z)
+-- демон (27.11): блочный, как существа в Steal An Egg. Тёмное тело из угля и обсидиана со студами
+-- и трещинами лавы, плоское неоновое пламя на голове и плечах, большие рога, светящиеся глаза.
+-- Висит без ног, снизу хвост пламени. Перед броском замах: правая лапа уходит назад, глаза и
+-- пламя вспыхивают. rig: деталь и её место относительно центра (смотрит вперёд = -Z);
+-- arm = деталь руки (±1, off относительно плеча), flame = язык пламени (мерцает)
+type DemonBit = { p: BasePart, off: CFrame, arm: number?, flame: number?, size: Vector3?, color: Color3? }
+
+local DEMON_CHAR = Color3.fromRGB(40, 32, 38)
+local DEMON_OBS = Color3.fromRGB(66, 48, 66)
+local DEMON_LAVA = Color3.fromRGB(255, 110, 25)
+local DEMON_FLAME = Color3.fromRGB(255, 120, 20)
+local DEMON_FLAME2 = Color3.fromRGB(255, 214, 60)
+local DEMON_BONE = Color3.fromRGB(236, 214, 176)
+local DEMON_EYE = Color3.fromRGB(255, 236, 110)
+local DEMON_SHOULDER = { [1] = Vector3.new(2.7, 1.5, 0), [-1] = Vector3.new(-2.7, 1.5, 0) }
+local STUD_TEX = "rbxassetid://6348166067"
+-- бросок теперь кончается в DemonStopAt, а не у лица (1.2): окно удара оставляем той же доли пути
+local DEMON_PUNCH_DIST = HZ.DemonStopAt
+	+ (Config.Punch.Reach + 3 - 1.2) * (HZ.DemonAhead - HZ.DemonStopAt) / (HZ.DemonAhead - 1.2)
+
 local function buildDemon(e: Entry)
-	local rig = {}
-	local function add(props: { [string]: any }, off: CFrame, wing: number?)
+	local rig: { DemonBit } = {}
+	local function add(props: { [string]: any }, off: CFrame, extra: { [string]: any }?): BasePart
 		local p = newPart(e.part, props)
 		table.insert(e.body, p)
-		table.insert(rig, { p = p, off = off, wing = wing })
+		local bit: DemonBit = { p = p, off = off, size = p.Size, color = p.Color }
+		if extra then
+			bit.arm = extra.arm
+			bit.flame = extra.flame
+		end
+		table.insert(rig, bit)
 		return p
 	end
-	local skin = Color3.fromRGB(120, 20, 18)
-	local core = add({ Name = "DemonBody", Shape = Enum.PartType.Ball, Size = Vector3.new(3.6, 3.6, 3.6), Color = skin, Material = Enum.Material.Slate }, CFrame.identity)
-	add({ Name = "DemonCore", Shape = Enum.PartType.Ball, Size = Vector3.new(1.8, 1.8, 1.8), Color = Color3.fromRGB(255, 120, 20), Material = Enum.Material.Neon }, CFrame.new(0, -0.2, -1.1))
-	add({ Name = "DemonHead", Shape = Enum.PartType.Ball, Size = Vector3.new(2.5, 2.5, 2.5), Color = skin:Lerp(Color3.new(0, 0, 0), 0.25), Material = Enum.Material.Slate }, CFrame.new(0, 2.3, -0.3))
-	for _, sx in { -1, 1 } do
-		add({ Name = "Horn", Class = "WedgePart", Size = Vector3.new(0.45, 1.8, 0.9), Color = Color3.fromRGB(235, 225, 200) }, CFrame.new(sx * 0.85, 3.7, -0.2) * CFrame.Angles(0, 0, -sx * 0.35))
-		add({ Name = "Eye", Size = Vector3.new(0.5, 0.28, 0.2), Color = Color3.fromRGB(255, 240, 60), Material = Enum.Material.Neon }, CFrame.new(sx * 0.48, 2.45, -1.45) * CFrame.Angles(0, 0, sx * 0.25))
-		add({ Name = "Wing", Size = Vector3.new(4.4, 3.2, 0.2), Color = Color3.fromRGB(55, 10, 14), Material = Enum.Material.Slate }, CFrame.new(sx * 3.6, 1.4, 0.6), sx)
-		add({ Name = "Claw", Size = Vector3.new(0.6, 2.4, 0.6), Color = skin:Lerp(Color3.new(0, 0, 0), 0.4), Material = Enum.Material.Slate }, CFrame.new(sx * 1.7, -0.9, -1) * CFrame.Angles(0.5, 0, sx * 0.3))
+	-- блок тела со студами спереди и сверху
+	local function block(name: string, size: Vector3, off: CFrame, color: Color3, extra: { [string]: any }?)
+		local p = add({ Name = name, Size = size, Color = color }, off, extra)
+		for _, face in { Enum.NormalId.Front, Enum.NormalId.Top } do
+			local tex = Instance.new("Texture")
+			tex.Texture = STUD_TEX
+			tex.Face = face
+			tex.StudsPerTileU = 1
+			tex.StudsPerTileV = 1
+			tex.Color3 = color:Lerp(Color3.new(0, 0, 0), 0.5)
+			tex.Transparency = 0.25
+			tex.Parent = p
+		end
+		return p
 	end
+	local function neon(name: string, size: Vector3, off: CFrame, color: Color3, extra: { [string]: any }?)
+		return add({ Name = name, Size = size, Color = color, Material = Enum.Material.Neon }, off, extra)
+	end
+	-- плоский язык пламени: две клиновые половинки = острый треугольник лицом к игроку
+	local flameN = 0
+	local function flame(base: Vector3, h: number, w: number, lean: number, color: Color3, arm: number?)
+		flameN += 1
+		local rot = CFrame.Angles(0, 0, lean)
+		for _, side in { -1, 1 } do
+			add(
+				{ Name = "Flame", Class = "WedgePart", Size = Vector3.new(0.16, h, w / 2), Color = color, Material = Enum.Material.Neon },
+				CFrame.new(base) * rot * CFrame.new(side * w / 4, h / 2, 0) * CFrame.Angles(0, -side * math.pi / 2, 0),
+				{ flame = flameN, arm = arm }
+			)
+		end
+	end
+
+	-- тело: грудь, плечи, живот, низ (без ног, снизу пламя)
+	local core = block("DemonBody", Vector3.new(4.4, 3, 2.6), CFrame.new(0, 0.7, 0), DEMON_CHAR)
+	block("Chest", Vector3.new(3, 1.4, 0.6), CFrame.new(0, 1.3, -1.45), DEMON_OBS)
+	block("Belly", Vector3.new(3.4, 1.8, 2.2), CFrame.new(0, -1.6, 0.1), DEMON_OBS)
+	block("Hips", Vector3.new(2.2, 1.3, 1.8), CFrame.new(0, -3, 0.3), DEMON_CHAR)
+	-- трещины лавы
+	neon("Crack", Vector3.new(0.28, 2, 0.12), CFrame.new(-0.8, 0.4, -1.33) * CFrame.Angles(0, 0, 0.35), DEMON_LAVA)
+	neon("Crack", Vector3.new(0.25, 1.4, 0.12), CFrame.new(1.1, 0.1, -1.33) * CFrame.Angles(0, 0, -0.5), DEMON_LAVA)
+	neon("Crack", Vector3.new(1.8, 0.24, 0.12), CFrame.new(0.1, -1.5, -1.23) * CFrame.Angles(0, 0, 0.12), DEMON_LAVA)
+	neon("Crack", Vector3.new(0.9, 0.9, 0.12), CFrame.new(0, 1.3, -1.78), DEMON_LAVA) -- сердце-огонь
+	-- голова: блок, надбровье, светящиеся глаза и пасть
+	block("DemonHead", Vector3.new(2.6, 2.2, 2.4), CFrame.new(0, 3.3, -0.3), DEMON_CHAR)
+	block("Brow", Vector3.new(2.9, 0.5, 0.6), CFrame.new(0, 3.85, -1.45), DEMON_OBS)
+	block("Jaw", Vector3.new(2.2, 0.7, 1.4), CFrame.new(0, 2.2, -0.95), DEMON_OBS)
+	neon("Mouth", Vector3.new(1.5, 0.28, 0.12), CFrame.new(0, 2.65, -1.52), DEMON_LAVA)
+	for _, sx in { -1, 1 } do
+		neon("Eye", Vector3.new(0.75, 0.36, 0.12), CFrame.new(sx * 0.62, 3.4, -1.52) * CFrame.Angles(0, 0, sx * 0.28), DEMON_EYE)
+		-- рога: три блока наружу и вверх
+		block("Horn", Vector3.new(0.85, 0.85, 0.85), CFrame.new(sx * 1.55, 4.1, -0.2), DEMON_BONE)
+		block("Horn", Vector3.new(0.7, 1.1, 0.7), CFrame.new(sx * 2.15, 4.75, -0.1) * CFrame.Angles(0, 0, -sx * 0.55), DEMON_BONE)
+		block("Horn", Vector3.new(0.55, 1.1, 0.55), CFrame.new(sx * 2.5, 5.65, 0) * CFrame.Angles(0, 0, -sx * 0.2), DEMON_BONE)
+		block("Horn", Vector3.new(0.38, 0.7, 0.38), CFrame.new(sx * 2.55, 6.45, 0.05), DEMON_BONE)
+		-- плечо (не двигается) с пламенем
+		block("Shoulder", Vector3.new(1.9, 1.7, 2.3), CFrame.new(sx * 2.7, 1.9, 0.1), DEMON_OBS)
+		flame(Vector3.new(sx * 2.4, 2.75, 0.2), 2.2, 1.1, -sx * 0.25, DEMON_FLAME)
+		flame(Vector3.new(sx * 3.2, 2.75, 0.4), 1.6, 0.9, -sx * 0.5, DEMON_FLAME)
+		flame(Vector3.new(sx * 2.4, 2.75, -0.05), 1.3, 0.6, -sx * 0.25, DEMON_FLAME2)
+		-- рука от плеча: плечо, предплечье, кулак с когтями (off относительно плеча)
+		block("Arm", Vector3.new(1.2, 2.2, 1.2), CFrame.new(0, -1.3, 0), DEMON_CHAR, { arm = sx })
+		block("Arm", Vector3.new(1.5, 2, 1.5), CFrame.new(0, -3.2, 0), DEMON_OBS, { arm = sx })
+		neon("Crack", Vector3.new(0.22, 1.2, 0.1), CFrame.new(0.2, -3.2, -0.78) * CFrame.Angles(0, 0, 0.4), DEMON_LAVA, { arm = sx })
+		block("Fist", Vector3.new(1.9, 1.7, 1.9), CFrame.new(0, -5, 0), DEMON_CHAR, { arm = sx })
+		for k = -1, 1 do
+			block("Claw", Vector3.new(0.3, 0.9, 0.3), CFrame.new(k * 0.6, -6.1, -0.6) * CFrame.Angles(-0.3, 0, 0), DEMON_BONE, { arm = sx })
+		end
+	end
+	-- корона пламени на голове (сзади оранжевое, впереди жёлтое) и хвост пламени снизу
+	for i, f in { { 0, 3.4, 1.5, 0 }, { -1, 2.6, 1.2, 0.25 }, { 1, 2.6, 1.2, -0.25 }, { -1.8, 1.8, 1, 0.5 }, { 1.8, 1.8, 1, -0.5 } } do
+		flame(Vector3.new(f[1], 4.3, 0.5), f[2], f[3], f[4], DEMON_FLAME)
+		if i <= 3 then
+			flame(Vector3.new(f[1] * 0.8, 4.3, 0.2), f[2] * 0.6, f[3] * 0.6, f[4], DEMON_FLAME2)
+		end
+	end
+	for _, f in { { 0, 2.6 }, { -0.7, 1.8 }, { 0.7, 1.8 } } do
+		flame(Vector3.new(f[1], -3.5, 0.3), f[2], 1, math.pi, DEMON_FLAME)
+	end
+
 	local light = Instance.new("PointLight")
 	light.Color = Color3.fromRGB(255, 120, 40)
-	light.Range = 14
-	light.Brightness = 2
+	light.Range = 16
+	light.Brightness = 2.5
 	light.Parent = core
 	local embers = Instance.new("ParticleEmitter")
 	embers.Name = "Embers"
 	embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	embers.Rate = 14
+	embers.Rate = 18
 	embers.Lifetime = NumberRange.new(0.4, 0.9)
 	embers.Speed = NumberRange.new(1, 4)
 	embers.SpreadAngle = Vector2.new(180, 180)
@@ -1047,10 +1140,11 @@ local function demonStep(e: Entry, t: number, root: BasePart?, dt: number)
 		target = (e.demonPos or head) + Vector3.new(0, 30 * dt, 10 * dt)
 		e.demonPos = target
 	elseif e.chargeT then
-		-- бросок: от места зависания прямо в лицо, к концу быстрее
+		-- бросок: от места зависания к игроку, к концу быстрее. Кончается в DemonStopAt перед
+		-- камерой и чуть ниже: вплотную демон закрыл бы весь экран
 		local k = math.clamp((t - e.chargeT) / HZ.DemonCharge, 0, 1)
 		local cam = workspace.CurrentCamera
-		local face = cam.CFrame.Position + cam.CFrame.LookVector * 1.2
+		local face = cam.CFrame.Position + cam.CFrame.LookVector * HZ.DemonStopAt - Vector3.new(0, 1.5, 0)
 		e.demonPos = (e.from :: Vector3):Lerp(face, k * (0.6 + 0.4 * k))
 	else
 		local hover = o
@@ -1068,8 +1162,18 @@ local function demonStep(e: Entry, t: number, root: BasePart?, dt: number)
 			local cur = e.demonPos or hover
 			e.demonPos = cur:Lerp(hover, math.min(1, dt * 7))
 		end
-		-- бросок, когда игрок подбежал к месту демона (удар придётся на середину плитки)
-		if t >= HZ.DemonMinHover and (pp >= e.p - v * HZ.DemonCharge - 4 or t > 4.5) then
+		-- замах, потом бросок, когда игрок подбежал к месту демона (удар придётся на середину
+		-- плитки, как и раньше без замаха: замах начинается на DemonWindup раньше)
+		local wind = HZ.DemonWindup
+		if
+			not e.windT
+			and t >= HZ.DemonMinHover - wind
+			and (pp >= e.p - v * (HZ.DemonCharge + wind) - 4 or t > 4.5 - wind)
+		then
+			e.windT = t
+			Sfx.play("Fire", { at = e.demonPos, pitch = 0.45, volume = 0.5 })
+		end
+		if e.windT and t >= e.windT + wind then
 			e.chargeT = t
 			e.from = e.demonPos
 			Sfx.play("Fire", { at = e.demonPos, pitch = 0.6, volume = 0.45 })
@@ -1077,23 +1181,46 @@ local function demonStep(e: Entry, t: number, root: BasePart?, dt: number)
 	end
 	local pos = e.demonPos :: Vector3
 	local look = if (head - pos).Magnitude > 0.5 then CFrame.lookAt(pos, head) else CFrame.new(pos)
-	local flap = math.sin(t * (if e.chargeT then 26 else 12)) * 0.6
 	local fade = if t < 0.15 then 1 - t / 0.15 else 0
+	-- замах: 0..1 за DemonWindup (правая лапа назад-вверх), в броске лапа выбрасывается вперёд
+	local wk = if e.windT then math.clamp((t - e.windT) / HZ.DemonWindup, 0, 1) else 0
+	local ck = if e.chargeT then math.clamp((t - e.chargeT) / 0.15, 0, 1) else 0
+	local flare = if e.chargeT then 1 else wk -- вспышка глаз и пламени
+	local idle = math.sin(t * 4) * 0.12
+	-- куда смотрит лапа (от плеча, в осях демона, -Z = к игроку): покой вниз-вперёд, замах
+	-- правой вверх-назад-вбок (кулак у головы), бросок обеими вперёд
+	local armDir = {}
+	for _, sx in { 1, -1 } do
+		local rest = Vector3.new(sx * 0.3, -0.85, -0.45 + (if sx > 0 then idle else -idle))
+		local up = if sx > 0 then Vector3.new(0.55, 0.75, 0.45) else rest
+		local hitDir = Vector3.new(-sx * 0.1, -0.2, -1)
+		armDir[sx] = rest:Lerp(up, wk):Lerp(hitDir, ck * (if sx > 0 then 1 else 0.6)).Unit
+	end
 	for _, r in e.rig do
-		local cf = look * r.off
-		if r.wing then
-			cf = look * CFrame.new(r.wing * 1.4, 1.4, 0.6) * CFrame.Angles(0, r.wing * 0.3, r.wing * flap) * CFrame.new(r.wing * 2.2, 0, 0)
+		local cf
+		if r.arm and not r.flame then
+			-- поворот, который направляет висящую лапу (0, -1, 0) вдоль armDir
+			local dir = armDir[r.arm]
+			local axis = Vector3.new(0, -1, 0):Cross(dir)
+			local rot = if axis.Magnitude > 1e-4
+				then CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(-dir.Y, -1, 1)))
+				else CFrame.identity
+			cf = look * CFrame.new(DEMON_SHOULDER[r.arm]) * rot * r.off
+		else
+			cf = look * r.off
+		end
+		if r.flame then
+			-- язык пламени мерцает (растёт от основания), при замахе вспыхивает выше и светлее
+			local s0 = r.size :: Vector3
+			local k = 1 + 0.18 * math.sin(t * 13 + r.flame * 1.7) + 0.45 * flare
+			r.p.Size = Vector3.new(s0.X, s0.Y * k, s0.Z)
+			cf = cf * CFrame.new(0, s0.Y * (k - 1) / 2, 0)
+			r.p.Color = (r.color :: Color3):Lerp(Color3.new(1, 0.95, 0.75), 0.4 * flare)
+		elseif r.p.Name == "Eye" or r.p.Name == "Mouth" then
+			r.p.Color = (r.color :: Color3):Lerp(Color3.new(1, 1, 1), 0.7 * flare)
 		end
 		r.p.CFrame = cf
 		r.p.Transparency = fade
-	end
-	-- глаза ярче перед броском
-	if not e.chargeT and t > HZ.DemonMinHover - 0.4 then
-		for _, r in e.rig do
-			if r.p.Name == "Eye" then
-				r.p.Color = if math.floor(t * 10) % 2 == 0 then Color3.fromRGB(255, 60, 30) else Color3.fromRGB(255, 240, 60)
-			end
-		end
 	end
 end
 
@@ -1464,7 +1591,7 @@ function Hazards.target(): Entry?
 					return e
 				end
 			elseif e.kind == "Demon" and e.chargeT and e.demonPos and not e.gone then
-				if (e.demonPos - cam).Magnitude < Config.Punch.Reach + 3 then
+				if (e.demonPos - cam).Magnitude < DEMON_PUNCH_DIST then
 					return e
 				end
 			end

@@ -58,6 +58,8 @@ type Run = {
 	jumps: number,
 	actions: number,
 	chain: { string },
+	banked: number, -- деньги, зафиксированные при сбросе множителя (стан, стекло без удара)
+	bankedStuds: number, -- до какого места дороги они уже посчитаны
 	speed: number,
 	t0: number?,
 	fogDelay: number,
@@ -252,6 +254,24 @@ local function publishStyle(run: Run)
 	p:SetAttribute("TR_Actions", run.actions)
 	p:SetAttribute("TR_Mult", Rules.mult(run.actions))
 	p:SetAttribute("TR_Chain", table.concat(run.chain, " + "))
+	p:SetAttribute("TR_Banked", run.banked)
+	p:SetAttribute("TR_BankedStuds", run.bankedStuds)
+end
+
+-- засчитанная дистанция: самая дальняя точка, но не дальше засчитанной плитки (+ запас на её длину)
+local function countedStuds(run: Run): number
+	local landedTile = run.tiles[run.landed]
+	local cap = if landedTile then landedTile.tile.p0 + landedTile.tile.len + 10 else 0
+	return math.min(run.maxP, cap)
+end
+
+-- перед сбросом множителя: уже набранное "метры × множитель" фиксируется и не сгорает,
+-- дальше очки копятся заново с новым множителем
+local function bank(run: Run)
+	local studs = math.max(run.bankedStuds, countedStuds(run))
+	local points = Rules.points(studs) - Rules.points(run.bankedStuds)
+	run.banked += Rules.money(points, Rules.mult(run.actions))
+	run.bankedStuds = studs
 end
 
 -- действие в комбо-цепочке (прыжок, позже: бег по стене, портал, рывок)
@@ -276,6 +296,7 @@ function Runs.resetCombo(p: Player)
 	end
 	local surge = if run.surgeUntil then Config.Surge.Speed else 0
 	local gained = math.max(0, run.speed - surge - run.passive - Config.Move.BaseSpeed)
+	bank(run)
 	run.actions = 0
 	run.jumps = 0
 	run.bonus = gained * Config.Move.StunKeep
@@ -308,14 +329,12 @@ local function endRun(run: Run, reason: string)
 	-- время на раздумья о возрождении в забег не входит
 	local paused = if run.pending then now - run.pending.at else 0
 	local time = if run.t0 then math.max(0, now - run.t0 - paused) else 0
-	-- дистанция: самая дальняя точка, но не дальше засчитанной плитки (+ запас на её длину)
-	local landedTile = run.tiles[run.landed]
-	local cap = if landedTile then landedTile.tile.p0 + landedTile.tile.len + 10 else 0
-	local studs = math.min(run.maxP, cap)
+	local studs = math.max(run.bankedStuds, countedStuds(run))
 	local meters = Rules.meters(studs)
-	local points = Rules.points(studs)
+	-- очки после последнего сброса × текущий множитель + то, что зафиксировано раньше
+	local points = Rules.points(studs) - Rules.points(run.bankedStuds)
 	local mult = Rules.mult(run.actions)
-	local money = math.floor(Rules.money(points, mult) * (1 + run.moneyBoost))
+	local money = math.floor((run.banked + Rules.money(points, mult)) * (1 + run.moneyBoost))
 
 	local result = {
 		reason = reason,
@@ -323,6 +342,7 @@ local function endRun(run: Run, reason: string)
 		meters = meters,
 		points = points,
 		mult = mult,
+		banked = run.banked,
 		money = money,
 		jumps = run.jumps,
 		portals = run.portals,
@@ -338,6 +358,8 @@ local function endRun(run: Run, reason: string)
 		p:SetAttribute("TR_Surge", nil)
 		p:SetAttribute("TR_SurgeUntil", nil)
 		p:SetAttribute("TR_Dist", nil)
+		p:SetAttribute("TR_Banked", nil)
+		p:SetAttribute("TR_BankedStuds", nil)
 		local d = PlayerData.get(p)
 		if d then
 			result.newBestTime = time > d.BestTime
@@ -440,6 +462,8 @@ local function begin(p: Player, startLoc: string?, shared: Source?)
 		jumps = 0,
 		actions = 0,
 		chain = {},
+		banked = 0,
+		bankedStuds = 0,
 		speed = Config.Move.BaseSpeed + Shop.passive(p, "StartSpeed"),
 		t0 = nil,
 		fogDelay = 0,
@@ -668,6 +692,7 @@ local function crossPortal(run: Run, now: number)
 	if punched then
 		Runs.addAction(p, "Portal Punch")
 	else
+		bank(run)
 		run.actions = 0
 		table.clear(run.chain)
 		publishStyle(run)

@@ -10,6 +10,7 @@
 --   game.ServerStorage.TR_Dev:Invoke("hop", 3)            -- поставить игрока на плитку 3
 --   game.ServerStorage.TR_Dev:Invoke("auto", true)        -- автопилот (клиент сам бежит и прыгает)
 --   game.ServerStorage.TR_Dev:Invoke("state")             -- атрибуты игрока
+--   game.ServerStorage.TR_Dev:Invoke("stun")              -- сброс комбо как при стане (тест денег)
 --   game.ServerStorage.TR_Dev:Invoke("stop")              -- закончить забег
 --   game.ServerStorage.TR_Dev:Invoke("kind", "Lamp")      -- в школе только эта опасность (Locker / Lamp)
 --   game.ServerStorage.TR_Dev:Invoke("ghost", true)       -- показать свою копию-призрака рядом (тест пати)
@@ -102,6 +103,9 @@ function DevHook.init(_, services)
 			return "ok"
 		elseif cmd == "ghost" then
 			p:SetAttribute("TR_DevGhost", a == true)
+			return "ok"
+		elseif cmd == "stun" then
+			Runs.resetCombo(p)
 			return "ok"
 		elseif cmd == "stop" then
 			Runs.stop(p, "fall")

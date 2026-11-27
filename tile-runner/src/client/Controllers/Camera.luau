@@ -81,6 +81,10 @@ local function showBody()
 			elseif string.find(d.Name, "Hand") then
 				near = math.clamp(1 - ((d.Position - cam).Magnitude - 0.85) / 0.35, 0, 1)
 			end
+			-- на скольжении таз выезжает вперёд камеры и лёг бы на спидометр
+			if d.Name == "LowerTorso" and State.sliding() then
+				near = 1
+			end
 			d.LocalTransparencyModifier = near
 		end
 	end

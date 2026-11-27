@@ -140,11 +140,18 @@ local function airPose(): { [string]: CFrame }
 	}
 end
 
+-- скольжение: ноги уходят влево (сдвиг SLIDE_X и разворот SLIDE_YAW), чтобы не лежать на спидометре
+local SLIDE_YAW = 30
+local SLIDE_X = -2.1
 local function slidePose(t: number): { [string]: CFrame }
 	-- лёгкое покачивание, чтобы не было «статуи»
 	local wob = math.sin(t * 22) * rad(1.5)
+	local lp = Players.LocalPlayer
 	return {
-		Root = CFrame.new(0, -2.05, 0.3) * CFrame.Angles(rad(62) + wob, rad(8), -rad(6)),
+		-- корпус развёрнут вбок (SLIDE_YAW), чтобы ноги уходили в левый угол, а не на спидометр
+		Root = CFrame.new(lp:GetAttribute("TR_DevSlideX") or SLIDE_X, -2.05, 0.3)
+			* CFrame.Angles(0, rad(lp:GetAttribute("TR_DevSlideYaw") or SLIDE_YAW), 0)
+			* CFrame.Angles(rad(62) + wob, rad(8), -rad(6)),
 		Waist = CFrame.Angles(-rad(26), -rad(6), 0),
 		Neck = CFrame.Angles(-rad(28), 0, 0),
 		-- правая нога вытянута вперёд, левая подогнута под себя

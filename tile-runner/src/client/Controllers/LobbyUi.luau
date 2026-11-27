@@ -23,6 +23,9 @@ local moneyLabel: TextLabel
 local bestLabel: TextLabel
 local autoButton: TextButton
 local results: Frame
+-- итоги в своём слое поверх всего лобби (магазин, пати): затемнение под окном ловит клики
+local resultsGui: Frame
+local resultsDim: Frame
 local settings: Frame
 local toggles: { [string]: TextButton } = {}
 
@@ -85,6 +88,25 @@ local function build()
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		DisplayOrder = 5,
 		Parent = player:WaitForChild("PlayerGui"),
+	})
+	resultsGui = Ui.screen({
+		Name = "TR_Results",
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 20,
+		Parent = player:WaitForChild("PlayerGui"),
+	})
+	resultsDim = Ui.new("TextButton", {
+		Name = "Dim",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 0.45,
+		Text = "",
+		AutoButtonColor = false,
+		Visible = false,
+		ZIndex = 1,
+		Parent = resultsGui,
 	})
 	lobbyRoot = Ui.new(
 		"Frame",
@@ -271,7 +293,7 @@ local function build()
 	end
 	task.spawn(function()
 		while gui.Parent do
-			keys.Visible = not State.touchMode
+			keys.Visible = not State.touchMode and not (results and results.Parent)
 			task.wait(1)
 		end
 	end)
@@ -321,11 +343,27 @@ local function nextGoal(): (string?, number?)
 	return best, bestPrice
 end
 
-local function runAgain()
+-- пока открыты итоги, BEGIN и подсказки клавиш спрятаны, остальное лобби под затемнением
+local function setResultsOpen(open: boolean)
+	resultsDim.Visible = open
+	for _, name in { "Begin", "Keys" } do
+		local g = lobbyRoot:FindFirstChild(name)
+		if g then
+			(g :: GuiObject).Visible = not open and not (name == "Keys" and State.touchMode)
+		end
+	end
+end
+
+local function closeResults()
 	if results then
 		results:Destroy()
 		results = nil :: any
 	end
+	setResultsOpen(false)
+end
+
+local function runAgain()
+	closeResults()
 	Net.event("Begin"):FireServer()
 end
 
@@ -333,15 +371,16 @@ local function showResults(r)
 	if results then
 		results:Destroy()
 	end
+	setResultsOpen(true)
 	results = Ui.new("Frame", {
 		Name = "Results",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.47),
 		Size = UDim2.fromOffset(460, 500),
 		BackgroundColor3 = C.Panel,
-		BackgroundTransparency = 0.08,
+		BackgroundTransparency = 0.02,
 		ZIndex = 10,
-		Parent = gui,
+		Parent = resultsGui,
 	})
 	Ui.corner(results, 18)
 	Ui.stroke(results, 3, C.Gold)
@@ -379,7 +418,11 @@ local function showResults(r)
 	local rows = {
 		{ "Time", Rules.formatTime(r.time) .. (if r.newBestTime then "  NEW!" else "") },
 		{ "Distance", r.meters .. " m" .. (if r.newBestDist then "  NEW!" else "") },
-		{ "Points × Style", string.format("%d × %.1f", r.points, r.mult) },
+		{
+			"Points × Style",
+			string.format("%d × %.1f", r.points, r.mult)
+				.. (if (r.banked or 0) > 0 then string.format(" + $%d", r.banked) else ""),
+		},
 	}
 	for i, row in rows do
 		local y = 92 + (i - 1) * 40
@@ -468,10 +511,7 @@ local function showResults(r)
 		ZIndex = 11,
 		Parent = results,
 	}, Color3.fromRGB(170, 175, 190))
-	local box = results
-	lobby.Activated:Connect(function()
-		box:Destroy()
-	end)
+	lobby.Activated:Connect(closeResults)
 	local sc = Ui.new("UIScale", { Scale = 0.6, Parent = results })
 	TweenService
 		:Create(
@@ -488,8 +528,7 @@ function LobbyUi.start()
 	local function refreshVisible()
 		lobbyRoot.Visible = not State.onTrack()
 		if State.onTrack() and results then
-			results:Destroy()
-			results = nil :: any
+			closeResults()
 		end
 	end
 	player:GetAttributeChangedSignal("TR_State"):Connect(refreshVisible)
