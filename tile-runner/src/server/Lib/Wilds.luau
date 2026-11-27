@@ -382,11 +382,14 @@ end
 
 local CEIL_Y = 64 -- свод
 local WALL_X = ROAD + 58 -- стены пещеры
-local LIME = Color3.fromRGB(238, 230, 210) -- верх сталагмита (светлый, контрастный)
-local LIME2 = Color3.fromRGB(226, 216, 194)
-local STONE = Color3.fromRGB(196, 180, 160)
-local STONE2 = Color3.fromRGB(150, 134, 124)
-local CAVE_ROCK = Color3.fromRGB(128, 118, 132)
+-- верх плиток тёплый песочный с бирюзовой кромкой: не сливается с сиреневыми стенами и
+-- сталагмитами (возврат ПМ 26.11: белые плитки терялись среди белого декора)
+local LIME = Color3.fromRGB(248, 210, 128)
+local LIME2 = Color3.fromRGB(240, 196, 112)
+local CAVE_RIM = Color3.fromRGB(80, 230, 255)
+local STONE = Color3.fromRGB(128, 110, 140) -- тело плитки и декор темнее верха
+local STONE2 = Color3.fromRGB(92, 80, 108)
+local CAVE_ROCK = Color3.fromRGB(100, 90, 116)
 local CRYSTAL = {
 	Color3.fromRGB(180, 120, 255),
 	Color3.fromRGB(100, 230, 255),
@@ -427,6 +430,16 @@ local function caveTile(ctx, K)
 	local w, l = tile.width, tile.len
 	part.Color = LIME:Lerp(LIME2, rng:NextNumber())
 	part.Material = Enum.Material.Limestone
+	-- яркая кромка по краю верха
+	for _, e in { { 0, l / 2 - 0.2, w, 0.4 }, { 0, -l / 2 + 0.2, w, 0.4 }, { w / 2 - 0.2, 0, 0.4, l }, { -w / 2 + 0.2, 0, 0.4, l } } do
+		K.deco(ctx, {
+			Name = "TopRim",
+			Size = Vector3.new(e[3], 0.26, e[4]),
+			CFrame = part.CFrame * CFrame.new(e[1], T / 2 + 0.03, e[2]),
+			Color = CAVE_RIM,
+			Material = Enum.Material.Neon,
+		})
+	end
 	-- тело сталагмита: книзу шире и темнее, уходит в реку
 	local y = -T / 2
 	for k, b in {

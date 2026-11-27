@@ -307,7 +307,7 @@ local function cave(m: Model, p0: number, len: number, rng: Random, ghost: (Base
 		local l = rng:NextNumber(10, 24)
 		local w = rng:NextNumber(13, 22)
 		local x = rng:NextNumber(-(ROAD - w / 2), ROAD - w / 2)
-		ghost(part(m, Vector3.new(w, 26, l), x, -13, pp + l / 2, { Color = Color3.fromRGB(226, 214, 192), Material = Enum.Material.Limestone }), pp)
+		ghost(part(m, Vector3.new(w, 26, l), x, -13, pp + l / 2, { Color = Color3.fromRGB(244, 204, 120), Material = Enum.Material.Limestone }), pp) -- песочный верх, как у плиток
 		pp += l + rng:NextNumber(5, 8)
 	end
 end

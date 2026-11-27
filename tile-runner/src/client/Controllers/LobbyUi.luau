@@ -10,6 +10,7 @@ local Ui = require(script.Parent.Parent.Ui)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Net = require(Shared.Net)
 local Rules = require(Shared.Rules)
+local Config = require(Shared.Config)
 
 local LobbyUi = {}
 
@@ -302,6 +303,32 @@ local REASONS = {
 	left = "Run ended",
 }
 
+-- ближайшая некупленная покупка (способности и уровни улучшений, без расходников): (название, цена)
+local function nextGoal(): (string?, number?)
+	local best, bestPrice = nil, nil
+	for _, item in Config.Shop.Items do
+		local have = player:GetAttribute("TR_S_" .. item.id) or 0
+		local price = nil
+		if item.kind == "ability" then
+			price = if have >= 1 then nil else item.price
+		elseif item.kind == "passive" then
+			price = item.prices[have + 1]
+		end
+		if price and (not bestPrice or price < bestPrice) then
+			best, bestPrice = item.title, price
+		end
+	end
+	return best, bestPrice
+end
+
+local function runAgain()
+	if results then
+		results:Destroy()
+		results = nil :: any
+	end
+	Net.event("Begin"):FireServer()
+end
+
 local function showResults(r)
 	if results then
 		results:Destroy()
@@ -309,8 +336,8 @@ local function showResults(r)
 	results = Ui.new("Frame", {
 		Name = "Results",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(440, 400),
+		Position = UDim2.fromScale(0.5, 0.47),
+		Size = UDim2.fromOffset(460, 500),
 		BackgroundColor3 = C.Panel,
 		BackgroundTransparency = 0.08,
 		ZIndex = 10,
@@ -318,26 +345,47 @@ local function showResults(r)
 	})
 	Ui.corner(results, 18)
 	Ui.stroke(results, 3, C.Gold)
-	Ui.new("UISizeConstraint", { MaxSize = Vector2.new(440, 400), Parent = results })
+	Ui.new("UISizeConstraint", { MaxSize = Vector2.new(460, 500), Parent = results })
 	Ui.label({
-		Position = UDim2.fromOffset(20, 16),
-		Size = UDim2.new(1, -40, 0, 34),
+		Position = UDim2.fromOffset(20, 14),
+		Size = UDim2.new(1, -40, 0, 32),
 		Text = REASONS[r.reason] or "Run ended",
 		TextColor3 = C.Red,
 		ZIndex = 11,
 		Parent = results,
 	})
+	-- рекорд: крупно NEW RECORD!, иначе лучший результат мелко
+	local record = r.newBestTime or r.newBestDist
+	local recLabel = Ui.label({
+		Position = UDim2.fromOffset(20, 50),
+		Size = UDim2.new(1, -40, 0, if record then 34 else 22),
+		Font = if record then Enum.Font.GothamBlack else Enum.Font.GothamBold,
+		Text = if record
+			then "NEW RECORD!"
+			else string.format(
+				"Best: %s   %d m",
+				Rules.formatTime(player:GetAttribute("TR_BestTime") or 0),
+				player:GetAttribute("TR_BestDist") or 0
+			),
+		TextColor3 = if record then C.Gold else C.Dim,
+		ZIndex = 11,
+		Parent = results,
+	})
+	if record then
+		Ui.stroke(recLabel, 2)
+		local rs = Ui.new("UIScale", { Parent = recLabel })
+		TweenService:Create(rs, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.08 }):Play()
+	end
 	local rows = {
-		{ "Time", Rules.formatTime(r.time) .. (if r.newBestTime then "  NEW BEST!" else "") },
-		{ "Distance", r.meters .. " m" .. (if r.newBestDist then "  NEW BEST!" else "") },
-		{ "Jumps", tostring(r.jumps) },
+		{ "Time", Rules.formatTime(r.time) .. (if r.newBestTime then "  NEW!" else "") },
+		{ "Distance", r.meters .. " m" .. (if r.newBestDist then "  NEW!" else "") },
 		{ "Points × Style", string.format("%d × %.1f", r.points, r.mult) },
 	}
 	for i, row in rows do
-		local y = 66 + (i - 1) * 46
+		local y = 92 + (i - 1) * 40
 		Ui.label({
 			Position = UDim2.fromOffset(28, y),
-			Size = UDim2.new(0.5, -28, 0, 30),
+			Size = UDim2.new(0.5, -28, 0, 28),
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Font = Enum.Font.GothamBold,
 			TextColor3 = C.Dim,
@@ -347,17 +395,17 @@ local function showResults(r)
 		})
 		Ui.label({
 			Position = UDim2.new(0.4, 0, 0, y),
-			Size = UDim2.new(0.6, -28, 0, 30),
+			Size = UDim2.new(0.6, -28, 0, 28),
 			TextXAlignment = Enum.TextXAlignment.Right,
 			Text = row[2],
-			TextColor3 = if string.find(row[2], "NEW BEST") then C.Gold else C.Text,
+			TextColor3 = if string.find(row[2], "NEW!") then C.Gold else C.Text,
 			ZIndex = 11,
 			Parent = results,
 		})
 	end
 	Ui.label({
-		Position = UDim2.fromOffset(20, 252),
-		Size = UDim2.new(1, -40, 0, 50),
+		Position = UDim2.fromOffset(20, 214),
+		Size = UDim2.new(1, -40, 0, 46),
 		Text = "+ $" .. r.money .. (if (r.moneyBoost or 0) > 0
 			then string.format("  (+%d%%)", math.floor(r.moneyBoost * 100 + 0.5))
 			else ""),
@@ -365,16 +413,63 @@ local function showResults(r)
 		ZIndex = 11,
 		Parent = results,
 	})
-	local ok = button({
+	-- полоса до ближайшей покупки: зачем бежать ещё раз
+	local goal, price = nextGoal()
+	if goal and price then
+		local money = player:GetAttribute("TR_Money") or 0
+		local k = math.clamp(money / price, 0, 1)
+		local bar = Ui.new("Frame", {
+			Position = UDim2.fromOffset(28, 296),
+			Size = UDim2.new(1, -56, 0, 16),
+			BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 0.4,
+			ZIndex = 11,
+			Parent = results,
+		})
+		Ui.corner(bar, 8)
+		local fill = Ui.new("Frame", {
+			Size = UDim2.fromScale(math.max(k, 0.03), 1),
+			BackgroundColor3 = if k >= 1 then C.Green else Color3.fromRGB(110, 200, 255),
+			ZIndex = 12,
+			Parent = bar,
+		})
+		Ui.corner(fill, 8)
+		Ui.label({
+			Position = UDim2.fromOffset(28, 268),
+			Size = UDim2.new(1, -56, 0, 24),
+			Font = Enum.Font.GothamBold,
+			Text = if k >= 1
+				then string.format("%s: you can buy it in the SHOP!", goal)
+				else string.format("%s: $%d more", goal, price - money),
+			TextColor3 = if k >= 1 then C.Green else C.Text,
+			ZIndex = 11,
+			Parent = results,
+		})
+	end
+	-- главная кнопка: сразу новый забег (пробел или Enter); маленькая: в лобби
+	local again = button({
+		Name = "RunAgain",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -18),
-		Size = UDim2.fromOffset(220, 64),
-		Text = "CONTINUE",
+		Position = UDim2.new(0.5, 0, 1, -78),
+		Size = UDim2.fromOffset(300, 78),
+		Text = "RUN AGAIN",
 		ZIndex = 11,
 		Parent = results,
 	}, C.Gold)
+	local as = Ui.new("UIScale", { Parent = again })
+	TweenService:Create(as, TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.05 }):Play()
+	again.Activated:Connect(runAgain)
+	local lobby = button({
+		Name = "ToLobby",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -18),
+		Size = UDim2.fromOffset(150, 46),
+		Text = "Lobby",
+		ZIndex = 11,
+		Parent = results,
+	}, Color3.fromRGB(170, 175, 190))
 	local box = results
-	ok.Activated:Connect(function()
+	lobby.Activated:Connect(function()
 		box:Destroy()
 	end)
 	local sc = Ui.new("UIScale", { Scale = 0.6, Parent = results })
@@ -404,11 +499,16 @@ function LobbyUi.start()
 		if processed then
 			return
 		end
-		if
-			input.KeyCode == Enum.KeyCode.Return
-			and not State.onTrack()
-			and not (results and results.Parent)
-		then
+		if State.onTrack() then
+			return
+		end
+		local k = input.KeyCode
+		if results and results.Parent then
+			-- на итогах пробел или Enter = ещё раз
+			if k == Enum.KeyCode.Space or k == Enum.KeyCode.Return then
+				runAgain()
+			end
+		elseif k == Enum.KeyCode.Return then
 			Net.event("Begin"):FireServer()
 		end
 	end)

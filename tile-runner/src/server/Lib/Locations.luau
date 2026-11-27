@@ -3099,7 +3099,7 @@ end
 
 function EDGE.Cave(ctx: Ctx, x: number, p: number)
 	-- сталагмит из воды: три яруса, светлый известняк; иногда с кристаллом
-	local c = Color3.fromRGB(214, 204, 196)
+	local c = Color3.fromRGB(128, 112, 146) -- темнее песочного верха плиток
 	edgePost(ctx, x, p, Wilds.RIVER_Y - 1, -2, 2.2, { Color = c, Material = Enum.Material.Limestone })
 	edgePost(ctx, x, p, -2, 0.8, 1.6, { Color = c, Material = Enum.Material.Limestone })
 	edgePost(ctx, x, p, 0.8, 2.6, 0.9, { Color = c, Material = Enum.Material.Limestone })

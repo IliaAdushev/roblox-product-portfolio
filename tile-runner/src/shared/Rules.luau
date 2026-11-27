@@ -16,7 +16,12 @@ function Rules.fogSpeed(t: number): number
 end
 
 function Rules.mult(actions: number): number
-	return 1 + actions * Config.Style.MultPerAction
+	local st = Config.Style
+	local raw = 1 + actions * st.MultPerAction
+	if raw <= st.SoftCap then
+		return raw
+	end
+	return st.SoftCap + (raw - st.SoftCap) * st.SoftSlope
 end
 
 function Rules.rank(mult: number)

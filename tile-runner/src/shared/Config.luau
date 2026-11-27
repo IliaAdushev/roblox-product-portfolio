@@ -74,6 +74,10 @@ Config.Fog = {
 -- Стиль и комбо (как в Tony Hawk: «очки × множитель», цепочка через «+»)
 Config.Style = {
 	MultPerAction = 0.1, -- каждое действие в цепочке поднимает множитель
+	-- после SoftCap множитель растёт медленнее (×SoftSlope): короткие забеги окупаются, а длинные
+	-- выгоднее, но не в разы (27.11: 35 с ≈ $2000, 80 с ≈ в 4 раза больше)
+	SoftCap = 3,
+	SoftSlope = 0.25,
 	ChainShown = 6, -- сколько последних действий показывать в строке
 	-- ранг как в Devil May Cry: от серой D до золотой SSS
 	Ranks = {
@@ -81,9 +85,10 @@ Config.Style = {
 		{ name = "C", min = 1.5, color = Color3.fromRGB(120, 200, 255), title = "Cool" },
 		{ name = "B", min = 2, color = Color3.fromRGB(110, 230, 140), title = "Bravo" },
 		{ name = "A", min = 3, color = Color3.fromRGB(255, 220, 90), title = "Awesome" },
-		{ name = "S", min = 4, color = Color3.fromRGB(255, 160, 60), title = "Stylish" },
-		{ name = "SS", min = 5.5, color = Color3.fromRGB(255, 90, 90), title = "Sensational" },
-		{ name = "SSS", min = 7, color = Color3.fromRGB(255, 200, 40), title = "Smokin' Style" },
+		-- верхние ранги ниже, потому что множитель после 3 растёт медленнее (S ~45 действий, SSS ~100)
+		{ name = "S", min = 3.6, color = Color3.fromRGB(255, 160, 60), title = "Stylish" },
+		{ name = "SS", min = 4.2, color = Color3.fromRGB(255, 90, 90), title = "Sensational" },
+		{ name = "SSS", min = 5, color = Color3.fromRGB(255, 200, 40), title = "Smokin' Style" },
 	},
 }
 
@@ -292,7 +297,7 @@ Config.Shop = {
 			id = "StartSpeed",
 			kind = "passive",
 			title = "Fast Start",
-			desc = "+6 km/h at the start of a run",
+			desc = "", -- пишется ниже из per (в цифрах спидометра)
 			prices = { 4500, 5600, 7700 },
 			per = 2,
 		},
@@ -308,7 +313,7 @@ Config.Shop = {
 			id = "Boost",
 			kind = "consumable",
 			title = "Speed Boost",
-			desc = "+18 km/h right now (F), one per run",
+			desc = "", -- пишется ниже из BoostSpeed (в цифрах спидометра)
 			price = 1200,
 		},
 		{
@@ -332,10 +337,19 @@ Config.Shop = {
 	ReviveRobux = 15,
 }
 
+-- описания прибавки скорости в тех же цифрах, что спидометр (настоящая × ShownMult)
+for _, item in Config.Shop.Items do
+	if item.id == "StartSpeed" then
+		item.desc = string.format("+%d km/h at the start of a run", item.per * Config.Move.ShownMult)
+	elseif item.id == "Boost" then
+		item.desc = string.format("+%d km/h right now (F), one per run", Config.Shop.BoostSpeed * Config.Move.ShownMult)
+	end
+end
+
 -- Экономика: деньги = очки за дистанцию × множитель стиля
 Config.Economy = {
 	StudsPerMeter = 3.5,
-	PointsPerMeter = 1,
+	PointsPerMeter = 2, -- было 1: вместе с медленным множителем короткие забеги окупаются (27.11)
 }
 
 -- Таблицы лидеров: по времени забега (рекорд), глобальная и среди друзей

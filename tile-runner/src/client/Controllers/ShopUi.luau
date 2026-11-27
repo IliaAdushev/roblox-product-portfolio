@@ -42,11 +42,18 @@ local pending: { id: string, at: number }? = nil
 local LOOK = {
 	DoubleJump = { icon = "2x", color = Color3.fromRGB(110, 200, 255) },
 	Dash = { icon = "»", color = Color3.fromRGB(255, 150, 90) },
-	StartSpeed = { icon = "+6", color = Color3.fromRGB(120, 230, 150) },
+	StartSpeed = { icon = "+?", color = Color3.fromRGB(120, 230, 150) }, -- цифра ниже из Config
 	MoneyBoost = { icon = "$", color = C.Gold },
 	Boost = { icon = "⚡", color = Color3.fromRGB(200, 160, 255) },
 	Revive = { icon = "♥", color = Color3.fromRGB(255, 100, 120) },
 }
+
+-- значок Fast Start: прибавка за уровень в цифрах спидометра
+for _, item in Config.Shop.Items do
+	if item.id == "StartSpeed" then
+		LOOK.StartSpeed.icon = "+" .. tostring(item.per * Config.Move.ShownMult)
+	end
+end
 
 local function button(props: { [string]: any }, color: Color3): TextButton
 	local b = Ui.new("TextButton", {
@@ -551,24 +558,38 @@ function ShopUi.start()
 		BackgroundTransparency = 0,
 		BackgroundColor3 = C.Gold,
 		TextColor3 = Color3.fromRGB(25, 25, 30),
-		Text = "NEW",
+		Text = "!",
 		Visible = false,
 		Parent = shopButton,
 	})
 	Ui.corner(badge, 10)
-	-- «NEW», если хватает денег хоть на что-то
+	-- «!» мигает, если хватает денег на способность или уровень улучшения (расходники не в счёт:
+	-- на них хватает почти всегда, и метка висела бы всегда)
+	local blink = TweenService:Create(
+		badge,
+		TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ BackgroundColor3 = Color3.fromRGB(255, 90, 60) }
+	)
 	local function badgeRefresh()
 		local money = player:GetAttribute("TR_Money") or 0
 		local any = false
 		for _, item in SH.Items do
 			local price = priceOf(item, count(item.id))
-			if price and money >= price then
+			if item.kind ~= "consumable" and price and money >= price then
 				any = true
 			end
 		end
 		badge.Visible = any
+		if any then
+			blink:Play()
+		else
+			blink:Cancel()
+		end
 	end
 	player:GetAttributeChangedSignal("TR_Money"):Connect(badgeRefresh)
+	for _, item in SH.Items do
+		player:GetAttributeChangedSignal("TR_S_" .. item.id):Connect(badgeRefresh)
+	end
 	badgeRefresh()
 	shopButton.Activated:Connect(open)
 	buildPanel()
