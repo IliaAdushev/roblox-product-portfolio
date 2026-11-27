@@ -124,12 +124,33 @@ local function moveModel(mm: Moving, x: number, y: number, p: number)
 	mm.m:PivotTo(at(x, y, p) * mm.rot * mm.k)
 end
 
+-- контейнеры яркие (блочный стиль, 28.11): тёмные вагоны на светлом дне выглядели дырой
 local CONTAINER_COLORS = {
-	Color3.fromRGB(70, 75, 85),
-	Color3.fromRGB(40, 90, 150),
-	Color3.fromRGB(150, 60, 40),
-	Color3.fromRGB(60, 120, 70),
+	Color3.fromRGB(245, 130, 40),
+	Color3.fromRGB(50, 132, 232),
+	Color3.fromRGB(224, 62, 52),
+	Color3.fromRGB(72, 182, 92),
+	Color3.fromRGB(250, 200, 40),
 }
+
+-- вагон из модели: рёбра светлее корпуса, рамка белая, без металла (плоские цвета)
+local function brightWagon(m: Model, body: Color3)
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then
+			local n = d.Name
+			if string.sub(n, 1, 4) == "Rib_" then
+				d.Color = body:Lerp(Color3.new(1, 1, 1), 0.35)
+			elseif string.sub(n, 1, 5) == "Rail_" or string.sub(n, 1, 7) == "Chrome_" then
+				d.Color = Color3.fromRGB(240, 240, 244)
+			elseif string.sub(n, 1, 5) == "Dark_" then
+				d.Color = Color3.fromRGB(70, 74, 86)
+			end
+			if d.Material == Enum.Material.Metal then
+				d.Material = Enum.Material.SmoothPlastic
+			end
+		end
+	end
+end
 
 -- красная рамка зоны удара (sx поперёк, sp вдоль дорожки) и «!» над ней
 local function warning(e: Entry, sx: number, sp: number, y: number, cx: number?)
@@ -790,24 +811,50 @@ local function build(part: BasePart): Entry
 		warning(e, e.w, 4.5, 0.1)
 		-- дерево стоит у края плитки на своём пне из оврага и падает поперёк неё
 		local L = e.w + 14
+		-- блочный стиль (28.11): квадратный ствол со студами и жёлтыми полосами (опасность видна
+		-- на фоне леса), крона из кубов, как у деревьев фона
 		local trunk = newPart(part, {
 			Name = "TreeTrunk",
-			Shape = Enum.PartType.Cylinder,
 			Size = Vector3.new(L, 2.6, 2.6),
-			Color = Color3.fromRGB(104, 72, 46),
-			Material = Enum.Material.Wood,
+			Color = Color3.fromRGB(150, 96, 52),
 		})
+		for _, face in { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Top, Enum.NormalId.Bottom } do
+			local tex = Instance.new("Texture")
+			tex.Texture = STUD_TEX
+			tex.Face = face
+			tex.StudsPerTileU = 1
+			tex.StudsPerTileV = 1
+			tex.Color3 = Color3.fromRGB(80, 50, 26)
+			tex.Transparency = 0.35
+			tex.Parent = trunk
+		end
 		table.insert(e.body, trunk)
+		-- полосы на стволе: те же «листья» (место по Ox/Oy/Oz), просто кольца вокруг ствола
+		for _, y in { L * 0.3, L * 0.5, L * 0.7 } do
+			local band = newPart(part, {
+				Name = "TreeLeaves",
+				Size = Vector3.new(2.9, 0.9, 2.9),
+				Color = Color3.fromRGB(255, 204, 40),
+			})
+			band:SetAttribute("Oy", y)
+			table.insert(e.body, band)
+		end
 		local rng = Random.new(e.index * 17)
-		for k, o in { Vector3.new(0, 1, 0), Vector3.new(2.6, -1.6, 1.2), Vector3.new(-2.4, -1.2, -1.4), Vector3.new(0.4, -3.6, 0) } do
-			local d = if k == 1 then 9 else rng:NextNumber(6, 7.5)
+		for k, o in { Vector3.new(0, 1, 0), Vector3.new(2.8, -1.6, 1.4), Vector3.new(-2.6, -1.2, -1.4), Vector3.new(0.4, -3.4, 0), Vector3.new(0, 4.2, 0) } do
+			local d = if k == 1 then 8.5 elseif k == 5 then 4.6 else rng:NextNumber(5.4, 6.8)
 			local leaf = newPart(part, {
 				Name = "TreeLeaves",
-				Shape = Enum.PartType.Ball,
 				Size = Vector3.new(d, d, d),
-				Color = Color3.fromRGB(70, 160, 64):Lerp(Color3.fromRGB(120, 190, 76), rng:NextNumber()),
-				Material = Enum.Material.Grass,
+				Color = Color3.fromRGB(78, 176, 64):Lerp(Color3.fromRGB(132, 206, 80), rng:NextNumber()),
 			})
+			local tex = Instance.new("Texture")
+			tex.Texture = STUD_TEX
+			tex.Face = Enum.NormalId.Top
+			tex.StudsPerTileU = 2
+			tex.StudsPerTileV = 2
+			tex.Color3 = leaf.Color:Lerp(Color3.new(0, 0, 0), 0.45)
+			tex.Transparency = 0.35
+			tex.Parent = leaf
 			leaf:SetAttribute("Ox", o.X)
 			leaf:SetAttribute("Oy", L + o.Y)
 			leaf:SetAttribute("Oz", o.Z)
@@ -818,8 +865,7 @@ local function build(part: BasePart): Entry
 			Name = "TreeStump",
 			Size = Vector3.new(3.6, 27, 3.6),
 			CFrame = at(xb, 1.4 - 13.5, e.p),
-			Color = Color3.fromRGB(88, 60, 38),
-			Material = Enum.Material.Wood,
+			Color = Color3.fromRGB(122, 80, 44),
 		})
 	elseif e.kind == "Stalactite" then
 		local d = HZ.StalactiteRadius * 2
@@ -888,11 +934,10 @@ local function build(part: BasePart): Entry
 			for _, role in { "Body", "WingL", "WingR", "Eyes" } do
 				local bp = newPart(part, {
 					Name = "Bat" .. role,
-					Shape = if role == "Body" then Enum.PartType.Ball else Enum.PartType.Block,
 					Size = if role == "Body"
-						then Vector3.new(1.2, 1.2, 1.2)
+						then Vector3.new(1.2, 1.1, 1.3) -- блок, а не шар (блочный стиль)
 						elseif role == "Eyes" then Vector3.new(0.6, 0.16, 0.1)
-						else Vector3.new(1.9, 0.12, 1),
+						else Vector3.new(1.9, 0.22, 1),
 					Color = if role == "Eyes"
 						then Color3.fromRGB(255, 50, 40)
 						elseif role == "Body" then Color3.fromRGB(64, 46, 76)
@@ -941,12 +986,13 @@ local function build(part: BasePart): Entry
 		local rng = Random.new(e.index)
 		local okModels = Models.has("TrainLoco") and Models.has("TrainWagon")
 		for k, len in (if okModels then HZ.TrainCars else {}) do
-			addModel(e, if k == 1 then "TrainLoco" else "TrainWagon", rot, {
+			local color = if k == 1 then nil else CONTAINER_COLORS[rng:NextInteger(1, #CONTAINER_COLORS)]
+			if addModel(e, if k == 1 then "TrainLoco" else "TrainWagon", rot, {
 				size = Vector3.new(len, TRAIN_H, HZ.TrainWidth),
-				color = if k == 1
-					then nil
-					else CONTAINER_COLORS[rng:NextInteger(1, #CONTAINER_COLORS)],
-			}, len)
+				color = color,
+			}, len) and color then
+				brightWagon(e.models[#e.models].m, color)
+			end
 		end
 		if okModels then
 			return e
@@ -955,8 +1001,7 @@ local function build(part: BasePart): Entry
 			local car = newPart(part, {
 				Name = "TrainCar",
 				Size = Vector3.new(len, TRAIN_H, HZ.TrainWidth),
-				Color = if k == 1 then Color3.fromRGB(170, 40, 30) else Color3.fromRGB(70, 75, 85),
-				Material = Enum.Material.Metal,
+				Color = if k == 1 then Color3.fromRGB(170, 40, 30) else CONTAINER_COLORS[rng:NextInteger(1, #CONTAINER_COLORS)],
 			})
 			table.insert(e.body, car)
 		end

@@ -122,12 +122,12 @@ local function hell(m: Model, p0: number, len: number, rng: Random, ghost: (Base
 			part(m, Vector3.new(len + 12, h, row[4]), s * row[1], LAVA_Y - 2 + h / 2, pc, {
 				Class = "WedgePart",
 				Color = if k == 1 then Color3.fromRGB(118, 56, 44) else Color3.fromRGB(96, 48, 42),
-				Material = Enum.Material.Basalt,
+				Material = Enum.Material.SmoothPlastic,
 				Rot = CFrame.Angles(0, s * math.rad(90), 0),
 			})
 			part(m, Vector3.new(row[4] * 0.8, h, len + 12), s * (row[1] + row[4] * 0.85), LAVA_Y - 2 + h / 2, pc, {
 				Color = if k == 1 then Color3.fromRGB(118, 56, 44) else Color3.fromRGB(96, 48, 42),
-				Material = Enum.Material.Basalt,
+				Material = Enum.Material.SmoothPlastic,
 			})
 		end
 		-- плато у дороги
@@ -136,7 +136,7 @@ local function hell(m: Model, p0: number, len: number, rng: Random, ghost: (Base
 			local h = rng:NextNumber(6, 34)
 			part(m, Vector3.new(w, h + 6, rng:NextNumber(14, 34)), s * (ROAD + 18 + w / 2 + rng:NextNumber(0, 70)), LAVA_Y - 6 + (h + 6) / 2, p0 + rng:NextNumber(0, len), {
 				Color = Color3.fromRGB(104, 48, 38),
-				Material = Enum.Material.Basalt,
+				Material = Enum.Material.SmoothPlastic,
 				Rot = CFrame.Angles(0, rng:NextNumber(-0.4, 0.4), 0),
 			})
 		end
@@ -168,12 +168,15 @@ end
 local ASPHALT_Y = Config.Locations.Parking.GroundY
 local SIDEWALK_X = ROAD + 34
 local HOUSE_X = ROAD + 52
+-- дома как в Locations (блочный стиль, 28.11): плоские яркие цвета
 local BRICK = {
-	Color3.fromRGB(142, 90, 70),
-	Color3.fromRGB(120, 70, 58),
-	Color3.fromRGB(168, 120, 92),
-	Color3.fromRGB(180, 164, 140),
-	Color3.fromRGB(150, 156, 160),
+	Color3.fromRGB(240, 112, 92),
+	Color3.fromRGB(255, 196, 80),
+	Color3.fromRGB(110, 190, 240),
+	Color3.fromRGB(130, 206, 120),
+	Color3.fromRGB(242, 150, 196),
+	Color3.fromRGB(244, 240, 230),
+	Color3.fromRGB(176, 140, 236),
 }
 local BUS = {
 	Color3.fromRGB(245, 190, 30),
@@ -201,7 +204,7 @@ local function parking(m: Model, p0: number, len: number, rng: Random, ghost: (B
 		-- дома стеной, окна светятся полосами
 		for hp = p0, p0 + len - 1, 30 do
 			local h = rng:NextNumber(28, 58)
-			part(m, Vector3.new(26, h, 29.6), s * (HOUSE_X + 13), ASPHALT_Y + h / 2, hp + 15, { Color = BRICK[rng:NextInteger(1, #BRICK)], Material = Enum.Material.Brick })
+			part(m, Vector3.new(26, h, 29.6), s * (HOUSE_X + 13), ASPHALT_Y + h / 2, hp + 15, { Color = BRICK[rng:NextInteger(1, #BRICK)] })
 			for wy = ASPHALT_Y + 8, ASPHALT_Y + h - 4, 8 do
 				part(m, Vector3.new(0.2, 1.6, 24), s * (HOUSE_X - 0.15), wy, hp + 15, {
 					Color = Color3.fromRGB(120, 170, 214),

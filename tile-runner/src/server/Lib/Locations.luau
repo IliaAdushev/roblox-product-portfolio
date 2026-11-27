@@ -719,79 +719,103 @@ local function volcanoFire(top: BasePart)
 	smoke.Parent = top
 end
 
-local function volcano(ctx: Ctx, x: number, p: number)
-	local base = LAVA_Y
-	if
-		model(
-			ctx,
-			"Volcano",
-			x,
-			base,
-			p,
-			Vector3.new(ctx.rng:NextNumber(-1, 1), 0, ctx.rng:NextNumber(-1, 1))
-		)
-	then
-		-- огонь и дым над лавовым озером в кратере
-		volcanoFire(box(ctx, Vector3.new(14, 1, 14), x, base + 70, p, { Transparency = 1 }))
-		return
+-- блочный стиль (28.11): горы и вулкан ада из крупных блоков со студами, тёплые цвета
+-- (тёмно-красный, коричневый, оранжевый), лава плоским неоном. Раньше это были меши из Blender
+-- с реалистичным камнем, на светлом небе они выглядели чёрными дырами.
+local HELL_ROCK = {
+	Color3.fromRGB(122, 46, 36),
+	Color3.fromRGB(140, 62, 42),
+	Color3.fromRGB(104, 40, 34),
+	Color3.fromRGB(156, 80, 48),
+}
+local HELL_LAVA = Color3.fromRGB(255, 120, 20)
+local BIG_STUDS = "rbxassetid://6348166067"
+
+-- студы на верхней (и, если надо, передней) грани крупного блока: per = stud на одну плитку текстуры
+local function bigStuds(part: BasePart, per: number, faces: { Enum.NormalId }?)
+	for _, face in faces or { Enum.NormalId.Top } do
+		local tex = Instance.new("Texture")
+		tex.Texture = BIG_STUDS
+		tex.Face = face
+		tex.StudsPerTileU = per
+		tex.StudsPerTileV = per
+		tex.Color3 = part.Color:Lerp(Color3.new(0, 0, 0), 0.45)
+		tex.Transparency = 0.3
+		tex.Parent = part
 	end
-	local up = CFrame.Angles(0, 0, math.rad(90))
-	local sizes = { 90, 66, 44, 26 }
-	for k, d in sizes do
-		box(ctx, Vector3.new(22, d, d), x, base + 11 + (k - 1) * 20, p, {
-			Class = "Part",
-			Shape = Enum.PartType.Cylinder,
-			Rot = up,
-			Color = Color3.fromRGB(48 - k * 4, 36 - k * 3, 34 - k * 3),
-			Material = Enum.Material.Basalt,
+end
+
+-- ступенчатая гора: tiers блоков, каждый уже предыдущего, со сдвигом; s = сторона дороги
+-- (лава течёт по склону, который смотрит на дорогу)
+local function blockMountain(ctx: Ctx, x: number, y: number, p: number, k: number, s: number)
+	local rng = ctx.rng
+	local tiers = 4
+	local h, l, d = 72 * k, 110 * k, 90 * k
+	local cy = y
+	for i = 1, tiers do
+		local f = 1 - (i - 1) / tiers
+		local th = h / tiers * rng:NextNumber(0.85, 1.15)
+		local w = d * f * rng:NextNumber(0.85, 1.05)
+		local ln = l * f * rng:NextNumber(0.85, 1.05)
+		local cx = x + rng:NextNumber(-0.08, 0.08) * d
+		local cp = p + rng:NextNumber(-0.08, 0.08) * l
+		local block = box(ctx, Vector3.new(w, th, ln), cx, cy + th / 2, cp, {
+			Color = HELL_ROCK[rng:NextInteger(1, #HELL_ROCK)],
 		})
+		bigStuds(block, 6 * k)
+		-- уступ сбоку, чтобы силуэт не был ровной пирамидой
+		if i <= 2 then
+			local side = if rng:NextNumber() < 0.5 then -1 else 1
+			local bump = box(ctx, Vector3.new(w * 0.55, th * 0.8, ln * 0.3), cx, cy + th * 0.4, cp + side * ln * 0.55, {
+				Color = HELL_ROCK[rng:NextInteger(1, #HELL_ROCK)],
+			})
+			bigStuds(bump, 6 * k)
+		end
+		-- лава плоской неоновой полосой по склону к дороге
+		if i <= 2 and rng:NextNumber() < 0.6 then
+			box(ctx, Vector3.new(0.6, th, rng:NextNumber(3, 6) * k), cx - s * (w / 2 + 0.2), cy + th / 2, cp + rng:NextNumber(-0.25, 0.25) * ln, {
+				Color = HELL_LAVA,
+				Material = Enum.Material.Neon,
+			})
+		end
+		cy += th
 	end
-	local top = box(ctx, Vector3.new(1, 22, 22), x, base + 11 + 3 * 20 + 11, p, {
-		Shape = Enum.PartType.Cylinder,
-		Rot = up,
-		Color = Color3.fromRGB(255, 110, 20),
+end
+
+-- вулкан: ступенчатый конус из блоков, в кратере светится лава, по склону к дороге течёт лава
+local function volcano(ctx: Ctx, x: number, p: number)
+	local rng = ctx.rng
+	local s = if x > 0 then 1 else -1
+	local sizes = { 84, 66, 50, 36, 26 }
+	local th = 15
+	local y = LAVA_Y
+	for i, d in sizes do
+		local block = box(ctx, Vector3.new(d, th, d), x + rng:NextNumber(-2, 2), y + th / 2, p + rng:NextNumber(-2, 2), {
+			Color = Color3.fromRGB(110 - i * 6, 44 - i * 2, 34 - i),
+		})
+		bigStuds(block, 6)
+		-- поток лавы на грани к дороге
+		if i <= 4 then
+			box(ctx, Vector3.new(0.6, th, 5 - i * 0.6), x - s * (d / 2 + 0.2), y + th / 2, p + (i % 2) * 3 - 1.5, {
+				Color = HELL_LAVA,
+				Material = Enum.Material.Neon,
+			})
+		end
+		y += th
+	end
+	-- кратер: кольцо из 4 блоков вокруг лавового озера
+	local rim = 26
+	for _, o in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+		local size = if o[1] ~= 0 then Vector3.new(5, 5, rim) else Vector3.new(rim, 5, 5)
+		bigStuds(box(ctx, size, x + o[1] * (rim / 2 - 2.5), y + 2.5, p + o[2] * (rim / 2 - 2.5), {
+			Color = Color3.fromRGB(74, 32, 30),
+		}), 4)
+	end
+	local top = box(ctx, Vector3.new(rim - 10, 1, rim - 10), x, y + 1, p, {
+		Color = HELL_LAVA,
 		Material = Enum.Material.Neon,
 	})
 	volcanoFire(top)
-end
-
--- горы из блоков, если моделей нет: клин к дороге и стена за ним, два ряда
-local function blockRidges(ctx: Ctx, s: number, p0: number, len: number, pc: number)
-	local rng = ctx.rng
-	local rockA, rockB = Color3.fromRGB(46, 34, 32), Color3.fromRGB(30, 22, 22)
-	local h1 = rng:NextNumber(45, 85)
-	ridge(ctx, s * (ROAD + 150), LAVA_Y - 2, pc, Vector3.new(len + 14, h1, 60), s, {
-		Color = rockA,
-		Material = Enum.Material.Basalt,
-	})
-	box(ctx, Vector3.new(50, h1, len + 14), s * (ROAD + 205), LAVA_Y - 2 + h1 / 2, pc, {
-		Color = rockA,
-		Material = Enum.Material.Basalt,
-	})
-	local h2 = rng:NextNumber(90, 170)
-	ridge(ctx, s * (ROAD + 250), LAVA_Y - 2, pc, Vector3.new(len + 20, h2, 80), s, {
-		Color = rockB,
-		Material = Enum.Material.Basalt,
-	})
-	box(ctx, Vector3.new(80, h2, len + 20), s * (ROAD + 330), LAVA_Y - 2 + h2 / 2, pc, {
-		Color = rockB,
-		Material = Enum.Material.Basalt,
-	})
-	if rng:NextNumber() < 0.3 then
-		local ang = math.atan(h1 / 60)
-		box(
-			ctx,
-			Vector3.new(math.sqrt(h1 * h1 + 3600), 0.6, rng:NextNumber(3, 6)),
-			s * (ROAD + 150),
-			LAVA_Y - 2 + h1 / 2 + 0.6,
-			p0 + len / 2,
-			{
-				Color = Color3.fromRGB(255, 120, 20),
-				Material = Enum.Material.Neon,
-				Rot = CFrame.Angles(0, 0, s * ang),
-			}
-		)
-	end
 end
 
 -- светящаяся трещина из 2-4 изломанных кусков: на верху плитки (face = "top")
@@ -1158,44 +1182,22 @@ local function hellScene(ctx: Ctx)
 		volcano(ctx, side * -1 * rng:NextNumber(ROAD + 75, ROAD + 110), pc)
 	end
 
-	-- горы по краям (модели из Blender, без них блоки) и чёрные шипы у дороги
+	-- горы по краям (блочные) и чёрные шипы у дороги
 	for _, s in { -1, 1 } do
 		-- лава под горами, чтобы край лавы не был виден
 		box(ctx, Vector3.new(300, 1, len), s * (ROAD + 270), LAVA_Y - 0.6, pc, {
 			Color = Color3.fromRGB(255, 70, 0),
 			Material = Enum.Material.Neon,
 		})
-		if Models.has("Mountain1") then
-			-- ближний ряд: шаг 70, гора 120 длиной, так что соседние заходят друг на друга
-			for _, mp in cells(p0, len, 70, 0) do
-				local k = rng:NextNumber(0.8, 1.25)
-				local name = if rng:NextNumber() < 0.5 then "Mountain1" else "Mountain2"
-				model(
-					ctx,
-					name,
-					s * (ROAD + 125 + 35 * k),
-					LAVA_Y - 1,
-					mp,
-					Vector3.new(-s, 0, 0),
-					{ scale = k }
-				)
-			end
-			-- дальний ряд выше, в дымке
-			for _, mp in cells(p0, len, 110, 55) do
-				local k = rng:NextNumber(1.6, 2.2)
-				local name = if rng:NextNumber() < 0.5 then "Mountain2" else "Mountain1"
-				model(
-					ctx,
-					name,
-					s * (ROAD + 225 + 35 * k),
-					LAVA_Y - 1,
-					mp,
-					Vector3.new(-s, 0, 0),
-					{ scale = k }
-				)
-			end
-		else
-			blockRidges(ctx, s, p0, len, pc)
+		-- ближний ряд: шаг 70, гора ~110 длиной, так что соседние заходят друг на друга
+		for _, mp in cells(p0, len, 70, 0) do
+			local k = rng:NextNumber(0.8, 1.25)
+			blockMountain(ctx, s * (ROAD + 125 + 35 * k), LAVA_Y - 1, mp, k, s)
+		end
+		-- дальний ряд выше
+		for _, mp in cells(p0, len, 110, 55) do
+			local k = rng:NextNumber(1.6, 2.2)
+			blockMountain(ctx, s * (ROAD + 225 + 35 * k), LAVA_Y - 1, mp, k, s)
 		end
 		if tile.i >= 0 then
 			hellTerrain(ctx, s, p0, len)
@@ -1530,23 +1532,83 @@ local function nearRail(rails: { number }, p: number, half: number): boolean
 	return false
 end
 
-local BRICK_COLORS = {
-	Color3.fromRGB(142, 90, 70),
-	Color3.fromRGB(120, 70, 58),
-	Color3.fromRGB(168, 120, 92),
-	Color3.fromRGB(110, 96, 90),
-}
-local CONCRETE_COLORS = {
-	Color3.fromRGB(180, 164, 140),
-	Color3.fromRGB(150, 156, 160),
-	Color3.fromRGB(200, 190, 170),
-	Color3.fromRGB(140, 120, 110),
-}
 local TOWER_COLORS = {
 	Color3.fromRGB(154, 160, 168),
 	Color3.fromRGB(120, 100, 80),
 	Color3.fromRGB(70, 74, 82),
 }
+
+-- блочный стиль (28.11): дома и щиты на крышах из блоков вместо мешей с кирпичом и бетоном.
+-- Плоские яркие цвета (как у фур и машин), студы на фасаде и крыше, окна полосами по этажам.
+local HOUSE_COLORS = {
+	Color3.fromRGB(240, 112, 92),
+	Color3.fromRGB(255, 196, 80),
+	Color3.fromRGB(110, 190, 240),
+	Color3.fromRGB(130, 206, 120),
+	Color3.fromRGB(242, 150, 196),
+	Color3.fromRGB(244, 240, 230),
+	Color3.fromRGB(176, 140, 236),
+}
+local WINDOW_COLOR = Color3.fromRGB(160, 216, 252)
+local WHITE = Color3.new(1, 1, 1)
+
+-- дом: низ фасада по центру в (x, y, p), фасад смотрит вдоль dir; len вдоль фасада, depth вглубь.
+-- Возвращает Model (с атрибутами клетки, чтобы поезд мог его убрать) и высоту крыши
+local function blockHouse(ctx: Ctx, x: number, y: number, p: number, dir: Vector3, len: number, depth: number, h: number, color: Color3): (Model, number)
+	local rng = ctx.rng
+	local m = Instance.new("Model")
+	m.Name = "BlockHouse"
+	local base = CFrame.lookAt(ctx.origin + Vector3.new(x, y, -p), ctx.origin + Vector3.new(x, y, -p) + dir)
+	local function put(size: Vector3, off: Vector3, props): BasePart
+		props.Size = size
+		props.CFrame = base * CFrame.new(off)
+		local part = deco(ctx, props)
+		part.Parent = m
+		return part
+	end
+	-- тело (фасад = грань Front, смотрит в -Z локально = вдоль dir)
+	local body = put(Vector3.new(len, h, depth), Vector3.new(0, h / 2, depth / 2), { Color = color })
+	bigStuds(body, 2, { Enum.NormalId.Front, Enum.NormalId.Top })
+	-- карниз светлее
+	bigStuds(put(Vector3.new(len + 0.6, 1.4, depth + 0.6), Vector3.new(0, h + 0.7, depth / 2), {
+		Color = color:Lerp(WHITE, 0.45),
+	}), 2)
+	-- окна: полоса на каждом этаже (через 8), простенки поверх делят её на окна
+	local floors = math.max(1, math.floor((h - 9) / 8))
+	for f = 1, floors do
+		put(Vector3.new(len - 3, 3.6, 0.5), Vector3.new(0, f * 8 + 1.6, -0.2), { Color = WINDOW_COLOR })
+	end
+	for k = -1, 1 do
+		put(Vector3.new(1.1, floors * 8, 0.9), Vector3.new(k * len / 4, 5 + floors * 4, -0.4), {
+			Color = color:Lerp(Color3.new(0, 0, 0), 0.12),
+		})
+	end
+	-- дверь с яркой рамкой
+	local dx = rng:NextNumber(-len / 4, len / 4)
+	put(Vector3.new(4.6, 6.6, 0.6), Vector3.new(dx, 3.3, -0.25), { Color = color:Lerp(WHITE, 0.6) })
+	put(Vector3.new(3.4, 5.8, 0.7), Vector3.new(dx, 2.9, -0.35), { Color = Color3.fromRGB(70, 60, 90) })
+	m.Parent = ctx.part
+	return m, h + 1.4
+end
+
+-- щит на крыше: светлые ножки и рамка, яркая панель с полосой (как реклама)
+local function blockBillboard(ctx: Ctx, x: number, y: number, p: number, dir: Vector3, color: Color3, parent: Instance)
+	local base = CFrame.lookAt(ctx.origin + Vector3.new(x, y, -p), ctx.origin + Vector3.new(x, y, -p) + dir)
+	local function put(size: Vector3, off: Vector3, props)
+		props.Size = size
+		props.CFrame = base * CFrame.new(off)
+		local part = deco(ctx, props)
+		part.Parent = parent
+		return part
+	end
+	for _, sx in { -1, 1 } do
+		put(Vector3.new(0.8, 5, 0.8), Vector3.new(sx * 4.5, 2.5, 0.6), { Color = Color3.fromRGB(220, 222, 228) })
+	end
+	put(Vector3.new(14.4, 7.6, 0.8), Vector3.new(0, 8.6, 0.6), { Color = Color3.fromRGB(250, 250, 245) })
+	bigStuds(put(Vector3.new(13, 6.2, 0.9), Vector3.new(0, 8.6, 0.5), { Color = color }), 2, { Enum.NormalId.Front })
+	put(Vector3.new(9, 1.3, 1), Vector3.new(-1, 8.2, 0.45), { Color = if color == WHITE then Color3.fromRGB(255, 196, 40) else WHITE })
+	put(Vector3.new(2.2, 2.2, 1), Vector3.new(4.6, 9.4, 0.45), { Color = Color3.fromRGB(255, 196, 40) })
+end
 
 -- дом из модели: перед к дороге, клетка запоминается, чтобы поезд мог её убрать
 local function cityModel(
@@ -1567,7 +1629,7 @@ local function cityModel(
 end
 
 local function cityEdge(ctx: Ctx, p0: number, seg: number, pc: number)
-	if not Models.has("BuildingA") then
+	if not Models.has("Tower") then
 		blockCity(ctx, p0, seg, pc)
 		return
 	end
@@ -1622,24 +1684,31 @@ local function cityEdge(ctx: Ctx, p0: number, seg: number, pc: number)
 		-- дома сплошной стеной (шаг 30 = ширина дома), на крыше иногда щит
 		for _, hp in cells(p0, seg, 30, 0) do
 			if not nearRail(rails, hp, 15) then
-				local brick = rng:NextNumber() < 0.55
-				local name = if brick then "BuildingA" else "BuildingB"
-				local native = (Models.get(name) :: Model):GetAttribute("Size") :: Vector3
-				local k = rng:NextNumber(0.85, 1.35)
-				local m = cityModel(ctx, name, side * (HOUSE_X + native.Z / 2), hp, side, {
-					size = Vector3.new(30.4, native.Y * k, native.Z),
-					color = if brick
-						then BRICK_COLORS[rng:NextInteger(1, #BRICK_COLORS)]
-						else CONCRETE_COLORS[rng:NextInteger(1, #CONCRETE_COLORS)],
-				}, 15)
-				if m and rng:NextNumber() < 0.22 then
-					local roof = (if brick then 37.6 else 30.2) * k
-					local bb = cityModel(ctx, "Billboard", side * (HOUSE_X + 16), hp, side, {
-						color = CAR_COLORS[rng:NextInteger(1, #CAR_COLORS)],
-					}, 12)
-					if bb then
-						bb:PivotTo(bb:GetPivot() + Vector3.new(0, roof, 0))
-					end
+				local depth = 26
+				local h = rng:NextNumber(32, 60)
+				local m, roof = blockHouse(
+					ctx,
+					side * HOUSE_X,
+					ASPHALT_Y + 0.5,
+					hp,
+					Vector3.new(-side, 0, 0),
+					30.4,
+					depth,
+					h,
+					HOUSE_COLORS[rng:NextInteger(1, #HOUSE_COLORS)]
+				)
+				m:SetAttribute("CellP", hp)
+				m:SetAttribute("CellHalf", 15)
+				if rng:NextNumber() < 0.22 then
+					blockBillboard(
+						ctx,
+						side * (HOUSE_X + depth / 2),
+						ASPHALT_Y + 0.5 + roof,
+						hp,
+						Vector3.new(-side, 0, 0),
+						CAR_COLORS[rng:NextInteger(1, #CAR_COLORS)],
+						m
+					)
 				end
 			end
 		end
@@ -1928,18 +1997,10 @@ local function parkingBack(ctx: Ctx, p0: number)
 		pl.Parent = light
 	end
 	-- дома поперёк дороги, фасадом к старту
-	if Models.has("BuildingA") then
+	if Models.has("Tower") then
 		for x = -(HOUSE_X + 75), HOUSE_X + 75, 30 do
-			local brick = rng:NextNumber() < 0.55
-			local name = if brick then "BuildingA" else "BuildingB"
-			local native = (Models.get(name) :: Model):GetAttribute("Size") :: Vector3
-			local k = rng:NextNumber(1, 1.5)
-			model(ctx, name, x, ASPHALT_Y + 0.5, p0 + native.Z / 2, Vector3.new(0, 0, -1), {
-				size = Vector3.new(30.4, native.Y * k, native.Z),
-				color = if brick
-					then BRICK_COLORS[rng:NextInteger(1, #BRICK_COLORS)]
-					else CONCRETE_COLORS[rng:NextInteger(1, #CONCRETE_COLORS)],
-			})
+			local h = rng:NextNumber(36, 66)
+			blockHouse(ctx, x, ASPHALT_Y + 0.5, p0 + 26, Vector3.new(0, 0, -1), 30.4, 26, h, HOUSE_COLORS[rng:NextInteger(1, #HOUSE_COLORS)])
 		end
 		for x = -(HOUSE_X + 66), HOUSE_X + 66, 44 do
 			local k = rng:NextNumber(0.6, 1.05)
