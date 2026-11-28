@@ -234,6 +234,7 @@ local ADS = {
 	{ title = "TURBO GUM", line = "CHEW THE WIND", back = Color3.fromRGB(60, 210, 120), back2 = Color3.fromRGB(10, 120, 90), text = Color3.new(1, 1, 1) },
 }
 local WOOD = { Color3.fromRGB(150, 105, 60), Color3.fromRGB(125, 85, 48), Color3.fromRGB(170, 125, 75) }
+local YELLOW_MARK = Color3.fromRGB(255, 214, 40) -- метка действия в мире (стена для удара)
 local function buildWall(e: Entry)
 	local H = HZ.SmashHeight
 	local w = e.w
@@ -506,9 +507,36 @@ local function buildWall(e: Entry)
 			Name = "Board",
 			Size = Vector3.new(7, 2.4, 0.2),
 			CFrame = at(e.x, H * 0.5, e.p - 0.85),
-			Color = Color3.fromRGB(250, 205, 40),
+			Color = Color3.fromRGB(240, 240, 236), -- не жёлтая: жёлтые здесь трещины «бей сюда»
 		})
 		surfaceText(board, Enum.NormalId.Back, "KEEP OUT", Color3.fromRGB(20, 20, 20))
+	end
+	-- метка «здесь удар» (28.11): жёлтые трещины звездой на уровне груди, во всех локациях
+	-- одинаковые. Жёлтый в забеге значит «здесь действие», текста не нужно
+	local cy = H * 0.42
+	for k = 0, 6 do
+		local a = k * math.pi * 2 / 7 + rng:NextNumber(-0.25, 0.25)
+		local len = rng:NextNumber(1.3, 2.4)
+		local mid = Vector3.new(math.cos(a), math.sin(a), 0) * (len / 2 + 0.25)
+		add({
+			Name = "SmashCrack",
+			Size = Vector3.new(len, 0.2, 0.1),
+			CFrame = at(e.x + mid.X, cy + mid.Y, e.p - 1.05) * CFrame.Angles(0, 0, a),
+			Color = YELLOW_MARK,
+			Material = Enum.Material.Neon,
+		})
+		-- излом на конце трещины
+		local tip = Vector3.new(math.cos(a), math.sin(a), 0) * (len + 0.25)
+		local b = a + rng:NextNumber(-0.7, 0.7)
+		local l2 = rng:NextNumber(0.5, 0.9)
+		local m2 = tip + Vector3.new(math.cos(b), math.sin(b), 0) * (l2 / 2)
+		add({
+			Name = "SmashCrack",
+			Size = Vector3.new(l2, 0.14, 0.1),
+			CFrame = at(e.x + m2.X, cy + m2.Y, e.p - 1.05) * CFrame.Angles(0, 0, b),
+			Color = YELLOW_MARK,
+			Material = Enum.Material.Neon,
+		})
 	end
 end
 
@@ -1722,7 +1750,8 @@ function Hazards.start()
 				end
 			end
 		end
-		local showAlert = alert ~= nil and State.running()
+		-- текст только с настройкой «Text hints»: без неё хватает знака «!» и сигнала самой опасности
+		local showAlert = alert ~= nil and State.running() and State.hints()
 		alertLabel.Visible = showAlert and (math.floor(os.clock() * 6) % 2 == 0)
 		if alert then
 			alertLabel.Text = alertText(alert)

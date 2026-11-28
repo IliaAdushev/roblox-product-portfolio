@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local State = require(script.Parent.Parent.State)
 local Sfx = require(script.Parent.Parent.Sfx)
 local Pose = require(script.Parent.Pose)
+local FootDust = require(script.Parent.FootDust)
 local WallRun = require(script.Parent.WallRun)
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 
@@ -93,6 +94,7 @@ local function tick(dt: number)
 	if running and not air and not sliding and not WallRun.isActive() then
 		if lastHalf >= 0 and half ~= lastHalf then
 			step(0.85 + 0.3 * k)
+			FootDust.puff(if half == 0 then 1 else -1, 1)
 		end
 	end
 	lastHalf = half
@@ -117,6 +119,7 @@ local function tick(dt: number)
 			local hard = math.clamp((-lastVy - 8) / 60, 0, 1)
 			Sfx.play("Land", { pitch = rng:NextNumber(0.95, 1.05) - 0.12 * hard, volume = Config.Sounds.Land.volume * (0.55 + 0.9 * hard) })
 			step(0.8)
+			FootDust.puff(0, 1.6 + 1.4 * hard)
 		end
 	end
 	wasAir = air

@@ -95,6 +95,13 @@ function State.progress(): number
 	return State.origin().Z - hrp.Position.Z
 end
 
+-- текстовые подсказки в забеге (WALL: PUNCH IT, PUNCH THE GLASS!, DASH NOW!, ready...) только
+-- с настройкой «Text hints in runs». Без неё в забеге только метки в мире (жёлтый = действие)
+-- и короткие подсказки обучения в первом забеге (Tutorial)
+function State.hints(): boolean
+	return player:GetAttribute("TR_Set_Hints") == true
+end
+
 function State.track(): Folder?
 	local tracks = workspace:FindFirstChild("Tracks")
 	return tracks and tracks:FindFirstChild("Track_" .. player.Name) :: Folder?

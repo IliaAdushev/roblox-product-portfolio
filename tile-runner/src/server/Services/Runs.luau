@@ -1027,7 +1027,7 @@ function Runs.start()
 	Net.event("Ability").OnServerEvent:Connect(onAbility)
 	Net.event("Revive").OnServerEvent:Connect(onRevive)
 	-- настройки (вкл/выкл) и подсказки обучения: ("Hint", id) показана, ("ResetHints") показать заново
-	local BOOL_SETTINGS = { AutoRun = true, SpeedFov = true, WallTilt = true, Shake = true, Music = true }
+	local BOOL_SETTINGS = { AutoRun = true, SpeedFov = true, WallTilt = true, Shake = true, Music = true, Hints = true }
 	Net.event("Setting").OnServerEvent:Connect(function(p, name, value)
 		if BOOL_SETTINGS[name] and typeof(value) == "boolean" then
 			PlayerData.update(p, function(d)

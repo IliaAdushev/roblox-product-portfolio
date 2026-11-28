@@ -29,6 +29,10 @@ local active: Wall? = nil
 local attachedAt = 0
 local used: { [number]: boolean } = {}
 local roll = 0
+local exitAt = -1e9 -- когда сошёл с конца стены (для прыжка «чуть позже»)
+local exitSide = 1
+local pendingJump = false -- пробел нажат в первые 0.2 с на стене: прыгнуть, как только можно
+local wallWorldX: number? = nil -- где плоскость стены (X в мире), для руки на стене (ArmsIK)
 
 local function parts(): (Humanoid?, BasePart?)
 	local c = player.Character
@@ -75,6 +79,7 @@ end
 
 local function detach()
 	active = nil
+	pendingJump = false
 end
 
 local function step()
@@ -110,6 +115,7 @@ local function step()
 	end
 
 	local wall = active :: Wall
+	wallWorldX = o.X + wall.x
 	local speed = h.WalkSpeed
 	-- конец стены: подскок на следующую плитку и сообщить серверу
 	-- (стена заходит на следующую плитку на 3 stud: p1 - 3 = начало плитки)
@@ -120,12 +126,18 @@ local function step()
 		end
 		used[wall.index] = true
 		Net.event("WallRun"):FireServer(wall.index)
+		exitAt, exitSide = os.clock(), wall.side
 		detach()
 		return
 	end
 	-- приземлился раньше пропасти (например, обратно на свою плитку): отпускаем без трюка
 	if landed then
 		detach()
+		return
+	end
+	if pendingJump and os.clock() - attachedAt >= 0.2 then
+		pendingJump = false
+		WallRun.jumpOff()
 		return
 	end
 	local standY = o.Y + 3
@@ -137,7 +149,11 @@ end
 
 local function jumpOff()
 	local wall = active
-	if not wall or os.clock() - attachedAt < 0.2 then
+	if not wall then
+		return
+	end
+	if os.clock() - attachedAt < 0.2 then
+		pendingJump = true -- нажал чуть раньше: прыжок сразу, как только можно
 		return
 	end
 	local h, root = parts()
@@ -251,6 +267,21 @@ end
 
 WallRun.jumpOff = jumpOff -- для сенсорной кнопки прыжка
 
+-- пробел чуть позже конца стены (не больше 0.1 с): всё равно прыжок от стены
+function WallRun.coyote(): boolean
+	if active or os.clock() - exitAt > 0.1 then
+		return false
+	end
+	local h, root = parts()
+	if not h or not root then
+		return false
+	end
+	exitAt = -1e9
+	WallRun.lastJumpOff = os.clock()
+	root.AssemblyLinearVelocity = Vector3.new(-exitSide * W.JumpOffSide, W.JumpOffUp, -h.WalkSpeed)
+	return true
+end
+
 -- насколько сейчас включена поза на стене (0..1): Pose под ней свои позы гасит
 function WallRun.poseWeight(): number
 	return pose
@@ -259,6 +290,11 @@ end
 -- с какой стороны стена (1 справа, -1 слева), последняя, на которой был
 function WallRun.side(): number
 	return poseSide
+end
+
+-- X плоскости последней стены в мире (ArmsIK кладёт на неё ладонь)
+function WallRun.wallX(): number?
+	return wallWorldX
 end
 
 function WallRun.start()
@@ -271,7 +307,9 @@ function WallRun.start()
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
-			jumpOff()
+			if not WallRun.coyote() then
+				jumpOff()
+			end
 		end
 	end)
 	player:GetAttributeChangedSignal("TR_State"):Connect(function()

@@ -4,9 +4,9 @@
 --                Перезарядка Config.Shop.DashCooldown
 --   Boost        F: +скорость, один за забег (тратит предмет)
 -- Двигает персонажа клиент, сервер (ремоут Ability) проверяет покупку и пишет трюк в комбо.
--- Внизу слева подсказки: какие клавиши есть и готов ли рывок.
--- Перед дырой для рывка (плитка с атрибутом DashP, Config.DashGap) по центру мигает
--- «JUMP + DASH», а в воздухе над дырой «DASH NOW!».
+-- Внизу слева значки способностей: клавиша, слово и полоска перезарядки (вспыхивают, когда готовы).
+-- Перед дырой для рывка (плитка с атрибутом DashP, Config.DashGap) жёлтые шевроны на плитке;
+-- с настройкой «Text hints» по центру ещё мигает «JUMP + DASH», а над дырой «DASH NOW!».
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -14,8 +14,10 @@ local UserInputService = game:GetService("UserInputService")
 
 local State = require(script.Parent.Parent.State)
 local Sfx = require(script.Parent.Parent.Sfx)
+local Fx = require(script.Parent.Parent.Fx)
 local Ui = require(script.Parent.Parent.Ui)
 local WallRun = require(script.Parent.WallRun)
+local JumpAssist = require(script.Parent.JumpAssist)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
@@ -50,7 +52,7 @@ end
 
 local function doubleJump()
 	local h, root = parts()
-	if not h or not root or djUsed or owns("DoubleJump") < 1 or not canAct() then
+	if not h or not root or not canAct() then
 		return
 	end
 	if h.FloorMaterial ~= Enum.Material.Air then
@@ -58,6 +60,13 @@ local function doubleJump()
 	end
 	if os.clock() - WallRun.lastJumpOff < 0.25 then
 		return -- этот пробел был прыжком от стены
+	end
+	-- нажал чуть позже края или чуть раньше касания: это обычный прыжок, двойной не тратится
+	if JumpAssist.tryAir() then
+		return
+	end
+	if djUsed or owns("DoubleJump") < 1 then
+		return
 	end
 	djUsed = true
 	local v = root.AssemblyLinearVelocity
@@ -79,6 +88,7 @@ local function dash()
 	end
 	dashDir = if move.Magnitude > 0.01 then move.Unit else FORWARD
 	dashReady = os.clock() + SH.DashCooldown
+	Fx.kick(10, 1)
 	Sfx.play("Whoosh", { pitch = 1.25 })
 	Net.event("Ability"):FireServer("Dash")
 end
@@ -138,6 +148,10 @@ local function gapStep()
 		gapLabel.Visible = false
 		return
 	end
+	if not State.hints() and player:GetAttribute("TR_DevAuto") ~= true then
+		gapLabel.Visible = false -- без настройки: жёлтые шевроны на краю плитки
+		return
+	end
 	local pp = State.progress()
 	local dp, len = dashGapAhead(pp)
 	if not dp then
@@ -147,10 +161,10 @@ local function gapStep()
 	local d = dp - pp
 	local air = h.FloorMaterial == Enum.Material.Air
 	local over = d < 0.5 and d > -len
-	local blink = math.floor(os.clock() * 6) % 2 == 0
+	local blink = math.floor(os.clock() * 6) % 2 == 0 and State.hints()
 	if over and air and os.clock() >= dashReady then
 		gapLabel.Text = "DASH NOW!"
-		gapLabel.Visible = true
+		gapLabel.Visible = State.hints()
 	elseif d > 0 and d < 55 then
 		gapLabel.Text = if State.touchMode then "JUMP + DASH »" else "JUMP + DASH (Q) »"
 		gapLabel.Visible = blink
@@ -163,21 +177,89 @@ local function gapStep()
 		dash()
 	end
 end
-local dashLabel: TextLabel
-local djLabel: TextLabel
-local boostLabel: TextLabel
+-- значки способностей внизу слева (28.11: вместо надписей «Q Dash ready»): клавиша крупно,
+-- под ней слово, снизу полоска перезарядки. Когда способность готова (или прибавился Surge),
+-- значок один раз вспыхивает. Surge (R) тоже здесь, со счётчиком
+type Chip = { frame: Frame, bar: Frame, badge: TextLabel, stroke: UIStroke, scale: UIScale, ready: boolean }
+local chips: { [string]: Chip } = {}
+local lastSurge = 0
 
-local function hint(order: number): TextLabel
-	local l = Ui.label({
-		Size = UDim2.new(1, 0, 0, 26),
+local function chip(id: string, order: number, key: string, word: string, color: Color3): Chip
+	local f = Ui.new("Frame", {
+		Name = id,
 		LayoutOrder = order,
-		Font = Enum.Font.GothamBold,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "",
+		Size = UDim2.fromOffset(58, 58),
+		BackgroundColor3 = Color3.fromRGB(18, 22, 30),
+		BackgroundTransparency = 0.35,
+		Visible = false,
 		Parent = hints,
 	})
-	Ui.stroke(l, 2)
-	return l
+	Ui.corner(f, 10)
+	local stroke = Ui.new("UIStroke", { Color = color, Thickness = 1.5, Transparency = 0.5, Parent = f })
+	local scale = Ui.new("UIScale", { Parent = f })
+	local k = Ui.label({
+		Position = UDim2.fromOffset(0, 4),
+		Size = UDim2.new(1, 0, 0, 30),
+		Text = key,
+		TextColor3 = color,
+		Parent = f,
+	})
+	Ui.stroke(k, 2)
+	Ui.label({
+		Position = UDim2.fromOffset(0, 34),
+		Size = UDim2.new(1, 0, 0, 13),
+		Font = Enum.Font.GothamBold,
+		Text = word,
+		TextColor3 = Ui.Colors.Text,
+		Parent = f,
+	})
+	local track = Ui.new("Frame", {
+		Position = UDim2.new(0, 8, 1, -8),
+		Size = UDim2.new(1, -16, 0, 4),
+		BackgroundColor3 = Color3.fromRGB(60, 64, 76),
+		Parent = f,
+	})
+	Ui.corner(track, 2)
+	local bar = Ui.new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = color, Parent = track })
+	Ui.corner(bar, 2)
+	local badge = Ui.label({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -3, 0, 1),
+		Size = UDim2.fromOffset(26, 14),
+		Font = Enum.Font.GothamBold,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Text = "",
+		Parent = f,
+	})
+	Ui.stroke(badge, 1.5)
+	local c = { frame = f, bar = bar, badge = badge, stroke = stroke, scale = scale, ready = true }
+	chips[id] = c
+	return c
+end
+
+local TweenService = game:GetService("TweenService")
+local function flash(c: Chip)
+	c.stroke.Thickness = 4
+	c.stroke.Transparency = 0
+	c.scale.Scale = 1.25
+	local info = TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(c.stroke, info, { Thickness = 1.5, Transparency = 0.5 }):Play()
+	TweenService:Create(c.scale, info, { Scale = 1 }):Play()
+end
+
+local function setChip(c: Chip, show: boolean, fill: number, badge: string?)
+	c.frame.Visible = show
+	if not show then
+		return
+	end
+	c.bar.Size = UDim2.fromScale(math.clamp(fill, 0, 1), 1)
+	local ready = fill >= 1
+	c.frame.BackgroundTransparency = if ready then 0.35 else 0.6
+	if ready and not c.ready then
+		flash(c)
+	end
+	c.ready = ready
+	c.badge.Text = badge or ""
 end
 
 local function refreshHints()
@@ -187,15 +269,17 @@ local function refreshHints()
 	if not running then
 		return
 	end
-	djLabel.Visible = owns("DoubleJump") > 0
-	djLabel.Text = "Space ×2  Double Jump"
-	dashLabel.Visible = owns("Dash") > 0
+	setChip(chips.DoubleJump, owns("DoubleJump") > 0, if djUsed then 0 else 1)
 	local left = dashReady - os.clock()
-	dashLabel.Text = if left > 0 then string.format("Q  Dash  %.1f", left) else "Q  Dash  ready"
-	dashLabel.TextColor3 = if left > 0 then Ui.Colors.Dim else Ui.Colors.Green
+	setChip(chips.Dash, owns("Dash") > 0, 1 - math.max(0, left) / SH.DashCooldown)
 	local n = owns("Boost")
-	boostLabel.Visible = n > 0 and not boostUsed
-	boostLabel.Text = string.format("F  Speed Boost  (%d)", n)
+	setChip(chips.Boost, n > 0 and not boostUsed, 1, if n > 1 then "×" .. n else nil)
+	local surges = player:GetAttribute("TR_Surge") or 0
+	setChip(chips.Surge, surges > 0, 1, if surges > 1 then "×" .. surges else nil)
+	if surges > lastSurge and surges > 0 then
+		flash(chips.Surge) -- прибавился рывок после портала
+	end
+	lastSurge = surges
 end
 
 function Abilities.start()
@@ -208,15 +292,16 @@ function Abilities.start()
 	hints = Ui.new("Frame", {
 		Name = "Hints",
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 24, 1, -120),
-		Size = UDim2.fromOffset(280, 90),
+		Position = UDim2.new(0, 24, 1, -24),
+		Size = UDim2.fromOffset(280, 64),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
 	Ui.new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		VerticalAlignment = Enum.VerticalAlignment.Bottom,
-		Padding = UDim.new(0, 4),
+		Padding = UDim.new(0, 8),
 		Parent = hints,
 	})
 	gapLabel = Ui.label({
@@ -230,9 +315,10 @@ function Abilities.start()
 		Parent = gui,
 	})
 	Ui.stroke(gapLabel, 3)
-	djLabel = hint(1)
-	dashLabel = hint(2)
-	boostLabel = hint(3)
+	chip("Dash", 1, "Q", "DASH", Color3.fromRGB(90, 220, 255))
+	chip("Surge", 2, "R", "SURGE", Color3.fromRGB(120, 235, 255))
+	chip("DoubleJump", 3, "2×", "JUMP", Color3.fromRGB(110, 200, 255))
+	chip("Boost", 4, "F", "BOOST", Color3.fromRGB(255, 160, 80))
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then

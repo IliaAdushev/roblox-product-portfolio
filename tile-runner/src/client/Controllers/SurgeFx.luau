@@ -51,7 +51,7 @@ local function ring(delay: number)
 end
 
 local function startSurge()
-	Fx.fov(22)
+	Fx.kick(12, 1.3)
 	Fx.addTrauma(0.55)
 	Fx.pitch(0.9)
 	Sfx.play("Whoosh", { pitch = 0.55, volume = 0.32 })
@@ -129,7 +129,8 @@ function SurgeFx.start()
 	prompt = Ui.label({
 		Name = "ActionPrompt",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.78),
+		-- выше комбо и цепочки (они у спидометра внизу): не ложится на них
+		Position = UDim2.fromScale(0.5, 0.64),
 		Size = UDim2.fromOffset(560, 46),
 		Text = "",
 		Visible = false,
@@ -169,7 +170,7 @@ function SurgeFx.start()
 		lastSurges = n
 		local text = nil
 		local touch = State.touchMode
-		if State.running() then
+		if State.running() and State.hints() then -- без настройки: мерцание стекла и значок R в углу
 			if glassAhead() then
 				text = if touch then "PUNCH THE GLASS!" else "PUNCH THE GLASS!  (Click / E)"
 				prompt.TextColor3 = Color3.fromRGB(255, 230, 120)

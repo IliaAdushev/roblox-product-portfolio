@@ -49,8 +49,12 @@ local JOINTS = {
 local joints: { [string]: any } = {}
 local jointsOf: Model? = nil
 
-local wRun, wAir, wSlide, wPunch = 0, 0, 0, 0
+local wRun, wAir, wSlide, wPunch, wLand = 0, 0, 0, 0, 0
 local leadRight = true -- какая нога впереди в прыжке
+local airAt = 0 -- когда оторвался от земли
+local tuck = 0
+local landAt = -1e9 -- когда приземлился с высоты
+local fallVy = 0
 
 local function findJoints(c: Model)
 	if jointsOf == c then
@@ -119,19 +123,24 @@ local function sprintPose(ph: number, k: number): { [string]: CFrame }
 	return p
 end
 
-local function airPose(): { [string]: CFrame }
-	local lead = if leadRight then "Right" else "Left"
-	local back = if leadRight then "Left" else "Right"
-	local sl = if leadRight then 1 else -1
+-- прыжок: в начале шаг в воздухе (одна нога вперёд), на пике колени поджаты к груди (их видно,
+-- если посмотреть вниз), к приземлению ноги выпрямляются вниз-вперёд. tuck 0..1 = поджатость
+local function airPose(tk: number, right: boolean): { [string]: CFrame }
+	local lead = if right then "Right" else "Left"
+	local back = if right then "Left" else "Right"
+	local sl = if right then 1 else -1
+	local function mix(a: number, b: number): number
+		return a + (b - a) * tk
+	end
 	return {
 		Root = CFrame.Angles(-rad(10), 0, 0),
-		Waist = CFrame.Angles(-rad(6), 0, 0),
-		[lead .. "Hip"] = swing(rad(78)),
-		[lead .. "Knee"] = swing(-rad(92)),
+		Waist = CFrame.Angles(-rad(mix(6, 14)), 0, 0),
+		[lead .. "Hip"] = swing(rad(mix(78, 112)), sl * rad(6 * tk)),
+		[lead .. "Knee"] = swing(-rad(mix(92, 128))),
 		[lead .. "Ankle"] = swing(rad(15)),
-		[back .. "Hip"] = swing(-rad(22)),
-		[back .. "Knee"] = swing(-rad(70)),
-		[back .. "Ankle"] = swing(-rad(20)),
+		[back .. "Hip"] = swing(rad(mix(-22, 100)), -sl * rad(6 * tk)),
+		[back .. "Knee"] = swing(-rad(mix(70, 130))),
+		[back .. "Ankle"] = swing(-rad(mix(20, -10))),
 		-- руки навстречу ногам: со стороны задней ноги вперёд-вверх
 		[back .. "Shoulder"] = swing(rad(48), -sl * rad(16)),
 		[back .. "Elbow"] = swing(rad(38)),
@@ -140,18 +149,35 @@ local function airPose(): { [string]: CFrame }
 	}
 end
 
+-- приземление с высоты: присел, колени впереди (на долю секунды видны снизу экрана)
+local function landPose(): { [string]: CFrame }
+	return {
+		Root = CFrame.new(0, -0.9, 0) * CFrame.Angles(-rad(22), 0, 0),
+		Waist = CFrame.Angles(-rad(10), 0, 0),
+		RightHip = swing(rad(88), -rad(8)),
+		LeftHip = swing(rad(80), rad(8)),
+		RightKnee = swing(-rad(105)),
+		LeftKnee = swing(-rad(112)),
+		RightAnkle = swing(rad(18)),
+		LeftAnkle = swing(rad(22)),
+	}
+end
+
 -- скольжение: ноги уходят влево (сдвиг SLIDE_X и разворот SLIDE_YAW), чтобы не лежать на спидометре
 local SLIDE_YAW = 30
 local SLIDE_X = -2.1
-local function slidePose(t: number): { [string]: CFrame }
+local function slidePose(t: number, fp: boolean?): { [string]: CFrame }
 	-- лёгкое покачивание, чтобы не было «статуи»
 	local wob = math.sin(t * 22) * rad(1.5)
 	local lp = Players.LocalPlayer
-	return {
-		-- корпус развёрнут вбок (SLIDE_YAW), чтобы ноги уходили в левый угол, а не на спидометр
-		Root = CFrame.new(lp:GetAttribute("TR_DevSlideX") or SLIDE_X, -2.05, 0.3)
+	-- от первого лица корпус развёрнут вбок (SLIDE_YAW) и сдвинут, чтобы ноги уходили в левый
+	-- угол, а не на спидометр; со стороны (другие игроки) скользит ровно
+	local shift = if fp
+		then CFrame.new(lp:GetAttribute("TR_DevSlideX") or SLIDE_X, 0, 0)
 			* CFrame.Angles(0, rad(lp:GetAttribute("TR_DevSlideYaw") or SLIDE_YAW), 0)
-			* CFrame.Angles(rad(62) + wob, rad(8), -rad(6)),
+		else CFrame.identity
+	return {
+		Root = CFrame.new(0, -2.05, 0.3) * shift * CFrame.Angles(rad(62) + wob, rad(8), -rad(6)),
 		Waist = CFrame.Angles(-rad(26), -rad(6), 0),
 		Neck = CFrame.Angles(-rad(28), 0, 0),
 		-- правая нога вытянута вперёд, левая подогнута под себя
@@ -220,19 +246,26 @@ local function step(dt: number)
 	end
 	local onTrack = State.canMove() and not State.stunned() -- и в лобби (разгонная дорожка)
 	local grounded = h.FloorMaterial ~= Enum.Material.Air
+	local v = root.AssemblyLinearVelocity
 	if grounded ~= Pose.grounded and not grounded then
 		-- оторвался от земли: вперёд та нога, что была впереди
 		leadRight = math.sin(Pose.phase) > 0
+		airAt = os.clock()
+	elseif grounded and not Pose.grounded and fallVy < -62 then
+		landAt = os.clock() -- приземление с высоты (обычный прыжок садится на ~-50)
 	end
 	Pose.grounded = grounded
-	local v = root.AssemblyLinearVelocity
+	fallVy = v.Y
 	local flat = Vector3.new(v.X, 0, v.Z).Magnitude
 	local speed = math.max(flat, 0)
 	local k = math.clamp((speed - Config.Move.BaseSpeed) / 40, 0, 1)
 	-- темп: шагов в секунду больше на скорости (циклов = пар шагов)
 	if grounded and speed > 2 then
-		local cycles = math.clamp(speed / 11, 1.2, 3.1)
-		Pose.phase = (Pose.phase + dt * cycles * math.pi * 2) % (math.pi * 2)
+		-- до 2.5 циклов в секунду = 5 шагов: каденс спринтера (чаще руки мельтешат)
+		local cycles = math.clamp(speed / 13, 1.2, 2.5)
+		-- тест: TR_DevSlowMo (ставит только MCP) замедляет шаги для раскадровки
+		local slow = player:GetAttribute("TR_DevSlowMo") or 1
+		Pose.phase = (Pose.phase + dt * cycles * slow * math.pi * 2) % (math.pi * 2)
 	end
 
 	local wall = WallRun.poseWeight()
@@ -241,10 +274,16 @@ local function step(dt: number)
 	local free = 1 - wall
 	wSlide = approach(wSlide, if onTrack and sliding then free else 0, 16, dt)
 	wAir = approach(wAir, if onTrack and not grounded and not sliding then free else 0, 9, dt)
+	-- колени к груди через ~0.12 с после отрыва, к приземлению (падаем быстро) выпрямляются
+	local wantTuck = math.clamp((os.clock() - airAt - 0.08) / 0.15, 0, 1) * math.clamp(1 - (-v.Y - 18) / 22, 0, 1)
+	tuck = approach(tuck, if grounded then 0 else wantTuck, 10, dt)
+	local tl = os.clock() - landAt
+	wLand = if tl < 0.1 then 1 elseif tl < 0.32 then 1 - (tl - 0.1) / 0.22 else 0
+	wLand *= free * (if onTrack and grounded and not sliding then 1 else 0)
 	wRun = approach(wRun, if onTrack and grounded and speed > 4 and not sliding then free else 0, 10, dt)
 	local pp, pw = punchPose(tPunch)
 	wPunch = if State.onTrack() or State.canMove() then pw * free else 0
-	if wRun + wAir + wSlide + wPunch < 0.002 then
+	if wRun + wAir + wSlide + wPunch + wLand < 0.002 then
 		ArmsIK.apply(joints, Pose.phase, dt) -- руки от первого лица (отсчёт, стан)
 		return
 	end
@@ -253,8 +292,9 @@ local function step(dt: number)
 		out[name] = j.Transform
 	end
 	blend(out, sprintPose(Pose.phase, k), wRun)
-	blend(out, airPose(), wAir)
-	blend(out, slidePose(os.clock()), wSlide)
+	blend(out, airPose(tuck, leadRight), wAir)
+	blend(out, landPose(), wLand)
+	blend(out, slidePose(os.clock(), ArmsIK.active), wSlide)
 	blend(out, pp, wPunch)
 	for name, cf in out do
 		joints[name].Transform = cf
@@ -262,6 +302,16 @@ local function step(dt: number)
 	-- от первого лица руки ставит IK поверх поз тела (кисть в нужном месте экрана)
 	ArmsIK.apply(joints, Pose.phase, dt)
 end
+
+-- позы для чужих персонажей (OthersPose): те же, что у себя, только со стороны
+Pose.sprintPose = sprintPose
+Pose.airPose = airPose
+Pose.landPose = landPose
+Pose.slidePose = slidePose
+Pose.punchPose = punchPose
+Pose.blend = blend
+Pose.aim = aim
+Pose.JOINTS = JOINTS
 
 function Pose.start()
 	-- после Animator (он пишет Transform раньше), поэтому позы ложатся поверх анимации

@@ -223,9 +223,10 @@ local function build()
 
 	countdown = Ui.label({
 		Name = "Countdown",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.42),
-		Size = UDim2.fromOffset(300, 160),
+		AnchorPoint = Vector2.new(0, 0.5),
+		-- под названием локации и «Get ready» (Scenery): 0.3 + 62 px, отсчёт ниже, не налезает
+		Position = UDim2.new(0.5, -150, 0.3, 150),
+		Size = UDim2.fromOffset(300, 110),
 		Text = "",
 		Visible = false,
 		Parent = gui,
@@ -349,7 +350,7 @@ function Hud.start()
 		refreshSpeed()
 		refreshStyle()
 		local surges = player:GetAttribute("TR_Surge") or 0
-		surgeLabel.Visible = surges > 0 and not State.touchMode
+		surgeLabel.Visible = false -- рывки Surge теперь значком R внизу слева (Abilities)
 		surgeLabel.Text = string.rep("⚡", surges) .. "  SURGE [R]"
 
 		-- туман: полоска и красные края

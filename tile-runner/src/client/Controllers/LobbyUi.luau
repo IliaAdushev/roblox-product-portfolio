@@ -36,6 +36,7 @@ local SETTINGS = {
 	{ id = "WallTilt", title = "Camera tilt on walls" },
 	{ id = "Shake", title = "Camera shake and sway" },
 	{ id = "Music", title = "Music" },
+	{ id = "Hints", title = "Text hints in runs" },
 }
 
 local function button(props: { [string]: any }, color: Color3): TextButton
@@ -73,7 +74,7 @@ local function refreshStats()
 		local t = toggles[opt.id]
 		if t then
 			local v = player:GetAttribute("TR_Set_" .. opt.id)
-			local isOn = if opt.id == "AutoRun" then v == true else v ~= false
+			local isOn = if opt.id == "AutoRun" or opt.id == "Hints" then v == true else v ~= false
 			t.Text = if isOn then "ON" else "OFF"
 			t.BackgroundColor3 = if isOn then C.Green else Color3.fromRGB(150, 155, 170)
 		end
@@ -189,7 +190,7 @@ local function build()
 		Name = "SettingsPanel",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.45),
-		Size = UDim2.fromOffset(460, 480),
+		Size = UDim2.fromOffset(460, 540),
 		BackgroundColor3 = C.Panel,
 		Visible = false,
 		ZIndex = 15,
@@ -238,7 +239,7 @@ local function build()
 		}, C.Dim)
 		t.Activated:Connect(function()
 			local v = player:GetAttribute("TR_Set_" .. opt.id)
-			local on = if opt.id == "AutoRun" then v == true else v ~= false
+			local on = if opt.id == "AutoRun" or opt.id == "Hints" then v == true else v ~= false
 			Net.event("Setting"):FireServer(opt.id, not on)
 		end)
 		toggles[opt.id] = t
@@ -308,6 +309,7 @@ local function build()
 			"TR_Set_WallTilt",
 			"TR_Set_Shake",
 			"TR_Set_Music",
+			"TR_Set_Hints",
 		}
 	do
 		player:GetAttributeChangedSignal(a):Connect(refreshStats)

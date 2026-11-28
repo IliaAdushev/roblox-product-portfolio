@@ -2,9 +2,10 @@
 -- и при первой встрече с остальным (стена у пропасти, каждая опасность, портал, магазин).
 -- Каждая подсказка показывается один раз за всё время: сервер запоминает (Setting "Hint", id),
 -- список показанных в атрибуте TR_Hints. В настройках «Replay tutorial» показывает всё заново.
--- В забеге подсказка сверху под таймером, полупрозрачная, не закрывает дорогу (26.11):
--- в первом забеге полный текст (text), дальше коротко (short, до ~6 слов), а про опасности
--- после первого забега не пишем вовсе: хватает знака «!» с подписью действия (Hazards).
+-- В забеге подсказка сверху под таймером, полупрозрачная, не закрывает дорогу. В забеге текст
+-- только в первом забеге (или с настройкой «Text hints in runs») и коротко: клавиша + 1-3 слова
+-- (short). Со второго забега в забеге текста нет: метки в мире (жёлтый = действие) и знаки
+-- опасностей (28.11, «игрок не идиот»). В лобби полный текст (text).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -23,32 +24,32 @@ local C = Ui.Colors
 
 -- тексты: key = крупная клавиша слева (или пусто), text = что делать
 local HINTS = {
-	Run = { key = "W", text = "Hold W to run. A / D to move left and right", short = "W run, A / D move" },
-	AutoRun = { key = "A D", text = "Auto-run is on: you run by yourself. A / D to move sideways", short = "Auto-run on. A / D move" },
-	Jump = { key = "SPACE", text = "Jump over the gaps. Falling into the abyss = game over!", short = "Jump over the gaps!" },
-	Speed = { key = "", text = "Every landing makes you faster. There is no speed limit!", short = "Every landing = more speed" },
-	Fog = { key = "", text = "A TSUNAMI is chasing you and it gets faster. Run, don't slow down!", short = "Tsunami behind you: keep running!" },
-	Style = { key = "", text = "Every trick raises your style. Money = distance × style", short = "Tricks multiply your money" },
-	Wall = { key = "", text = "Too far to jump! Jump next to the wall to run along it", short = "Jump at the wall: wall run" },
-	Hazard_Locker = { key = "SPACE", text = "Lockers fell across the road! Jump over them, or you get stunned", short = "Jump over the lockers" },
-	Hazard_Lamp = { key = "C", text = "Lamps are falling! Slide under them (C or Ctrl)", short = "Slide under the lamps" },
-	Hazard_Fire = { key = "A D", text = "Fire from the gap! Go around it on the other side", short = "Fire! Go around it" },
-	Hazard_Tree = { key = "SPACE", text = "A tree is falling across the road! Jump over it, or you get stunned", short = "Jump over the tree" },
-	Hazard_Stalactite = { key = "A D", text = "A stalactite is about to fall! Run past on the other side", short = "Stalactite! Pass on the other side" },
-	Hazard_Bats = { key = "C", text = "Bats at head height! Slide under them (C or Ctrl)", short = "Slide under the bats" },
+	Run = { key = "W", text = "Hold W to run. A / D to move left and right", short = "Run" },
+	AutoRun = { key = "A D", text = "Auto-run is on: you run by yourself. A / D to move sideways", short = "Move" },
+	Jump = { key = "SPACE", text = "Jump over the gaps. Falling into the abyss = game over!", short = "Jump gaps" },
+	Speed = { key = "", text = "Every landing makes you faster. There is no speed limit!", short = "Land = faster" },
+	Fog = { key = "", text = "A TSUNAMI is chasing you and it gets faster. Run, don't slow down!", short = "Tsunami! Run" },
+	Style = { key = "", text = "Every trick raises your style. Money = distance × style", short = "Tricks = money" },
+	Wall = { key = "", text = "Too far to jump! Jump next to the wall to run along it", short = "Wall run" },
+	Hazard_Locker = { key = "SPACE", text = "Lockers fell across the road! Jump over them, or you get stunned", short = "Jump over" },
+	Hazard_Lamp = { key = "C", text = "Lamps are falling! Slide under them (C or Ctrl)", short = "Slide under" },
+	Hazard_Fire = { key = "A D", text = "Fire from the gap! Go around it on the other side", short = "Go around" },
+	Hazard_Tree = { key = "SPACE", text = "A tree is falling across the road! Jump over it, or you get stunned", short = "Jump over" },
+	Hazard_Stalactite = { key = "A D", text = "A stalactite is about to fall! Run past on the other side", short = "Go around" },
+	Hazard_Bats = { key = "C", text = "Bats at head height! Slide under them (C or Ctrl)", short = "Slide under" },
 	Hazard_Train = {
 		key = "A D",
-		text = "Train coming! Don't slow down: jump the gap before it gets there, on the far side", short = "Train! Jump before it",
+		text = "Train coming! Don't slow down: jump the gap before it gets there, on the far side", short = "Jump early",
 	},
-	Hazard_Smash = { key = "CLICK", text = "A wall blocks the road! Punch it (Click or E) to smash through", short = "Punch the wall!" },
+	Hazard_Smash = { key = "CLICK", text = "A wall blocks the road! Punch it (Click or E) to smash through", short = "Punch it" },
 	Hazard_Demon = {
 		key = "CLICK",
-		text = "A demon! It waits, then attacks. Punch it (Click or E) when it flies at you", short = "Punch the demon when it attacks",
+		text = "A demon! It waits, then attacks. Punch it (Click or E) when it flies at you", short = "Punch on attack",
 	},
-	DashGap = { key = "Q", text = "Too far to jump! Jump, then DASH (Q) in the air to fly over", short = "Jump, then dash across" },
-	Portal = { key = "CLICK", text = "Glass portal ahead: punch it (Click or E) to smash through!", short = "Punch the glass portal!" },
-	Surge = { key = "R", text = "Portal passed! Press R for a big SURGE of speed (they stack)", short = "Speed SURGE ready!" },
-	Shop = { key = "", text = "Spend your money in the SHOP: double jump, dash, revive...", short = "Spend money in the SHOP" },
+	DashGap = { key = "Q", text = "Too far to jump! Jump, then DASH (Q) in the air to fly over", short = "Jump + dash" },
+	Portal = { key = "CLICK", text = "Glass portal ahead: punch it (Click or E) to smash through!", short = "Punch glass" },
+	Surge = { key = "R", text = "Portal passed! Press R for a big SURGE of speed (they stack)", short = "Surge" },
+	Shop = { key = "", text = "Spend your money in the SHOP: double jump, dash, revive...", short = "Spend in SHOP" },
 }
 
 local gui: Frame
@@ -92,12 +93,12 @@ local function display(id: string)
 	if not h then
 		return
 	end
-	if State.onTrack() and not firstRun() and string.sub(id, 1, 7) == "Hazard_" then
-		return -- не первый забег: про опасность говорит только её знак
+	local inRun = State.onTrack()
+	if inRun and not firstRun() and not State.hints() then
+		return -- не первый забег: в забеге текста нет
 	end
 	Net.event("Setting"):FireServer("Hint", id)
-	local inRun = State.onTrack()
-	local long = not inRun or firstRun()
+	local long = not inRun
 	-- в забеге сверху под таймером и прозрачнее, в лобби по центру
 	box.AnchorPoint = if inRun then Vector2.new(0.5, 0) else Vector2.new(0.5, 0.5)
 	box.Position = if inRun then UDim2.new(0.5, 0, 0, 142) else UDim2.fromScale(0.5, 0.66)

@@ -22,7 +22,7 @@ local TEMPLATE = {
 	BestTime = 0, -- рекорд: сколько секунд продержался (по нему таблица лидеров)
 	BestDist = 0, -- рекорд дистанции в метрах
 	Runs = 0,
-	Settings = { AutoRun = false, SpeedFov = true, WallTilt = true, Shake = true, Music = true },
+	Settings = { AutoRun = false, SpeedFov = true, WallTilt = true, Shake = true, Music = true, Hints = false },
 	Tutorial = {}, -- какие подсказки обучения уже показаны (id = true)
 	-- магазин: способности 0/1, пассивки = уровень, расходники = сколько штук
 	Shop = { DoubleJump = 0, Dash = 0, StartSpeed = 0, MoneyBoost = 0, Boost = 0, Revive = 0 },

@@ -128,6 +128,7 @@ local function step(dt: number)
 	if not onTrack or not h or not root then
 		applied = CFrame.identity
 		dip, pitch, slideDrop, Fx.dipVel, Fx.pitchVel, Fx.trauma = 0, 0, 0, 0, 0, 0
+		Fx.back = 0
 		State.fovExtra = 0
 		return
 	end
@@ -135,10 +136,13 @@ local function step(dt: number)
 	-- приземление: просадка по скорости падения
 	local vy = root.AssemblyLinearVelocity.Y
 	local air = h.FloorMaterial == Enum.Material.Air
-	if wasAir and not air and lastVy < -12 then
-		local hard = math.clamp((-lastVy - 12) / 50, 0, 1)
-		Fx.dip(3 + 9 * hard)
-		Fx.pitch(-0.4 - 1.2 * hard)
+	-- с маленького прыжка почти незаметно, с высокого (падение на 2 плитки) заметно;
+	-- выключается настройкой тряски (TR_Set_Shake), как и качание
+	if wasAir and not air and lastVy < -12 and shakeOn then
+		-- обычный прыжок на ту же высоту садится со скоростью ~50 (JumpPower), падение ниже быстрее
+		local hard = math.clamp((-lastVy - 45) / 35, 0, 1)
+		Fx.dip(1.5 + 12 * hard ^ 1.2)
+		Fx.pitch(-0.2 - 1.4 * hard)
 		if hard > 0.4 then
 			Fx.addTrauma(0.15 * hard)
 		end
@@ -156,7 +160,9 @@ local function step(dt: number)
 	slideRoll += ((if sliding then -rad(4) else 0) - slideRoll) * math.min(1, dt * 10)
 	-- в скольжении камера чуть назад и смотрит немного вниз: снизу видны свои ноги
 	local sk = if Config.Slide.CameraDrop > 0 then -slideDrop / Config.Slide.CameraDrop else 0
-	State.fovExtra = (if sliding then 8 else 0) + (if surging then 14 else 0)
+	-- Surge держит обзор чуть шире; резкий толчок обзора и отъезд даёт Fx.kick в начале
+	State.fovExtra = (if sliding then 8 else 0) + (if surging then 6 else 0)
+	Fx.back *= math.exp(-dt * 6)
 
 	-- крен при стрейфе (вправо = +X)
 	local vx = root.AssemblyLinearVelocity.X
@@ -186,7 +192,7 @@ local function step(dt: number)
 	local shakeR = rad(4) * sh * math.noise(f, 13.7)
 
 	local y = dip + slideDrop + bobY
-	applied = CFrame.new(0, y, 1.2 * sk)
+	applied = CFrame.new(0, y, 1.2 * sk + Fx.back)
 		* CFrame.Angles(pitch + shakeP - rad(14) * sk, bobYaw + shakeY, bobRoll + shakeR + strafeRoll + slideRoll)
 	cam.CFrame = cam.CFrame * applied
 end

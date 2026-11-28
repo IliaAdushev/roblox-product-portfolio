@@ -14,6 +14,7 @@ local State = require(script.Parent.Parent.State)
 local Ui = require(script.Parent.Parent.Ui)
 local Sfx = require(script.Parent.Parent.Sfx)
 local Fx = require(script.Parent.Parent.Fx)
+local PortalReveal = require(script.Parent.PortalReveal)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config)
 local Net = require(Shared.Net)
@@ -208,7 +209,7 @@ local function buildBanner()
 		Name = "Title",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.3),
-		Size = UDim2.fromOffset(700, 110),
+		Size = UDim2.fromOffset(700, 96),
 		Text = "",
 		TextTransparency = 1,
 		Parent = gui,
@@ -224,7 +225,8 @@ local function buildBanner()
 		TextTransparency = 1,
 		Parent = gui,
 	})
-	bannerSub.Position = UDim2.new(0.5, 0, 0.3, 66)
+	-- подпись под названием, отсчёт (Hud) ещё ниже: ничего не налезает
+	bannerSub.Position = UDim2.new(0.5, 0, 0.3, 62)
 	Ui.stroke(bannerSub, 2)
 end
 
@@ -237,7 +239,8 @@ local COLORS = {
 }
 
 local bannerToken = 0
-local function showBanner(loc: string, sub: string)
+-- small = после портала: меньше и на ~1.2 с (в забеге название не должно мешать)
+local function showBanner(loc: string, sub: string, small: boolean?)
 	bannerToken += 1
 	local my = bannerToken
 	local l = Config.Locations[loc]
@@ -252,13 +255,14 @@ local function showBanner(loc: string, sub: string)
 		end
 	end
 	local scale = banner:FindFirstChildOfClass("UIScale") or Ui.new("UIScale", { Parent = banner })
-	scale.Scale = 1.6
-	TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	task.delay(1.6, function()
+	local final = if small then 0.6 else 1
+	scale.Scale = final * 1.5
+	TweenService:Create(scale, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = final }):Play()
+	task.delay(if small then 0.9 else 1.6, function()
 		if my ~= bannerToken then
 			return
 		end
-		local info = TweenInfo.new(0.6)
+		local info = TweenInfo.new(if small then 0.35 else 0.6)
 		for _, lbl in { banner, bannerSub } do
 			TweenService:Create(lbl, info, { TextTransparency = 1 }):Play()
 			local s = lbl:FindFirstChildOfClass("UIStroke")
@@ -309,6 +313,7 @@ local function shatter(glass: BasePart, hit: Vector3)
 		return
 	end
 	broken[glass] = true
+	PortalReveal.reveal(glass) -- вспышка и сборка нового мира
 	local size = glass.Size
 	local cf = glass.CFrame
 	local local0 = cf:PointToObjectSpace(hit)
@@ -546,7 +551,9 @@ function Scenery.start()
 			Fx.addTrauma(0.7)
 			Fx.dip(8)
 		end
-		showBanner(loc, if punched then "+ Portal Punch" else "Crashed! Punch the glass next time")
+		-- после портала название меньше и короче, без подписи (трюк и так виден в цепочке)
+		local sub = if not punched and State.hints() then "Crashed! Punch the glass next time" else ""
+		showBanner(loc, sub, true)
 	end)
 	RunService.Heartbeat:Connect(slowStep)
 	player.CharacterRemoving:Connect(endSlowMo)

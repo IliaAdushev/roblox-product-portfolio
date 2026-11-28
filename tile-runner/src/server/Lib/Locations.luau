@@ -27,6 +27,10 @@ type Ctx = {
 	folder: Instance, -- папка дорожки: там уже лежат прошлые плитки
 }
 
+-- жёлтый в забеге значит «здесь действие» (рывок, стена для бега, удар, портал), поэтому
+-- кромки плиток и декор не жёлтые (28.11)
+local ACTION_YELLOW = Color3.fromRGB(255, 214, 40)
+
 local function at(ctx: Ctx, x: number, y: number, p: number): CFrame
 	return CFrame.new(ctx.origin + Vector3.new(x, y, -p))
 end
@@ -866,7 +870,8 @@ end
 local HELLSTONE = Color3.fromRGB(150, 62, 46)
 local HELLSTONE_DARK = Color3.fromRGB(92, 34, 28)
 local HELL_TOP = Color3.fromRGB(236, 206, 172) -- светлый камень верха плитки
-local HELL_RIM = Color3.fromRGB(255, 150, 50) -- раскалённая кромка вокруг верха
+-- раскалённая кромка вокруг верха: красная, не жёлтая (жёлтый = действие, 28.11)
+local HELL_RIM = Color3.fromRGB(255, 80, 40)
 
 local function hellTile(ctx: Ctx)
 	local tile, rng = ctx.tile, ctx.rng
@@ -2361,48 +2366,152 @@ local LOC_COLORS = {
 -- видно сквозь стекло. Стекло разбивают ударом (клиент Scenery рисует осколки).
 local GLASS_W, GLASS_H = 58, 27
 
--- Завеса вокруг рамы: мерцающая стена цвета новой локации во весь мир (вбок, вверх и вниз),
--- чтобы следующую локацию не было видно ни через стекло, ни мимо него.
--- Разбивается только стекло в раме, завеса остаётся позади.
-local VEIL_HALF, VEIL_TOP, VEIL_BOTTOM = 900, 420, -160
--- Бледность завесы: 0 = почти белая, 1 = чистый цвет новой локации.
-local VEIL_COLOR_MIX = 0.18 -- сама стена
-local VEIL_FILM_MIX = 0.45 -- рябь поверх неё
-local VEIL_BASE = Color3.fromRGB(232, 237, 242)
+-- Проход перед порталом (28.11, вместо завесы во весь мир): за ~95 stud до стекла дорога входит
+-- в проход из декора текущей локации (ад: скалы, лес: стволы и кроны, парковка: дома и эстакада,
+-- школа: коридор с дверями, пещера: свод). Проход закрывает горизонт с боков и сверху, портал
+-- стоит на выходе, вокруг рамы глухая стена. Новой локации за порталом у клиента пока нет вовсе
+-- (её прячет PortalReveal до удара по стеклу), поэтому завеса не нужна.
+-- Детали называются Passage*: клиент их не прячет (это ещё старый мир).
+local PASS_LEN = 95 -- длина прохода до стекла
+local PASS_X = 62 -- внутренняя стена прохода (дорога гуляет до ±53)
+local PASS_TOP = 40 -- потолок
+local PASS_BOTTOM = -70
 
-local function portalVeil(ctx: Ctx, p: number, gx: number, color: Color3)
-	local tint = VEIL_BASE:Lerp(color, VEIL_COLOR_MIX)
-	local filmColor = VEIL_BASE:Lerp(color, VEIL_FILM_MIX)
-	local hw = GLASS_W / 2 + 3.3 -- снаружи колонн
+type PassStyle = { wall: { Color3 }, ceil: Color3, glow: Color3?, mat: Enum.Material? }
+local PASS: { [string]: PassStyle } = {
+	Hell = { wall = HELL_ROCK, ceil = Color3.fromRGB(110, 44, 34), glow = HELL_LAVA },
+	Forest = {
+		wall = { Color3.fromRGB(130, 90, 56), Color3.fromRGB(112, 78, 48), Color3.fromRGB(146, 102, 62) },
+		ceil = Color3.fromRGB(84, 156, 66),
+	},
+	Parking = {
+		wall = { Color3.fromRGB(240, 112, 92), Color3.fromRGB(110, 190, 240), Color3.fromRGB(130, 206, 120), Color3.fromRGB(242, 150, 196) },
+		ceil = Color3.fromRGB(178, 180, 188),
+	},
+	School = {
+		wall = { Color3.fromRGB(236, 232, 222), Color3.fromRGB(226, 222, 210) },
+		ceil = Color3.fromRGB(244, 244, 246),
+		glow = Color3.fromRGB(255, 255, 250),
+	},
+	Cave = {
+		wall = { Color3.fromRGB(128, 112, 146), Color3.fromRGB(112, 98, 130), Color3.fromRGB(140, 124, 158) },
+		ceil = Color3.fromRGB(104, 90, 122),
+		glow = Color3.fromRGB(190, 150, 255),
+	},
+}
+
+local function portalPassage(ctx: Ctx, p: number, gx: number)
+	local rng = ctx.rng
+	local prev = ctx.folder:FindFirstChild("Tile" .. (ctx.tile.i - 1))
+	local loc = (prev and prev:GetAttribute("Loc")) or ctx.tile.loc
+	local st = PASS[loc] or PASS.School
+	local p0 = p - PASS_LEN
+	local function part(name: string, size: Vector3, x: number, y: number, pp: number, color: Color3, mat: Enum.Material?)
+		local b = box(ctx, size, x, y, pp, { Name = name, Color = color, Material = mat or Enum.Material.SmoothPlastic })
+		return b
+	end
+	-- стены: блоки разной толщины и высоты (ступеньками), со студами на лицевой стороне
+	local seg = 12
+	local n = math.ceil(PASS_LEN / seg)
+	for _, sx in { -1, 1 } do
+		for k = 0, n - 1 do
+			local pc = p0 + seg * (k + 0.5)
+			local depth = rng:NextNumber(8, 14)
+			local inner = PASS_X + rng:NextNumber(-3, 2)
+			local top = PASS_TOP + rng:NextNumber(0, 10)
+			local h = top - PASS_BOTTOM
+			local w = part(
+				"PassageWall",
+				Vector3.new(depth, h, seg + 0.2),
+				sx * (inner + depth / 2),
+				PASS_BOTTOM + h / 2,
+				pc,
+				st.wall[rng:NextInteger(1, #st.wall)]
+			)
+			bigStuds(w, 4, { if sx > 0 then Enum.NormalId.Left else Enum.NormalId.Right })
+			if loc == "School" or loc == "Parking" then
+				-- двери коридора / окна домов полосами на уровне дороги
+				part(
+					"PassageDoor",
+					Vector3.new(0.2, if loc == "School" then 8 else 3, seg * 0.45),
+					sx * (inner - 0.1),
+					if loc == "School" then 4 else 12,
+					pc,
+					if loc == "School" then Color3.fromRGB(70, 120, 200) else Color3.fromRGB(150, 220, 255)
+				)
+			elseif loc == "Forest" then
+				-- стволы перед стеной
+				part("PassageTrunk", Vector3.new(3, 60, 3), sx * (inner - 1.6), 10, pc + rng:NextNumber(-3, 3), Color3.fromRGB(120, 82, 50))
+			end
+			if st.glow and loc ~= "School" and rng:NextNumber() < 0.5 then
+				-- светящиеся трещины (ад: лава, пещера: кристаллы)
+				part(
+					"PassageGlow",
+					Vector3.new(0.3, rng:NextNumber(6, 16), 0.6),
+					sx * (inner - 0.05),
+					rng:NextNumber(0, 24),
+					pc + rng:NextNumber(-4, 4),
+					st.glow,
+					Enum.Material.Neon
+				)
+			end
+		end
+	end
+	-- потолок: плиты поперёк, внизу рёбра; в лесу кроны кубами, в школе лампы полосами
+	for k = 0, n - 1 do
+		local pc = p0 + seg * (k + 0.5)
+		local slab = part(
+			"PassageCeil",
+			Vector3.new(PASS_X * 2 + 24, 8, seg + 0.2),
+			0,
+			PASS_TOP + 4 + rng:NextNumber(0, 3),
+			pc,
+			st.ceil
+		)
+		bigStuds(slab, 4, { Enum.NormalId.Bottom })
+		if loc == "Forest" then
+			for _ = 1, 3 do
+				part(
+					"PassageLeaves",
+					Vector3.new(rng:NextNumber(8, 16), rng:NextNumber(4, 8), rng:NextNumber(6, 12)),
+					rng:NextNumber(-PASS_X, PASS_X),
+					PASS_TOP - rng:NextNumber(0, 3),
+					pc,
+					Color3.fromRGB(96, 170, 72)
+				)
+			end
+		elseif loc == "School" then
+			part("PassageLamp", Vector3.new(30, 0.3, 2), 0, PASS_TOP - 0.2, pc, st.glow :: Color3, Enum.Material.Neon)
+		elseif k % 2 == 0 then
+			part("PassageRib", Vector3.new(PASS_X * 2, 3, 3), 0, PASS_TOP - 1.4, pc, st.ceil:Lerp(Color3.new(0, 0, 0), 0.15))
+		end
+	end
+	-- вход: толстая арка, чтобы проход читался как ворота, а не обрыв мира
+	for _, sx in { -1, 1 } do
+		part("PassageArch", Vector3.new(16, PASS_TOP + 30 - PASS_BOTTOM, 6), sx * (PASS_X + 6), (PASS_TOP + 30 + PASS_BOTTOM) / 2, p0, st.wall[1])
+	end
+	part("PassageArch", Vector3.new(PASS_X * 2 + 28, 14, 6), 0, PASS_TOP + 7, p0, st.wall[1])
+	-- глухая стена вокруг рамы на выходе (за рамой, в плоскости стекла + 2)
+	local hw = GLASS_W / 2 + 3.3
 	local holeTop = GLASS_H + 3
-	local holeBottom = -1.5
+	local wallC = st.wall[1]:Lerp(Color3.new(0, 0, 0), 0.1)
 	local pieces = {
-		-- слева и справа от рамы на всю высоту
-		{ x0 = -VEIL_HALF, x1 = gx - hw, y0 = VEIL_BOTTOM, y1 = VEIL_TOP },
-		{ x0 = gx + hw, x1 = VEIL_HALF, y0 = VEIL_BOTTOM, y1 = VEIL_TOP },
-		-- над балкой и под плиткой
-		{ x0 = gx - hw, x1 = gx + hw, y0 = holeTop, y1 = VEIL_TOP },
-		{ x0 = gx - hw, x1 = gx + hw, y0 = VEIL_BOTTOM, y1 = holeBottom },
+		{ x0 = -PASS_X - 16, x1 = gx - hw, y0 = PASS_BOTTOM, y1 = PASS_TOP + 8 },
+		{ x0 = gx + hw, x1 = PASS_X + 16, y0 = PASS_BOTTOM, y1 = PASS_TOP + 8 },
+		{ x0 = gx - hw, x1 = gx + hw, y0 = holeTop, y1 = PASS_TOP + 8 },
+		{ x0 = gx - hw, x1 = gx + hw, y0 = PASS_BOTTOM, y1 = -1.5 },
 	}
 	for _, q in pieces do
-		local size = Vector3.new(q.x1 - q.x0, q.y1 - q.y0, 1)
-		local x, y = (q.x0 + q.x1) / 2, (q.y0 + q.y1) / 2
-		box(ctx, size, x, y, p, {
-			Name = "PortalVeil",
-			Color = tint,
-			-- непрозрачная: рябь (ForceField) перед полупрозрачной деталью «прорезает» её насквозь
-			Material = Enum.Material.SmoothPlastic,
-			Reflectance = 0.1,
-		})
-		-- живая рябь поверх, только рядом с рамой: огромные прозрачные слои дорого рисовать
-		local fx0, fx1 = math.max(q.x0, gx - 140), math.min(q.x1, gx + 140)
-		local fy0, fy1 = math.max(q.y0, -30), math.min(q.y1, 90)
-		if fx1 - fx0 > 1 and fy1 - fy0 > 1 then
-			box(ctx, Vector3.new(fx1 - fx0, fy1 - fy0, 0.2), (fx0 + fx1) / 2, (fy0 + fy1) / 2, p - 0.8, {
-				Name = "PortalVeilFilm",
-				Color = filmColor,
-				Material = Enum.Material.ForceField,
-			})
+		if q.x1 - q.x0 > 0.5 then
+			local b = part(
+				"PassageEnd",
+				Vector3.new(q.x1 - q.x0, q.y1 - q.y0, 2),
+				(q.x0 + q.x1) / 2,
+				(q.y0 + q.y1) / 2,
+				p + 2,
+				wallC
+			)
+			bigStuds(b, 4, { Enum.NormalId.Back })
 		end
 	end
 end
@@ -2443,7 +2552,9 @@ function portalGlass(ctx: Ctx)
 	local frost = film:Clone()
 	frost.Name = "Frost"
 	frost.Material = Enum.Material.SmoothPlastic
-	frost.Color = VEIL_BASE:Lerp(color, VEIL_COLOR_MIX)
+	-- светится цветом новой локации (вихрь поверх рисует клиент, Scenery): картинки мира за
+	-- стеклом нет
+	frost.Color = Color3.fromRGB(232, 237, 242):Lerp(color, 0.5)
 	frost.Transparency = 0 -- непрозрачный: рябь перед полупрозрачным слоем делает в нём дыру
 	frost.CFrame = glass.CFrame * CFrame.new(0, 0, -0.8)
 	frost.Parent = glass
@@ -2559,7 +2670,7 @@ function portalGlass(ctx: Ctx)
 		Color = steelLight,
 		Material = Enum.Material.Metal,
 	})
-	portalVeil(ctx, p, gx, color)
+	portalPassage(ctx, p, gx)
 	-- провода свисают с балки
 	local rng = ctx.rng
 	for _ = 1, 4 do
@@ -2804,25 +2915,15 @@ local function wallRunWall(ctx: Ctx)
 	else
 		truckTrailer(ctx, main, side, fx, wp0, wp1)
 	end
-	-- подсказка: светящиеся стрелки «беги здесь» на высоте бега
-	local color = Color3.fromRGB(80, 255, 200)
-	for k = 0, math.floor(len / 8) - 1 do
-		local cp = wp0 + 4 + k * 8
-		for _, a in { 35, -35 } do
-			box(
-				ctx,
-				Vector3.new(0.12, 0.5, 2.6),
-				inner - side * 0.02,
-				3 + (if a > 0 then -0.75 else 0.75),
-				cp,
-				{
-					Color = color,
-					Material = Enum.Material.Neon,
-					Rot = CFrame.Angles(math.rad(a), 0, 0),
-				}
-			)
-		end
-	end
+	-- метка «здесь бег по стене» (28.11): тонкая жёлтая полоса вдоль стены на высоте бега
+	-- (жёлтый = действие)
+	local color = ACTION_YELLOW
+	box(ctx, Vector3.new(0.1, 0.35, len - 1), inner - side * 0.03, 5.2, pc, {
+		Name = "WallStripe",
+		Color = color,
+		Material = Enum.Material.Neon,
+	})
+	-- стрелок нет: вблизи они закрывали полэкрана; хватает полосы (неброско, 28.11)
 end
 
 ---------------------------------------------------------------- опасности
@@ -2943,9 +3044,7 @@ local function hazardSpot(ctx: Ctx)
 	end
 end
 
--- дыра, которую берёт только прыжок с рывком: у края плитки светящиеся стрелки,
--- над дырой табличка JUMP + DASH, на том берегу полоса приземления
-local DASH_COLOR = Color3.fromRGB(80, 220, 255)
+-- дыра, которую берёт только прыжок с рывком: у края плитки жёлтые шевроны
 local function dashMarks(ctx: Ctx)
 	local tile = ctx.tile
 	local w, l = tile.width, tile.len
@@ -2953,55 +3052,26 @@ local function dashMarks(ctx: Ctx)
 	ctx.part:SetAttribute("DashGap", true)
 	ctx.part:SetAttribute("DashP", edge)
 	ctx.part:SetAttribute("DashLen", tile.gapAfter)
-	-- стрелки «»» к краю (тонкие, сквозь них бежишь)
+	-- метка «здесь рывок» (28.11): жёлтые шевроны «^» на краю плитки перед дырой, остриём
+	-- к дыре, и жёлтая полоса по краю. Текста нет: жёлтый в забеге значит «здесь действие»
 	for k = 0, 2 do
 		for _, sx in { -1, 1 } do
 			deco(ctx, {
 				Name = "DashArrow",
-				Size = Vector3.new(0.5, 0.06, 3.2),
-				CFrame = at(ctx, tile.x + sx * 0.9, 0.04, edge - 9 + k * 3)
+				Size = Vector3.new(0.45, 0.06, 2.4),
+				CFrame = at(ctx, tile.x + sx * 0.75, 0.04, edge - 8 + k * 2.6)
 					* CFrame.Angles(0, sx * math.rad(-40), 0),
-				Color = DASH_COLOR,
+				Color = ACTION_YELLOW,
 				Material = Enum.Material.Neon,
 			})
 		end
 	end
 	deco(ctx, {
 		Name = "DashEdge",
-		Size = Vector3.new(w - 1, 0.06, 0.6),
+		Size = Vector3.new(w - 1, 0.06, 0.5),
 		CFrame = at(ctx, tile.x, 0.04, edge - 0.5),
-		Color = DASH_COLOR,
+		Color = ACTION_YELLOW,
 		Material = Enum.Material.Neon,
-	})
-	-- табличка над серединой дыры, видно издалека
-	local board = deco(ctx, {
-		Name = "DashSign",
-		Size = Vector3.new(14, 3.2, 0.2),
-		CFrame = at(ctx, tile.x, 9, edge + tile.gapAfter / 2),
-		Color = Color3.fromRGB(10, 30, 45),
-		Transparency = 0.25,
-	})
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Back
-	gui.PixelsPerStud = 24
-	gui.LightInfluence = 0
-	gui.Parent = board
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
-	label.TextScaled = true
-	label.TextColor3 = DASH_COLOR
-	label.Text = "JUMP + DASH »"
-	label.Parent = gui
-	-- полоса приземления на том берегу
-	deco(ctx, {
-		Name = "DashLand",
-		Size = Vector3.new(Config.DashGap.LandWidth - 2, 0.06, 1),
-		CFrame = at(ctx, tile.x, 0.04, ctx.p1 + 1.5),
-		Color = DASH_COLOR,
-		Material = Enum.Material.Neon,
-		Transparency = 0.3,
 	})
 end
 
@@ -3174,20 +3244,97 @@ function EDGE.Cave(ctx: Ctx, x: number, p: number)
 	end
 end
 
--- над головой поперёк дороги (выше прыжка): балка, провод, ветка, каменное ребро
+-- над головой поперёк дороги: балка, провод, ветка, каменное ребро. Низко, чтобы проносились
+-- над самой головой (скорость заметнее), но выше прыжка: верх головы в прыжке ~11.5 stud над
+-- плиткой. Не сталкиваются (deco), поэтому даже двойной прыжок сквозь них не ударит
 local OVER = {
-	School = { y = 15, h = 0.7, color = Color3.fromRGB(240, 240, 244), mat = Enum.Material.SmoothPlastic },
-	Parking = { y = 17, h = 0.18, color = Color3.fromRGB(30, 30, 34), mat = Enum.Material.SmoothPlastic },
-	Hell = { y = 18, h = 1.6, color = Color3.fromRGB(78, 40, 36), mat = Enum.Material.Basalt },
-	Forest = { y = 16, h = 0.9, color = Color3.fromRGB(110, 78, 50), mat = Enum.Material.Wood },
-	Cave = { y = 19, h = 2.2, color = Color3.fromRGB(150, 140, 156), mat = Enum.Material.Slate },
+	School = { y = 13, h = 0.7, color = Color3.fromRGB(240, 240, 244), mat = Enum.Material.SmoothPlastic },
+	Parking = { y = 12.8, h = 0.18, color = Color3.fromRGB(30, 30, 34), mat = Enum.Material.SmoothPlastic },
+	Hell = { y = 13.6, h = 1.4, color = Color3.fromRGB(120, 58, 46), mat = Enum.Material.SmoothPlastic },
+	Forest = { y = 13.2, h = 0.9, color = Color3.fromRGB(130, 90, 56), mat = Enum.Material.SmoothPlastic },
+	Cave = { y = 14, h = 1.8, color = Color3.fromRGB(150, 140, 156), mat = Enum.Material.SmoothPlastic },
 }
+
+-- детали на верху плиток (поверх студов): следы, трещины, пятна. Пол «бежит» под ногами,
+-- скорость заметнее. Плоские детали без тени, 2-3 на плитку (на телефоне дёшево)
+type Mark = { kind: string, color: Color3, w: number, l: number, alpha: number?, neon: boolean? }
+local MARKS: { [string]: { Mark } } = {
+	Hell = {
+		{ kind = "crack", color = Color3.fromRGB(70, 34, 28), w = 0.2, l = 3.6 },
+		{ kind = "crack", color = Color3.fromRGB(255, 120, 50), w = 0.12, l = 2.2, neon = true },
+		{ kind = "steps", color = Color3.fromRGB(96, 52, 40), w = 0.45, l = 0.8, alpha = 0.35 },
+	},
+	Forest = {
+		{ kind = "spot", color = Color3.fromRGB(120, 88, 58), w = 1.8, l = 2.6, alpha = 0.3 },
+		{ kind = "leaf", color = Color3.fromRGB(96, 156, 64), w = 0.55, l = 0.55 },
+		{ kind = "steps", color = Color3.fromRGB(104, 76, 50), w = 0.45, l = 0.8, alpha = 0.3 },
+	},
+	Cave = {
+		{ kind = "leaf", color = Color3.fromRGB(205, 170, 255), w = 0.32, l = 0.32, neon = true },
+		{ kind = "spot", color = Color3.fromRGB(120, 104, 136), w = 1.6, l = 1.6, alpha = 0.35 },
+		{ kind = "crack", color = Color3.fromRGB(100, 86, 116), w = 0.16, l = 3 },
+	},
+	School = {
+		{ kind = "streak", color = Color3.fromRGB(96, 96, 104), w = 0.16, l = 2.6, alpha = 0.3 },
+		{ kind = "steps", color = Color3.fromRGB(110, 110, 118), w = 0.45, l = 0.8, alpha = 0.45 },
+		{ kind = "spot", color = Color3.fromRGB(180, 176, 168), w = 1.4, l = 1.4, alpha = 0.4 },
+	},
+	Parking = {
+		{ kind = "skid", color = Color3.fromRGB(44, 44, 48), w = 0.35, l = 5.5, alpha = 0.25 },
+		{ kind = "spot", color = Color3.fromRGB(36, 36, 40), w = 1.8, l = 1.3, alpha = 0.35 },
+		{ kind = "crack", color = Color3.fromRGB(80, 80, 86), w = 0.14, l = 2.8 },
+	},
+}
+
+local function floorMarks(ctx: Ctx)
+	local tile, rng = ctx.tile, ctx.rng
+	local marks = MARKS[tile.loc]
+	if not marks or tile.len < 6 then
+		return
+	end
+	local top = (ctx.part:FindFirstChild("TopCap") or ctx.part:FindFirstChild("RoofCap") or ctx.part) :: BasePart
+	local y = top.Position.Y + top.Size.Y / 2 + 0.01 - ctx.origin.Y
+	local n = if tile.len > 18 then 3 else 2
+	for _ = 1, n do
+		local m = marks[rng:NextInteger(1, #marks)]
+		local x = tile.x + rng:NextNumber(-1, 1) * math.max(0, tile.width / 2 - 1.5)
+		local p = tile.p0 + rng:NextNumber(1.5, tile.len - 1.5)
+		local props = {
+			Name = "FloorMark",
+			Color = m.color,
+			Material = if m.neon then Enum.Material.Neon else Enum.Material.SmoothPlastic,
+			Transparency = m.alpha or 0,
+		}
+		if m.kind == "steps" then
+			-- следы: пара отпечатков по ходу бега
+			for k = 0, 3 do
+				local q = table.clone(props)
+				q.Rot = CFrame.Angles(0, math.rad(rng:NextNumber(-8, 8)), 0)
+				box(ctx, Vector3.new(m.w, 0.03, m.l), x + (if k % 2 == 0 then -0.45 else 0.45), y, p + k * 1.6, q)
+			end
+		elseif m.kind == "skid" then
+			-- след шин: две полосы вдоль дороги
+			local yaw = math.rad(rng:NextNumber(-6, 6))
+			for _, dx in { -0.9, 0.9 } do
+				local q = table.clone(props)
+				q.Rot = CFrame.Angles(0, yaw, 0)
+				box(ctx, Vector3.new(m.w, 0.03, m.l), x + dx, y, p, q)
+			end
+		else
+			local yaw = if m.kind == "streak" then rng:NextNumber(-10, 10) else rng:NextNumber(0, 180)
+			props.Rot = CFrame.Angles(0, math.rad(yaw), 0)
+			local s = rng:NextNumber(0.75, 1.25)
+			box(ctx, Vector3.new(m.w * s, 0.03, m.l * s), x, y, p, props)
+		end
+	end
+end
 
 local function speedProps(ctx: Ctx)
 	local tile, rng = ctx.tile, ctx.rng
 	if tile.i < 1 or tile.portal then
 		return
 	end
+	floorMarks(ctx)
 	local edge = EDGE[tile.loc]
 	if edge and not tile.hazard then
 		for _, s in { -1, 1 } do
@@ -3204,7 +3351,7 @@ local function speedProps(ctx: Ctx)
 	local o = OVER[tile.loc]
 	if o and tile.i % 2 == 0 then
 		local span = tile.width + 18
-		box(ctx, Vector3.new(span, o.h, o.h + 0.4), tile.x, o.y + rng:NextNumber(-1, 1.5), tile.p0 + rng:NextNumber(2, math.max(2.5, tile.len - 2)), {
+		box(ctx, Vector3.new(span, o.h, o.h + 0.4), tile.x, o.y + rng:NextNumber(-0.3, 1.2), tile.p0 + rng:NextNumber(2, math.max(2.5, tile.len - 2)), {
 			Name = "Overhead",
 			Color = o.color,
 			Material = o.mat,
