@@ -1,0 +1,47 @@
+{
+  "name": "Grimforge",
+  "servePort": 34882,
+  "globIgnorePaths": ["**/.claude", "**/.claude/**"],
+  "tree": {
+    "$className": "DataModel",
+
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "Models": {
+        "$className": "Folder",
+        "$ignoreUnknownInstances": true,
+        "Lobby": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "Enemies": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        },
+        "Effects": {
+          "$className": "Folder",
+          "$ignoreUnknownInstances": true
+        }
+      }
+    },
+
+    "ReplicatedFirst": {
+      "$ignoreUnknownInstances": true,
+      "BootClient": {
+        "$path": "src/first/BootClient.client.luau"
+      }
+    },
+
+    "ServerScriptService": {
+      "$path": "src/server"
+    },
+
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "$path": "src/client"
+      }
+    }
+  }
+}
