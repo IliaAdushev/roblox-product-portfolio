@@ -8,6 +8,8 @@
 set -euo pipefail
 export LC_ALL=C FILTER_BRANCH_SQUELCH_WARNING=1
 URL=git@github.com:IliaAdushev/roblox-product-portfolio.git
+# The portfolio repository has its own deploy key
+export GIT_SSH_COMMAND="ssh -F /dev/null -i $HOME/.ssh/roblox_portfolio -o IdentitiesOnly=yes -o BatchMode=yes"
 export MAIL=240983648+IliaAdushev@users.noreply.github.com
 REPO=$(cd "$(git rev-parse --git-common-dir)" && pwd)
 OUT=${OUT:-$(mktemp -d)/games}
@@ -41,7 +43,8 @@ for p in "${pids[@]}"; do wait "$p"; done
 if [ "${1:-build}" = push ]; then
   while IFS='=' read -r name src; do
     old=$(git ls-remote "$URL" "refs/heads/$name" </dev/null | cut -f1)
-    git -C "$OUT/$name" push -q --force-with-lease="refs/heads/$name:$old" "$URL" "$src:refs/heads/$name" </dev/null && echo "pushed $name"
+    git -C "$OUT/$name" push -q --force-with-lease="refs/heads/$name:$old" "$URL" "$src:refs/heads/$name" </dev/null
+    echo "pushed $name"
   done <<<"$BRANCHES"
 fi
 echo "built in $OUT"
