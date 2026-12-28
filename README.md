@@ -1,34 +1,51 @@
-# DNA Beakers (рабочее название)
+# Roblox Game Portfolio: Ilia Adushev, Product Manager
 
-Roblox-игра: охота за мензурками с ДНК, мутанты, PvP-кража. Вся документация: [docs/README.md](docs/README.md) (концепт, план работ, устройство кода).
+[Русская версия](README.ru.md)
 
-## Как это устроено
+I take Roblox games from idea to a playable build. I own the vision, scope, priorities, monetization design and acceptance. AI agents (Claude Code) write the code and help run the process under my direction.
 
-Код живёт в файлах в `src/`, а в Roblox Studio его заливает **Rojo**. Claude правит файлы, Rojo сразу синхронизирует их в открытый Studio. Копировать код руками больше не нужно.
+**7 projects since September 2026.** One is the current focus, two are advanced builds, and the rest are prototypes that taught me what to do next.
 
-| Папка | Куда попадает в Studio | Тип |
-|---|---|---|
-| `src/server/*.server.luau` | ServerScriptService | Script |
-| `src/client/*.client.luau` | StarterPlayer › StarterPlayerScripts | LocalScript |
-| `src/shared/*.luau` | ReplicatedStorage | ModuleScript |
+![Grimforge, crypt map](docs/portfolio/img/SK2-hall.jpg)
 
-## Запуск (каждый раз)
+## Projects
 
-1. Открыть Roblox Studio и свой place.
-2. В терминале в этой папке: `rojo serve`
-3. В Studio: вкладка Plugins › Rojo › **Connect**.
+| Project | Genre | Stage | What it shows |
+| --- | --- | --- | --- |
+| **[Grimforge](docs/portfolio/grimforge.md)** | Co-op 3D bullet heaven | In development, test build on Roblox | Full product cycle: decisions, tasks, acceptance, balance, monetization |
+| **[Tile Runner](docs/portfolio/tile-runner.md)** | First-person endless runner | Playable, private build on Roblox | Discovery interview, vision, MVP with a deadline, playtest reviews |
+| **[Hungry Hole](docs/portfolio/other-projects.md#hungry-hole)** | Growing-hole arcade, 7 worlds | Feature complete, build on Roblox | Analytics plan: onboarding and shop funnels, economy |
+| **[Mountain Car Climb](docs/portfolio/other-projects.md#mountain-car-climb)** | Co-op off-road missions | Advanced prototype | Competitor research and a pivot |
+| **[DNA Beakers](docs/portfolio/other-projects.md#dna-beakers)** | Creature collecting | Playable prototype | Core loop and economy design |
+| **[Feudal](docs/portfolio/other-projects.md#feudal)** | First-person medieval combat | Combat prototype | Testing the riskiest part first |
+| **[Blocky Combat](docs/portfolio/other-projects.md#blocky-combat)** | Melee arena | Prototype | Scope split into priority stages |
 
-Код хранится на GitHub: `git@github.com:IliaAdushev/Roblox_Boss-.git`.
+## How I work
 
-## Первая настройка (один раз)
+1. **Discover.** Interviews, competitor teardowns, visual references.
+2. **Decide.** Every open question gets a number, options and a recorded answer.
+3. **Specify.** Each task has a goal, steps, limits and measurable acceptance criteria.
+4. **Build.** AI developers work in short, focused sessions.
+5. **Accept.** Report, screenshots, numbers checked against the spec. Failed work goes back.
+6. **Learn.** Playtest feedback and bot measurements change the next task.
 
-1. Тулчейн уже установлен через Rokit (`rokit.toml`). На другом компьютере: `rokit install`.
-2. Установить плагин Rojo в Studio: `rojo plugin install`.
-3. В Studio удалить старые скрипты, вставленные вручную (они теперь в `src/`), иначе всё запустится дважды.
-4. Game Settings › Avatar › **R15**; Game Settings › Security › **Enable Studio Access to API Services**.
-5. Studio MCP: Assistant › ⋯ › Manage MCP Servers › **Enable Studio as MCP server**. Конфиг для Claude Code уже лежит в `.mcp.json`.
+Details with real examples: [How I run product work](docs/portfolio/process.md).
 
-## Проверки
+## Results so far
 
-- Линтер: `selene src`
-- Форматирование: `stylua src`
+- **103 numbered product questions** and **63 task briefs** in Grimforge, delivered from 2 December.
+- **37 queued tasks** in Tile Runner, 20 verified in playtests, 17 built and waiting for verification (as of 28 November).
+- **Balance set by measurement.** Boss health was cut from 1200-2500 to 350-400 after bot tests showed fights running far beyond the 90-second target.
+- **A pivot on evidence.** Grimforge's crypt changed from a maze to nine open halls after review and genre research.
+
+**Not proven yet:** none of these games has had a public launch with recorded retention or revenue, so I make no claims about them. That is the next milestone.
+
+## Work samples (in Russian)
+
+- [Game specification](docs/portfolio/samples/grimforge-game-spec.ru.md): Grimforge monsters, weapons, maps, economy
+- [Product vision](docs/portfolio/samples/tile-runner-vision.ru.md): Tile Runner pillars, MVP, non-goals
+- [Task brief](docs/portfolio/samples/grimforge-task-P3.ru.md): one feature with acceptance criteria
+
+## About this repository
+
+It holds the portfolio and the source code of DNA Beakers. The code of the other games is not on this branch. Setup instructions: [docs/setup.md](docs/setup.md).
