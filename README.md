@@ -33,13 +33,13 @@ Details with real examples: [How I run product work](docs/portfolio/process.md).
 
 ## Results so far
 
-- **Launched Hungry Hole in 15 days** and tested it with about 10 euros of ads. The data showed a retention problem (4.2 minutes of play, 0% next-day return), so I moved the focus from traffic to the first minutes.
+- **Launched Hungry Hole in 15 days** and tested it with $10 of ads: 69,790 impressions, 528 plays, $0.019 per play. The data showed a retention problem (4.2 minutes of play, 0% next-day return), so I moved the focus from traffic to the first minutes.
 - **103 numbered product questions** and **63 task briefs** in Grimforge, delivered from 2 December.
 - **37 queued tasks** in Tile Runner, 20 verified in playtests, 17 built and waiting for verification (as of 28 November).
 - **Balance set by measurement.** Boss health was cut from 1200-2500 to 350-400 after bot tests showed fights running far beyond the 90-second target.
 - **A pivot on evidence.** Grimforge's crypt changed from a maze to nine open halls after review and genre research.
 
-**Not proven yet:** no game has shown good retention or earned revenue so far. Raising retention is the next milestone.
+**Not proven yet:** no game has shown good retention or meaningful revenue so far. Raising retention is the next milestone.
 
 ## Work samples (in Russian)
 

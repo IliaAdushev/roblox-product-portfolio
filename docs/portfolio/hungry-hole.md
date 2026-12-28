@@ -14,9 +14,17 @@
 - Robux shop: passes, boosts and currency packs
 - Public release on 13 November, 15 days after planning started
 
-## The first test: about 10 euros of ads
+## The first test: 10 dollars of ads
 
-The campaign was planned for three days. These are the numbers from Creator Hub on 15 November, two days after release:
+Final result of the campaign, from Roblox Ads Manager:
+
+| Spent | Impressions | Clicks | Click rate | Plays | Cost per play | Playtime | Earnings |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| $10.00 | 69,790 | 1,410 | 2% | 528 | $0.019 | 34.3 hours | $0.02 (5 Robux) |
+
+About 37% of clicks became plays, and a play from ads lasted about 3.9 minutes on average.
+
+Numbers for the whole game from Creator Hub on 15 November, two days after release:
 
 | Metric | Hungry Hole | Genre average |
 | --- | --- | --- |
@@ -24,11 +32,11 @@ The campaign was planned for three days. These are the numbers from Creator Hub 
 | Next-day return (D1) | 0% | 7.9% |
 | Paying players | 0 | 0.37% |
 
-Ad click rate was 1.8% on the first day. The game had 646 visits by 15 November and 925 by 28 December.
+The game had 646 visits by 15 November and 925 by 28 December.
 
 ## What I concluded
 
-**Ads were not the main problem. The first minutes were.** Nearly all players came from ads, left after about four minutes and did not return. Paying for more traffic would only have brought more people who leave.
+**Ads were not the main problem. The first minutes were.** Traffic was cheap, at about 2 cents per play. But nearly all players came from ads, left after about four minutes and did not return. Paying for more traffic would only have brought more people who leave.
 
 ## What changed on 15 November
 
@@ -42,6 +50,6 @@ Ad click rate was 1.8% on the first day. The game had 646 visits by 15 November 
 
 ## Status
 
-The effect of these changes has not been measured in the project files yet, so I do not claim an improvement. The next step is to read the funnel and fix the largest drop.
+After the test I stopped developing this game and moved to projects that interest me more. I did not measure the effect of the last changes, so I do not claim an improvement. If I came back to it, I would start with the funnel and fix the largest drop first.
 
 **Reused since:** the analytics module and its setup guide were written to be copied into every later game.
