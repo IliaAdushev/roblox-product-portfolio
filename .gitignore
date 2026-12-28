@@ -17,3 +17,4 @@ roblox.yml
 
 # OS
 .DS_Store
+__pycache__/
