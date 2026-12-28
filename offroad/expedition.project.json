@@ -1,0 +1,90 @@
+{
+  "name": "OffroadExpedition",
+  "servePort": 34877,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Common": {
+        "$path": "src/common/server"
+      },
+      "Expedition": {
+        "$path": "src/expedition/server"
+      },
+      "ServerPackages": {
+        "$path": "ServerPackages"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CharacterWalkSpeed": 16,
+        "DevComputerMovementMode": "KeyboardMouse"
+      },
+      "StarterPlayerScripts": {
+        "Common": {
+          "$path": "src/common/client"
+        },
+        "Expedition": {
+          "$path": "src/expedition/client"
+        }
+      }
+    },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": true,
+        "RespawnTime": 3
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "Brightness": 2.5,
+        "ClockTime": 15.5,
+        "GeographicLatitude": 45,
+        "EnvironmentDiffuseScale": 1,
+        "EnvironmentSpecularScale": 1,
+        "OutdoorAmbient": [
+          0.55,
+          0.53,
+          0.5
+        ],
+        "Ambient": [
+          0.3,
+          0.3,
+          0.33
+        ],
+        "GlobalShadows": true,
+        "ShadowSoftness": 0.2
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "Gravity": 35,
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 1024,
+        "StreamingIntegrityMode": "PauseOutsideLoadedArea"
+      }
+    },
+    "ReplicatedFirst": {
+      "Common": {
+        "$path": "src/common/first"
+      }
+    },
+    "MaterialService": {
+      "$className": "MaterialService",
+      "SharedMaterials": {
+        "$path": "src/materials"
+      }
+    }
+  },
+  "globIgnorePaths": [
+    "**/.claude",
+    "**/.claude/**",
+    "**/.gitkeep"
+  ]
+}

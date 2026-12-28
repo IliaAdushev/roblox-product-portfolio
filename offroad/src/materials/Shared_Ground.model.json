@@ -1,0 +1,8 @@
+{
+  "className": "MaterialVariant",
+  "properties": {
+    "BaseMaterial": "Ground",
+    "ColorMap": "rbxassetid://139185930071603",
+    "StudsPerTile": 12
+  }
+}

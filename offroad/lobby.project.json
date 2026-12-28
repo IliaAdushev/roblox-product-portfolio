@@ -1,0 +1,56 @@
+{
+  "name": "OffroadLobby",
+  "servePort": 34876,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Common": {
+        "$path": "src/common/server"
+      },
+      "Lobby": {
+        "$path": "src/lobby/server"
+      },
+      "ServerPackages": {
+        "$path": "ServerPackages"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Common": {
+          "$path": "src/common/client"
+        },
+        "Lobby": {
+          "$path": "src/lobby/client"
+        }
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future",
+        "ClockTime": 16,
+        "GlobalShadows": true
+      }
+    },
+    "ReplicatedFirst": {
+      "Common": {
+        "$path": "src/common/first"
+      }
+    },
+    "MaterialService": {
+      "$className": "MaterialService",
+      "SharedMaterials": {
+        "$path": "src/materials"
+      }
+    }
+  },
+  "globIgnorePaths": [
+    "**/.claude",
+    "**/.claude/**",
+    "**/.gitkeep"
+  ]
+}
