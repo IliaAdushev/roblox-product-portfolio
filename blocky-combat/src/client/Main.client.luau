@@ -1,0 +1,30 @@
+--!strict
+-- Точка входа клиента.
+
+local Controllers = script.Parent:WaitForChild("Controllers")
+
+local CombatInput = require(Controllers.CombatInput)
+local ViewModel = require(Controllers.ViewModel)
+local CharacterVisuals = require(Controllers.CharacterVisuals)
+local Hud = require(Controllers.Hud)
+local Fx = require(Controllers.Fx)
+local Menu = require(Controllers.Menu)
+local Settings = require(Controllers.Settings)
+local Arsenal = require(Controllers.Arsenal)
+local RoundHud = require(Controllers.RoundHud)
+local MobileControls = require(Controllers.MobileControls)
+local Spectate = require(Controllers.Spectate)
+local BodySounds = require(Controllers.BodySounds)
+
+CombatInput.start()
+ViewModel.start()
+CharacterVisuals.start()
+Hud.start()
+Fx.start()
+Settings.start()
+Arsenal.start()
+Menu.start()
+RoundHud.start()
+MobileControls.start()
+Spectate.start()
+BodySounds.start()

@@ -1,0 +1,7 @@
+std = "roblox"
+
+[lints]
+# В Blocky Combat _G не используем, только ModuleScript.
+global_usage = "deny"
+unused_variable = "warn"
+shadowing = "warn"
