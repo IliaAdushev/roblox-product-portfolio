@@ -2,16 +2,6 @@
 
 [Back to portfolio](../../README.md)
 
-## Hungry Hole
-
-**You are a hole that starts smaller than an ant and grows until it swallows a universe.** October-November 2026.
-
-![Picnic scene](img/hole-picnic.jpg)
-
-- **Scope:** seven worlds, parties of up to four, optional PvP, collection, upgrades and shop.
-- **Product focus:** measurement designed before launch. The onboarding funnel runs from loading to the second world; a shop funnel runs from opening to purchase; the economy report compares income with spending.
-- **Status:** all planned stages built. Multiplayer testing and launch data are still open.
-
 ## Mountain Car Climb
 
 **Co-op missions: drive a car up a mountain together and install a weather station.** October 2026.

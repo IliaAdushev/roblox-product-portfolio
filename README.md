@@ -4,7 +4,7 @@
 
 I take Roblox games from idea to a playable build. I own the vision, scope, priorities, monetization design and acceptance. AI agents (Claude Code) write the code and help run the process under my direction.
 
-**7 projects since September 2026.** One is the current focus, two are advanced builds, and the rest are prototypes that taught me what to do next.
+**7 projects since September 2026.** One has been launched publicly and tested with paid traffic, one is the current focus, and the rest are builds and prototypes that taught me what to do next.
 
 ![Grimforge, crypt map](docs/portfolio/img/SK2-hall.jpg)
 
@@ -12,9 +12,9 @@ I take Roblox games from idea to a playable build. I own the vision, scope, prio
 
 | Project | Genre | Stage | What it shows |
 | --- | --- | --- | --- |
+| **[Hungry Hole](docs/portfolio/hungry-hole.md)** | Growing-hole arcade, 7 worlds | **Launched**, 925 visits | Launch, ads, retention data and what I changed because of it |
 | **[Grimforge](docs/portfolio/grimforge.md)** | Co-op 3D bullet heaven | In development, test build on Roblox | Full product cycle: decisions, tasks, acceptance, balance, monetization |
 | **[Tile Runner](docs/portfolio/tile-runner.md)** | First-person endless runner | Playable, private build on Roblox | Discovery interview, vision, MVP with a deadline, playtest reviews |
-| **[Hungry Hole](docs/portfolio/other-projects.md#hungry-hole)** | Growing-hole arcade, 7 worlds | Feature complete, build on Roblox | Analytics plan: onboarding and shop funnels, economy |
 | **[Mountain Car Climb](docs/portfolio/other-projects.md#mountain-car-climb)** | Co-op off-road missions | Advanced prototype | Competitor research and a pivot |
 | **[DNA Beakers](docs/portfolio/other-projects.md#dna-beakers)** | Creature collecting | Playable prototype | Core loop and economy design |
 | **[Feudal](docs/portfolio/other-projects.md#feudal)** | First-person medieval combat | Combat prototype | Testing the riskiest part first |
@@ -33,12 +33,13 @@ Details with real examples: [How I run product work](docs/portfolio/process.md).
 
 ## Results so far
 
+- **Launched Hungry Hole in 15 days** and tested it with about 10 euros of ads. The data showed a retention problem (4.2 minutes of play, 0% next-day return), so I moved the focus from traffic to the first minutes.
 - **103 numbered product questions** and **63 task briefs** in Grimforge, delivered from 2 December.
 - **37 queued tasks** in Tile Runner, 20 verified in playtests, 17 built and waiting for verification (as of 28 November).
 - **Balance set by measurement.** Boss health was cut from 1200-2500 to 350-400 after bot tests showed fights running far beyond the 90-second target.
 - **A pivot on evidence.** Grimforge's crypt changed from a maze to nine open halls after review and genre research.
 
-**Not proven yet:** none of these games has had a public launch with recorded retention or revenue, so I make no claims about them. That is the next milestone.
+**Not proven yet:** no game has shown good retention or earned revenue so far. Raising retention is the next milestone.
 
 ## Work samples (in Russian)
 
@@ -48,7 +49,7 @@ Details with real examples: [How I run product work](docs/portfolio/process.md).
 
 ## About this repository
 
-It holds the portfolio and the source code of DNA Beakers. Setup instructions: [docs/setup.md](docs/setup.md).
+It holds the portfolio and the source code of DNA Beakers. Setup instructions: [docs/setup.md](docs/setup.md). Third-party reference images are left out, so some links in the working notes lead nowhere.
 
 Every other game has its own branch:
 
