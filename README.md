@@ -55,9 +55,9 @@ Every other game has its own branch:
 
 | Game | Branch | Folder |
 | --- | --- | --- |
-| Grimforge | [game/grimforge](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/grimforge/grimforge) | `grimforge/` |
-| Tile Runner | [game/tile-runner](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/tile-runner/tile-runner) | `tile-runner/` |
-| Hungry Hole | [game/hungry-hole](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/hungry-hole/hole) | `hole/` |
-| Mountain Car Climb | [game/mountain-car-climb](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/mountain-car-climb/offroad) | `offroad/` |
-| Feudal | [game/feudal](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/feudal/feudal) | `feudal/` |
-| Blocky Combat | [game/blocky-combat](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/blocky-combat/blocky-combat) | `blocky-combat/` |
+| Grimforge | [game/grimforge](https://github.com/IliaAdushev/roblox-product-portfolio/tree/game/grimforge/grimforge) | `grimforge/` |
+| Tile Runner | [game/tile-runner](https://github.com/IliaAdushev/roblox-product-portfolio/tree/game/tile-runner/tile-runner) | `tile-runner/` |
+| Hungry Hole | [game/hungry-hole](https://github.com/IliaAdushev/roblox-product-portfolio/tree/game/hungry-hole/hole) | `hole/` |
+| Mountain Car Climb | [game/mountain-car-climb](https://github.com/IliaAdushev/roblox-product-portfolio/tree/game/mountain-car-climb/offroad) | `offroad/` |
+| Feudal | [game/feudal](https://github.com/IliaAdushev/roblox-product-portfolio/tree/game/feudal/feudal) | `feudal/` |
+| Blocky Combat | [game/blocky-combat](https://github.com/IliaAdushev/roblox-product-portfolio/tree/game/blocky-combat/blocky-combat) | `blocky-combat/` |

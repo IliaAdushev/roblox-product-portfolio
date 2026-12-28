@@ -153,7 +153,7 @@
 | Запустить синхронизацию с Studio | `rojo serve`, затем в Studio: Plugins › Rojo › Connect |
 | Проверить код на ошибки (перед коммитом) | `selene src` |
 | Выровнять форматирование | `stylua src` |
-| Сохранить в GitHub | `git push` (репозиторий `IliaAdushev/Roblox_Boss-`) |
+| Сохранить в GitHub | `git push` (репозиторий `IliaAdushev/roblox-product-portfolio`) |
 
 ## Известные особенности
 
