@@ -28,6 +28,7 @@ for _, name in {
 	"EnemySnapshot",
 	"EnemyTest",
 	"EnemyDive", -- В1: водяной нырнул
+	"EnemyPhase", -- Ск3: призрак исчезает
 	"EnemyShot", -- В1: стрела скелета вылетела
 	"EnemyShotEnd", -- В1: стрела скелета исчезла
 	"EnemyShotsCleared",

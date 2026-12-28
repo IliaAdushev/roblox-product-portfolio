@@ -42,7 +42,13 @@ local useArena = isRun and RunService:IsStudio() and Config.Test.RunMap == "Aren
 
 -- П2: свет леса на этот забег (день, один из двух пресетов); имя в Workspace.ForestLight для клиентов и журнала
 local forestLight: { [string]: any }? = nil
-if isRun and not useArena then
+-- Ск2: склеп (пока только Config.Test.ForceMap = "Crypt" в Studio) ставит свой свет, лесные пресеты не выбираются
+local cryptRun = isRun and RunService:IsStudio() and Config.Test.ForceMap == "Crypt"
+if cryptRun then
+	forestLight = Config.Lighting.Crypt
+	workspace:SetAttribute("ForestLight", "Crypt")
+	BootLog.Step("свет склепа")
+elseif isRun and not useArena then
 	local name, preset = LightingSetup.PickForest()
 	forestLight = preset
 	workspace:SetAttribute("ForestLight", name)
@@ -74,18 +80,30 @@ if isRun then
 		if baseplate then
 			baseplate:Destroy()
 		end
-		local ForestBuilder = require(ServerScriptService:WaitForChild("ForestBuilder"))
-		local forest = ForestBuilder.Build(nil, forestLight and forestLight.Look)
-		BootLog.Step(
-			string.format(
-				"лес собран: объектов %d, деревьев %d, карманов %d, убрано %d",
-				forest.objects,
-				forest.trees,
-				forest.pockets,
-				forest.removed
+		-- Ск2: в Studio Config.Test.ForceMap = "Crypt" ставит склеп; иначе лес (карта из телепорта известна только
+		-- когда зайдёт первый игрок, склеп закрыт: открытие и выбор сборщика по телепорту в Ск4)
+		local forced = if RunService:IsStudio() then Config.Test.ForceMap else nil
+		if forced == "Crypt" then
+			local CryptBuilder = require(ServerScriptService:WaitForChild("CryptBuilder"))
+			local crypt = CryptBuilder.Build(nil, false)
+			workspace:SetAttribute("RunMapBuilt", "Crypt")
+			BootLog.Step(string.format("склеп собран: брусков %d, проёмов %d", crypt.objects, #crypt.layout.openings))
+			RunDirector.Start(crypt)
+		else
+			local ForestBuilder = require(ServerScriptService:WaitForChild("ForestBuilder"))
+			local forest = ForestBuilder.Build(nil, forestLight and forestLight.Look)
+			workspace:SetAttribute("RunMapBuilt", "Forest")
+			BootLog.Step(
+				string.format(
+					"лес собран: объектов %d, деревьев %d, карманов %d, убрано %d",
+					forest.objects,
+					forest.trees,
+					forest.pockets,
+					forest.removed
+				)
 			)
-		)
-		RunDirector.Start(forest)
+			RunDirector.Start(forest)
+		end
 	end
 	BootLog.Step("RunDirector запущен, ждём игроков")
 else

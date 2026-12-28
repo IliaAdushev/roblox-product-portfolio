@@ -3,7 +3,7 @@
 -- Карта «Лес» (ForestBuilder): враги появляются сразу за краем экрана живых игроков по очереди
 -- (П3, SpawnPlace; поровну у каждого, Б8), не в деревьях и не за стеной, общий лимит Config.Run.MaxAlive.
 -- В2: таймер забега (атрибут Config.Waves.TimeAttr, в соло на паузе стоит) и спавн по таблице волн
--- Config.Waves.Forest: раз в Interval один выбор по процентам, меньше минимума: досыпаем RefillPerSecond в секунду,
+-- Config.Waves.Forest (склеп: Config.Waves.Crypt): раз в Interval один выбор по процентам, меньше минимума: досыпаем RefillPerSecond в секунду,
 -- не больше одного выбора за кадр. Рост силы врагов по минуте (WaveMath.Growth). Кооп: Б17.
 -- В Studio можно вместо леса старую площадку 1.7 (Config.Test.RunMap = "Arena").
 -- Запускается только в режиме «Run» (ServerMode). Числа: Config.Run, Config.Forest, Config.Test.Arena.
@@ -31,6 +31,8 @@ local runTime = 0 -- В2: секунд забега (в соло на паузе
 local stopped = false -- К2: забег кончился (зал итогов), спавна и боссов больше нет
 local clockOn = false -- таймер пошёл: первый игрок появился на карте
 local arena = Config.Test.Arena
+local waveTable = W.Forest -- Ск3: на склепе Config.Waves.Crypt (выбирает Start)
+local bossesOn = true -- Ск3: на склепе боссов пока нет (Ск4)
 -- середина карты на уровне пола и сколько от неё можно отойти по X и Z (для площадки 1.7 по умолчанию)
 local center = Vector3.new(arena.Center[1], arena.Center[2] + arena.Thickness, arena.Center[3])
 local limit = arena.Size / 2 - run.EdgeInset
@@ -256,7 +258,9 @@ local function step(dt: number)
 		return -- У1: в соло на паузе время, спавн, рост и боссы стоят
 	end
 	runTime += dt * timeScale
-	BossService.Schedule(runTime, timeScale) -- В3: расписание боссов и «Лес пройден»
+	if bossesOn then
+		BossService.Schedule(runTime, timeScale) -- В3: расписание боссов и «Лес пройден»
+	end
 	BossService.Step(dt)
 	local sec = math.floor(runTime)
 	if sec ~= lastSec then
@@ -277,7 +281,7 @@ local function step(dt: number)
 	if #roots == 0 then
 		return
 	end
-	local row = WaveMath.Row(W.Forest, m)
+	local row = WaveMath.Row(waveTable, m)
 	local players = RunPause.PlayerCount()
 	local min = WaveMath.Min(row, m, players, run.MaxAlive)
 	-- не больше одного выбора за кадр (мыши: стая за один выбор)
@@ -331,6 +335,13 @@ function RunDirector.Start(forest: any?)
 		local w = forest.wallAt
 		EnemyService.SetObstacles(forest.obstacles, 3)
 		EnemyService.SetYards(forest.yards) -- П2: входы дворов руин
+		if forest.flow then -- Ск2: склеп, враги обходят стены по карте направлений
+			waveTable = W.Crypt -- Ск3: волны склепа, боссов склепа пока нет (Ск4)
+			bossesOn = false
+			local F = Config.Crypt.Flow
+			EnemyService.SetFlow(forest.flow, F.Interval, F.DirectRange, F.SpawnMaxPath)
+			SpawnPlace.SetExtend(F.SpawnExtend)
+		end
 		EnemyService.SetBounds(center.X - w, center.X + w, center.Z - w, center.Z + w)
 	end
 	local mapSet = false

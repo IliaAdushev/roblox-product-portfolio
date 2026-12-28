@@ -11,6 +11,7 @@ local WaveMath = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("
 
 local NO_GROWTH: WaveMath.Growth = { HP = 1, Damage = 1, Speed = 1 }
 local RunPause = require(script.Parent:WaitForChild("RunPause"))
+local FlowGrid = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("FlowGrid"))
 
 export type Enemy = {
 	id: number,
@@ -41,6 +42,7 @@ export type Enemy = {
 	stop: number, -- П1: на каком расстоянии от центра игрока останавливается: тело касается тела (radius + BodyRadius)
 	dash: Dash?, -- В3: волк замер перед рывком или в рывке
 	slowLeft: number?, -- Сн1: замедление ещё столько секунд (синергии)
+	phaseNext: number?, -- Ск3: призрак, не раньше этого os.clock() снова исчезает
 	slowMul: number?, -- Сн1: множитель скорости, пока идёт замедление (0.6 = минус 40%)
 }
 
@@ -262,6 +264,34 @@ function EnemyService.SetBounds(minX: number, maxX: number, minZ: number, maxZ: 
 	bounds = { minX, maxX, minZ, maxZ }
 end
 
+-- Ск2 (Б58): карта направлений вокруг стен (склеп). nil = как раньше: враг идёт прямо и скользит вдоль препятствия.
+-- Одна общая карта на всех врагов, пересчёт раз в interval секунд от живых игроков; direct: ближе этого к игроку
+-- и без стены между ними враг идёт прямо; spawnMax: враг появляется, только если путь до игрока не длиннее
+local flow: FlowGrid.Grid? = nil
+local flowInterval = 0.3
+local flowDirect = 8
+local flowSpawnMax = math.huge
+local flowLeft = 0
+local flowMs = 0 -- сколько мс заняли пересчёты (для замера)
+local flowRuns = 0
+
+function EnemyService.SetFlow(grid: FlowGrid.Grid?, interval: number?, direct: number?, spawnMax: number?)
+	flow = grid
+	flowInterval = interval or 0.3
+	flowDirect = direct or 8
+	flowSpawnMax = spawnMax or math.huge
+	flowLeft = 0
+end
+
+-- замер пересчётов карты направлений: сколько раз и сколько мс всего (сброс по желанию)
+function EnemyService.FlowStats(reset: boolean?): (number, number)
+	local r, ms = flowRuns, flowMs
+	if reset then
+		flowRuns, flowMs = 0, 0
+	end
+	return r, ms
+end
+
 -- выталкивает круг (pos, r) из препятствий своей клетки; возвращает новое место и препятствие, в которое упёрся
 local function resolve(pos: Vector3, r: number): (Vector3, Obstacle?, Vector3?)
 	local hitO: Obstacle? = nil
@@ -305,7 +335,22 @@ end
 -- точка свободна от препятствий (для появления врагов)
 function EnemyService.IsFree(pos: Vector3, r: number): boolean
 	local p2, o = resolve(pos, r)
-	return o == nil and (p2 - pos).Magnitude < 1e-3
+	if not (o == nil and (p2 - pos).Magnitude < 1e-3) then
+		return false
+	end
+	-- склеп: точка должна быть на полу, откуда есть путь до игрока не длиннее flowSpawnMax
+	local f = flow
+	if f and f.Ready() then
+		local c = f.Cost(pos.X, pos.Z)
+		return c ~= nil and c <= flowSpawnMax
+	end
+	return true
+end
+
+-- путь от точки до ближайшего живого игрока по карте направлений, студов (nil: нет карты или не дойти)
+function EnemyService.PathLength(pos: Vector3): number?
+	local f = flow
+	return if f then f.Cost(pos.X, pos.Z) else nil
 end
 
 -- самое долгое «застревание» врага с прошлого сброса (секунды)
@@ -356,6 +401,11 @@ end
 
 -- В1: точка в препятствии или за границей карты (стрела скелета останавливается)
 function EnemyService.Blocked(pos: Vector3): boolean
+	if flow then
+		-- склеп (Б58): вражеские выстрелы летят сквозь стены, останавливает только край карты
+		local b = bounds
+		return b ~= nil and (pos.X < b[1] or pos.X > b[2] or pos.Z < b[3] or pos.Z > b[4])
+	end
 	return not EnemyService.IsFree(pos, 0.05)
 end
 
@@ -519,6 +569,12 @@ function EnemyService.Damage(id: number, amount: number, fromPos: Vector3?, over
 		end
 		return
 	end
+	-- Ск3: призрак после урона исчезает (рисует клиент), не чаще Cooldown. Урон по невидимому проходит: проверки нет
+	local phase = (Config.Enemies :: any)[e.kind].Phase
+	if phase and os.clock() >= (e.phaseNext or 0) then
+		e.phaseNext = os.clock() + phase.Cooldown
+		fire("EnemyPhase", id)
+	end
 	-- В1: водяной после первого урона ныряет (раз за жизнь)
 	local dive = (Config.Enemies :: any)[e.kind].Dive
 	if dive and not e.dived then
@@ -581,6 +637,21 @@ function EnemyService.Step(dt: number)
 	end
 	local roots = playerRoots()
 	local U = Config.EnemyMove.Unstick
+	local fl = flow
+	if fl then
+		flowLeft -= dt
+		if flowLeft <= 0 and #roots > 0 then
+			flowLeft = flowInterval
+			local t0 = os.clock()
+			local sources = {}
+			for _, r in roots do
+				table.insert(sources, { r.Position.X, r.Position.Z })
+			end
+			fl.Update(sources)
+			flowMs += (os.clock() - t0) * 1000
+			flowRuns += 1
+		end
+	end
 	for _, e in enemies do
 		if frozen then
 			continue
@@ -687,6 +758,16 @@ function EnemyService.Step(dt: number)
 					aim, queued = yardAim(flat(e.pos), goal) -- П2: через вход двора
 				end
 				local dir = ((aim or goal) - flat(e.pos)).Unit
+				-- склеп: идём по карте направлений; прямо только вблизи игрока и без стены между ними
+				if fl and not aim and fl.Ready() then
+					local direct = bestD < flowDirect and fl.Clear(e.pos.X, e.pos.Z, goal.X, goal.Z)
+					if not direct then
+						local fx, fz = fl.Dir(e.pos.X, e.pos.Z)
+						if fx and fz then
+							dir = Vector3.new(fx, 0, fz)
+						end
+					end
+				end
 				local dive = (Config.Enemies :: any)[e.kind].Dive
 				local speed = if e.diveLeft > 0 and dive
 					then e.speed * (1 - dive.SpeedCut) * slow

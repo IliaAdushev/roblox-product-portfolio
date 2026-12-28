@@ -26,6 +26,11 @@ local lastSet: { [Player]: number } = {}
 local center = Vector3.zero
 local limit = 0
 local fallbacks = 0
+local extend: { number } = {} -- Ск2: на сколько студов дальше по лучу пробовать, если у края экрана стена (пусто = как в лесу)
+
+function SpawnPlace.SetExtend(list: { number })
+	extend = list
+end
 
 -- середина карты на уровне пола и сколько от неё можно отойти по X и Z (RunDirector)
 function SpawnPlace.SetMap(c: Vector3, l: number)
@@ -184,6 +189,13 @@ function SpawnPlace.Point(roots: { BasePart }, root: BasePart, radius: number, t
 			return p
 		end
 		consider(clampMap(p))
+		-- склеп: на этом луче точка попала в стену или слишком далеко по пути: пробуем дальше по тому же лучу
+		for _, extra in extend do
+			local q = Vector3.new(o.X + u.X * (t + extra), center.Y, o.Z + u.Z * (t + extra))
+			if inMap(q) and EnemyService.IsFree(q, run.EdgeInset) and offAll(views, q) >= m - 1e-3 then
+				return q
+			end
+		end
 		return nil
 	end
 	for i = 1, run.SpawnTries do

@@ -68,6 +68,9 @@ type View = {
 	bob: number, -- В1: подскок
 	fly: number, -- В1: высота полёта (мышь), 0 у остальных
 	diveLeft: number, -- В1: водяной под землёй ещё столько секунд
+	phaseStart: number, -- Ск3: призрак исчез в этот os.clock() (0: не исчезал)
+	phaseCfg: any, -- Ск3: Config.Enemies.*.Phase (nil у остальных)
+	ghostT: number, -- Ск3: прозрачность призрака сейчас
 	diveTime: number,
 	ripple: Model?, -- В1: круги на земле над нырнувшим водяным
 }
@@ -185,7 +188,7 @@ type Floating = { holder: Part, start: number, from: Vector3 }
 local numbers: { Floating } = {}
 type Crystal = { model: Model, base: Vector3, start: number, flyTo: Player?, flyStart: number, flyFrom: Vector3 }
 local crystals: { [number]: Crystal } = {}
-type Dying = { model: Model, start: number, from: CFrame, baseScale: number, parts: { BasePart } }
+type Dying = { model: Model, start: number, from: CFrame, baseScale: number, parts: { BasePart }, t0: number }
 local dying: { Dying } = {}
 
 -- ---------- враги ----------
@@ -258,6 +261,9 @@ local function spawnView(id: number, kind: string, pos: Vector3, elite: boolean?
 		bob = ((sw.Kinds :: any)[kind] or {}).Bob or sw.Bob,
 		fly = (Config.Enemies :: any)[kind].FlyHeight or 0,
 		diveLeft = 0,
+		phaseStart = 0,
+		ghostT = 0,
+		phaseCfg = (Config.Enemies :: any)[kind].Phase,
 		diveTime = 0,
 		ripple = nil,
 	}
@@ -345,6 +351,13 @@ end
 
 remotes:WaitForChild("EnemySpawned").OnClientEvent:Connect(spawnView)
 
+remotes:WaitForChild("EnemyPhase").OnClientEvent:Connect(function(id: number)
+	local v = views[id]
+	if v then
+		v.phaseStart = os.clock()
+	end
+end)
+
 remotes:WaitForChild("EnemyDive").OnClientEvent:Connect(function(id: number, time: number)
 	local v = views[id]
 	if v then
@@ -384,7 +397,7 @@ remotes:WaitForChild("EnemyDied").OnClientEvent:Connect(function(id: number, _po
 		for _, l in v.looks do
 			table.insert(parts, l.part)
 		end
-		table.insert(dying, { model = v.model, start = os.clock(), from = v.base, baseScale = v.baseScale, parts = parts }) -- без покачивания
+		table.insert(dying, { model = v.model, start = os.clock(), from = v.base, baseScale = v.baseScale, parts = parts, t0 = v.ghostT }) -- без покачивания
 		local burst = burstPool.take()
 		burst.CFrame = CFrame.new(v.base.Position + Vector3.new(0, v.height / 2, 0))
 		local e = burst:FindFirstChild("Burst") :: ParticleEmitter
@@ -476,6 +489,26 @@ RunService.RenderStepped:Connect(function(dt)
 			end
 			continue -- У1: соло, экран прокачки: враги замерли целиком
 		end
+		local pc = v.phaseCfg
+		if pc and v.phaseStart > 0 then
+			-- Ск3: плавно исчезает за FadeOut, невидим до ReturnAt, плавно появляется за FadeIn
+			local t = now - v.phaseStart
+			local f = if t < pc.FadeOut
+				then t / pc.FadeOut
+				elseif t < pc.ReturnAt then 1
+				else 1 - (t - pc.ReturnAt) / pc.FadeIn
+			f = math.clamp(f, 0, 1)
+			local tr = f * pc.MaxTransparency
+			if tr ~= v.ghostT then
+				v.ghostT = tr
+				for _, l in v.looks do
+					l.part.Transparency = tr
+				end
+			end
+			if t >= pc.ReturnAt + pc.FadeIn then
+				v.phaseStart = 0
+			end
+		end
 		local prev = v.current
 		v.current = v.current:Lerp(v.target, k)
 		local look = nearestPlayerPos(v.current)
@@ -543,7 +576,7 @@ RunService.RenderStepped:Connect(function(dt)
 			table.remove(dying, i)
 		else
 			for _, p in d.parts do
-				p.Transparency = t
+				p.Transparency = d.t0 + (1 - d.t0) * t
 			end
 			d.model:ScaleTo(d.baseScale * (1 + (death.ShrinkTo - 1) * t))
 			d.model:PivotTo(d.from + Vector3.new(0, death.Rise * t, 0))

@@ -77,7 +77,7 @@ RunService:BindToRenderStep("GrimforgeCombatCamera", Enum.RenderPriority.Camera.
 	if not (root and root:IsA("BasePart")) then
 		return
 	end
-	if workspace:FindFirstChild("Forest") or onArena(root.Position) then
+	if workspace:FindFirstChild("Forest") or workspace:FindFirstChild("Crypt") or onArena(root.Position) then
 		if not combat then
 			combat = true
 			smoothed = root.Position
