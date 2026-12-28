@@ -48,4 +48,15 @@
 
 ## Что в репозитории
 
-Портфолио и код игры DNA Beakers. Кода остальных игр в этой ветке нет. Настройка: [docs/setup.md](docs/setup.md).
+Портфолио и код игры DNA Beakers. Настройка: [docs/setup.md](docs/setup.md).
+
+У каждой другой игры своя ветка:
+
+| Игра | Ветка | Папка |
+| --- | --- | --- |
+| Grimforge | [game/grimforge](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/grimforge/grimforge) | `grimforge/` |
+| Tile Runner | [game/tile-runner](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/tile-runner/tile-runner) | `tile-runner/` |
+| Hungry Hole | [game/hungry-hole](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/hungry-hole/hole) | `hole/` |
+| Mountain Car Climb | [game/mountain-car-climb](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/mountain-car-climb/offroad) | `offroad/` |
+| Feudal | [game/feudal](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/feudal/feudal) | `feudal/` |
+| Blocky Combat | [game/blocky-combat](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/blocky-combat/blocky-combat) | `blocky-combat/` |

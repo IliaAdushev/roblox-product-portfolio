@@ -48,4 +48,15 @@ Details with real examples: [How I run product work](docs/portfolio/process.md).
 
 ## About this repository
 
-It holds the portfolio and the source code of DNA Beakers. The code of the other games is not on this branch. Setup instructions: [docs/setup.md](docs/setup.md).
+It holds the portfolio and the source code of DNA Beakers. Setup instructions: [docs/setup.md](docs/setup.md).
+
+Every other game has its own branch:
+
+| Game | Branch | Folder |
+| --- | --- | --- |
+| Grimforge | [game/grimforge](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/grimforge/grimforge) | `grimforge/` |
+| Tile Runner | [game/tile-runner](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/tile-runner/tile-runner) | `tile-runner/` |
+| Hungry Hole | [game/hungry-hole](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/hungry-hole/hole) | `hole/` |
+| Mountain Car Climb | [game/mountain-car-climb](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/mountain-car-climb/offroad) | `offroad/` |
+| Feudal | [game/feudal](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/feudal/feudal) | `feudal/` |
+| Blocky Combat | [game/blocky-combat](https://github.com/IliaAdushev/Roblox_Boss-/tree/game/blocky-combat/blocky-combat) | `blocky-combat/` |
